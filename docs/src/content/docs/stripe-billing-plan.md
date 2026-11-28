@@ -224,6 +224,8 @@ Owner clicks "Manage billing" → POST /billing/portal → 303 to Stripe Custome
 | `status` | Stripe's status, copied as is |
 | `current_period_end` | For "renews on…" and the grace period |
 | `cancel_at_period_end` | For "ends on…" |
+| `discount_ends_at` | For "25% off until…" (see Discounts and deals) |
+| `amount_cents` | What the band pays per period after discounts, for MRR |
 | `updated_at` | |
 
 - **We don't store** card brand, last 4, expiry, billing address, name, invoices, or event payloads. The Portal shows all of that from Stripe.
@@ -259,7 +261,7 @@ Owner clicks "Manage billing" → POST /billing/portal → 303 to Stripe Custome
 
 Events to subscribe to (nothing else):
 
-`checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`, `charge.dispute.created`.
+`checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`, `invoice.upcoming`, `customer.discount.created`, `customer.discount.updated`, `customer.discount.deleted`, `charge.dispute.created`.
 
 Stripe now recommends **thin events** for new endpoints. They're verified the same way and fit the "re-fetch everything" pattern. Use them if `stripe-node` supports `parseEventNotification` cleanly when we build; the design above works either way.
 
@@ -275,11 +277,67 @@ Stripe now recommends **thin events** for new endpoints. They're verified the sa
   - `success_url` / `cancel_url` built from `CANONICAL_HOST`, not the request's Host header.
   - `billing_mode: flexible`, and `automatic_tax` (if Decision 2 is Stripe Tax).
 - [ ] **Portal sessions** are created only for the requesting Owner's band customer, with a `return_url` from `CANONICAL_HOST`.
-- [ ] **Restricted API key (`rk_live_…`), not a secret key.** Write: Checkout Sessions, Customers, Customer Portal sessions. Read: Subscriptions, Prices, Products, Invoices, Events. Everything else: None.
+- [ ] **Restricted API key (`rk_live_…`), not a secret key.** Write: Checkout Sessions, Customers, Customer Portal sessions. Read: Subscriptions, Prices, Products, Invoices, Events, Coupons, Promotion Codes. Everything else: None (see Discounts and deals for the one optional Write).
   - Stored as a Fly secret.
   - Add an access policy limiting it to Fly's egress IPs if that works with Fly.
   - Separate sandbox keys in local `.env`.
   - Never log keys or full Stripe responses.
+
+## Discounts and deals
+
+Two mechanisms cover every kind of deal. **Stripe discounts** change what a paying band is charged. **Comps** give a band a tier for free, with no Stripe involved.
+
+| Deal | How | Example |
+|---|---|---|
+| Public promo code | Stripe Coupon + Promotion Code, typed at Checkout | `GIGSEASON`: 25% off for 3 months |
+| Deep-link deal | Same, with the code in a link (`/:band/billing?code=GIGSEASON`) | A link in a newsletter or a forum post |
+| One-off code | Single-use Promotion Code, optionally locked to one band's Stripe Customer | Making up for an outage, a support favour |
+| Discount on an existing subscription | Applied by a site admin from `/admin` (or the Stripe Dashboard) | A band asks for a deal at renewal |
+| Group discount | Codes handed out after we check eligibility by email | Schools, nonprofits, music teachers: 30% off forever |
+| First month free | 100%-off Coupon, `duration: once` | A launch promotion |
+| **Comp** | Our own `band_comp` row: a tier until a date, no card | Founding bands (Decision 1), partners, beta testers, reviewers |
+| Annual plans | Already a separate Price ("2 months free"), not a discount | |
+
+### How Stripe discounts work here
+
+- **Coupons hold the deal; Promotion Codes are what people type.**
+  - A **Coupon** is percent or amount off, for `once`, `repeating` (N months) or `forever`, optionally limited to some Products.
+  - A **Promotion Code** is a customer-facing code on a Coupon, with its own limits: `max_redemptions`, `expires_at`, `first_time_transaction`, or locked to one Customer.
+- **Checkout handles the code.** Sessions set `allow_promotion_codes: true`, so Stripe validates whatever the Owner types and shows the discounted total. Our server never parses or checks a code.
+- **Deep links:** the billing page passes `?code=` to the checkout route. The server looks it up (`promotionCodes.list({ code, active: true })`) and, if it's live, sends it as `discounts: [{ promotion_code }]` instead of `allow_promotion_codes` (Stripe allows one or the other). An unknown or expired code just opens normal Checkout; we never say why, so the endpoint can't be used to test which codes exist.
+- **Switching tiers keeps the discount** unless the Coupon is limited to certain Products. Restrict every Coupon to the paid tier Products it's meant for. **Verify** how the Portal treats a restricted discount on a tier switch, using test clocks.
+- **Codes in the Portal:** turn on promotion codes in the Portal settings if Stripe offers it there, so an existing subscriber can add one (**verify**).
+- **We store almost nothing new:** `band_subscription` gains `discount_ends_at` (nullable) and `amount_cents` (what the band actually pays each period, after discounts), both copied from Stripe on every sync. Used for the billing page ("25% off until March 3") and MRR on `/admin`. Coupon and code details stay in Stripe.
+
+### Comps (free tiers we grant)
+
+Founding bands, partners and testers shouldn't need a card, so comps live in our database, not in Stripe:
+
+**`band_comp`**: `band_id`, `tier`, `starts_at`, `ends_at` (**required**), `reason` (short text), `granted_by` (site admin user), `created_at`.
+
+- **Entitlements take the better of the two:** a band's limits are the higher of its subscription tier and any comp in effect today.
+- **Only site admins can grant or end a comp,** from `/admin`, through a `platformAdmin` route with `writes: 'documents'`, so every grant is in the audit log.
+- **Every comp ends.** At most 12 months at a time; renew it on purpose. No open-ended free plans hiding in the database.
+- **The Owner is told before it ends.** Email 14 days and 3 days before `ends_at`. Without a cron, the check runs in the existing hourly sweep and on any request for the band; a `comp_notified` column stops repeats.
+- **Paying while comped:** an Owner can subscribe during a comp (to lock in a tier above it, say). Show "You're on a free Band plan until June 1" on the billing page so nobody pays twice by mistake.
+- **Bulk grant for launch:** a one-off script grants every band that exists on launch day its founding comp, on the scratch DB first.
+
+### Guardrails
+
+- **Coupons are made in the Stripe Dashboard, never by our server.** The restricted key gets **Read** on Coupons and Promotion Codes only, so a leaked key or a bug can't mint discounts. Applying a discount to an existing subscription (from `/admin`) needs **Write** on Subscriptions; scope that to the admin route only, or do it in the Dashboard and skip the permission.
+- **Every public code has an end:** `expires_at` and `max_redemptions` set, `first_time_transaction` where it makes sense. Codes end up on coupon sites; assume any public code is public forever.
+- **No 100%-off `forever` coupons.** That's a comp; use `band_comp` so it has an end date and an audit trail.
+- **The client never sends an amount or a coupon ID,** only a code string the server looks up, or nothing at all.
+- **Rate-limit the deep-link lookup** (tokens bucket, 30 per 15 min per IP) so codes can't be brute-forced through us.
+- **Watch the numbers:** `/admin` shows active discounts and comps, and MRR before and after discounts.
+
+### What the law needs for deals
+
+- **Show the price after the deal ends,** as clearly as the deal itself: "$4.49 a month for 3 months, then $5.99 a month until you cancel". California's auto-renewal law and ROSCA both treat the later price as a material term. The consent checkbox and `billing_consent` record the full sentence shown.
+- **Free first months are free trials** under the auto-renewal laws: say when the first charge happens and how to cancel before it. California also wants a reminder before a free period longer than 31 days ends (**verify** the current rule). Stripe's `customer.subscription.trial_will_end` is only for trials, so for discounts use **`invoice.upcoming`**: when the next invoice is the first at full price, email the Owner.
+- **Real reference prices only.** "Was $9.99, now $7.49" must be a price we actually charged (FTC Guides Against Deceptive Pricing, 16 CFR 233). In the EU, an announced reduction must show the lowest price of the previous 30 days (Omnibus Directive); that matters when EUR pricing arrives.
+- **Group discounts are eligibility-checked, not age or identity data.** We don't store proof; a site admin replies with a code and the email stays in the inbox.
+- **Comps aren't purchases,** so the payment rules don't apply, but the founding-band notice (Decision 1) still has to say when the free period ends and what happens next.
 
 ## Limits and what happens when they're hit
 
@@ -287,6 +345,7 @@ Stripe now recommends **thin events** for new endpoints. They're verified the sa
 |---|---|---|---|
 | Free (no subscription) | ✓ | ✓ up to Free limits | none until near a limit |
 | `active` | ✓ | ✓ up to the tier's limits | none |
+| Comped (`band_comp` in effect) | ✓ | ✓ up to the better of the comp and any subscription | Owner: "Free Band plan until June 1" |
 | `past_due` (card failed) | ✓ | ✓ at the paid tier's limits for a **14-day grace period**, then Free limits | Owner: "Update your card"; others: nothing |
 | `canceled`, `unpaid` | ✓ | ✓ up to Free limits | Owner: "Your band is on the Free plan" |
 | Over a limit (e.g. back on Free after cancelling, or after a downgrade) | ✓ | ✗ for what's over: no new members if over members, no uploads if over storage. Everything else still works | Owner: what's over and how to fix it; others: "Ask your band's Owner" |
@@ -331,6 +390,7 @@ Not legal advice. This is what the research says each rule needs, and how the de
 | **Under 18** | Minors can disaffirm contracts; Stripe's terms want an adult payer | "I'm 18 or older" in the same consent step; the Terms say an Owner who pays must be an adult |
 | **VAT / sales tax** | EU and UK: VAT from the **first** B2C sale, no threshold. US: SaaS taxable in some states once past nexus thresholds | Decision 2 |
 | **GDPR / UK GDPR / CCPA** | Minimise data; name processors; DPA in place | Store IDs only. Add Stripe to the Privacy Policy; Stripe's DPA is part of its services agreement. Stripe is also an independent controller for fraud and AML |
+| **Promotional prices** | The price after the deal ends is a material term; reference prices must be real; EU shows the 30-day lowest price | See Discounts and deals: full "then $5.99 a month" sentence in the consent step, `invoice.upcoming` email before the first full-price charge |
 | **Price display** | EU/UK consumer prices shown VAT-inclusive | USD only at launch; EUR/GBP Prices with `tax_behavior=inclusive` later |
 | **Stripe restricted businesses** | "Music without authorization", "file-sharing services" | We're a practice tool for a band's own material, uploads private by default, with a DMCA process. Describe the business that way in the Stripe application |
 
@@ -338,7 +398,7 @@ Not legal advice. This is what the research says each rule needs, and how the de
 
 - [ ] **1. Existing bands.** The Terms promise notice. Proposal:
   - Email every Owner **at least 30 days** before billing starts.
-  - Give bands that exist on launch day **6 months free** on the Band tier ("founding bands").
+  - Give bands that exist on launch day **6 months free** on the Band tier ("founding bands"), as a comp (see Discounts and deals). No card needed.
   - After that they move to Free. Nothing is lost; if they're over Free limits they can't add more until they pick a plan.
   - Alternative: free forever for founding bands.
 - [ ] **2. Who handles tax.** Recommendation: **Stripe Managed Payments** at launch.
@@ -354,6 +414,7 @@ Not legal advice. This is what the research says each rule needs, and how the de
 - [ ] **5. Tier limits.** Are 10 / 10 / 20 / 50 members and 250 MB / 1.1 GB / 2.5 GB / 7 GB (1 h / 3 h / 5 h / 10 h of audio) right? Check songs-per-GB on `/admin` against the estimate above before fixing them.
 - [ ] **6. Annual plans at launch,** or monthly only? Annual cuts Stripe's fixed 30¢ by about 11× and is standard in this market.
 - [ ] **7. Free bands per person.** Today anyone signed in can own up to 3 bands (`MAX_OWNED_BANDS`). With a Free tier that's 3 hours (about 36 songs) of free storage per Google account. Keep 3, or allow 1 free band per Owner and up to 3 in total?
+- [ ] **8. Deals at launch.** Proposal: founding-band comps only, plus `allow_promotion_codes` turned on so codes can be used whenever you make one. Decide later on a public launch code (e.g. 25% off the first 3 months) and a school/nonprofit discount.
 
 ## Plan
 
@@ -418,10 +479,26 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
 - [ ] Account export includes consent rows.
 - [ ] `/admin`: tier, status and MRR. Email the site admin on disputes.
 
+### Phase 4b: Discounts and deals
+- [ ] Migration: `band_comp`; `discount_ends_at`, `amount_cents` and `comp_notified` columns.
+- [ ] `allow_promotion_codes` on Checkout; the `?code=` deep link with its lookup and rate limit.
+- [ ] Entitlements take the better of subscription and comp.
+- [ ] `/admin`: grant, extend and end comps (audited); list active discounts and comps; MRR before and after discounts.
+- [ ] Comp-ending emails at 14 and 3 days; `invoice.upcoming` email before the first full-price charge after a deal.
+- [ ] Billing page: the deal, when it ends, and the price after, in one sentence.
+- [ ] Founding-band grant script, run on the scratch DB first.
+- [ ] Tests:
+  - A Manager, Member or signed-out user can't grant comps; a comp without `ends_at` is refused.
+  - An expired or unknown code opens normal Checkout and reveals nothing.
+  - The client can't send an amount, coupon ID or discount.
+  - A comped band gets the comp's limits, and its own tier's once the comp ends.
+  - Test clocks: a 3-month coupon ends and the 4th invoice is full price, with the email sent before it.
+
 ### Phase 5: Terms, privacy, notice
 - [ ] Terms: a new "Paid plans" section covering:
   - Who pays (the Owner, who must be 18+), auto-renewal and cancelling.
   - The Free tier, refunds, withdrawal, what happens on lapse (Decision 4), price changes with 30 days' notice, and taxes.
+  - Promotions and comps: they end on the date given, the normal price applies after, one code per subscription, and we can end a code early for new sign-ups (never for people already using it).
   - Bump `TERMS_VERSION`.
 - [ ] Privacy Policy: Stripe as a processor (and independent controller for fraud), what we keep (IDs, status, consent records) and for how long.
 - [ ] Help guide: "Plans and billing" for Owners; update "Roles and permissions" (`RolesAndPermissions.tsx:78`, "when we add paid plans").
@@ -446,6 +523,7 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
 ## Out of scope
 
 - Per-member (per-seat) pricing, metered or usage-billed overages, and Stripe Meters or Metronome. Fixed tiers with app-enforced limits cover it.
-- Coupons, referrals, and currencies other than USD at launch.
+- Referral rewards (credit for bringing in another band). Promotion Codes can carry one later.
+- Currencies other than USD at launch.
 - The Org tier (`band.org_id`): one bill for many bands.
 - Apple/Google in-app purchase. The app is a web app; if a native wrapper ever ships, its store rules apply.
