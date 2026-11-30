@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ROLE_LABELS, useSessionStore, type BandRole } from '../../store/sessionStore';
 import { Avatar } from './AccountMenu';
 import { Modal } from '../ui/Modal';
 import { confirmDialog, toast } from '../../store/dialogStore';
+import { looksLikeEmail } from '../../utils/email';
 
 interface Member {
   userId: string;
@@ -184,6 +185,9 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
 
   const [inviteRole, setInviteRole] = useState<BandRole>('member');
   const [inviteEmail, setInviteEmail] = useState('');
+  /** Checked once they've left the field or tried to send, then on every keystroke until it's right. */
+  const [emailChecked, setEmailChecked] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
   const [newLink, setNewLink] = useState<string | null>(null);
   /** Who the last invite was emailed to, if it was. */
   const [emailedTo, setEmailedTo] = useState<string | null>(null);
@@ -201,6 +205,7 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
 
   const titleId = useId();
   const emailId = useId();
+  const emailNoteId = useId();
   const base = `/api/bands/${encodeURIComponent(bandId)}`;
 
   const refresh = useCallback(async () => {
@@ -240,14 +245,26 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
   const isOwner = you?.role === 'owner';
   const visibility = roster?.band.visibility;
 
-  const createInvite = () => run(async () => {
-    const res = await api('POST', `${base}/invites`, { role: inviteRole, email: inviteEmail.trim() || undefined });
-    setNewLink(res.url);
-    setEmailedTo(res.emailed ? res.email : null);
-    setEmailSkipped(res.emailSkipped ?? null);
-    setCopied(false);
-    setInviteEmail('');
-  });
+  const emailInvalid = inviteEmail.trim() !== '' && !looksLikeEmail(inviteEmail);
+  const showEmailError = emailInvalid && emailChecked;
+
+  const createInvite = () => {
+    // A mistyped address would send the invite nowhere: say so, and stay put.
+    if (emailInvalid) {
+      setEmailChecked(true);
+      emailRef.current?.focus();
+      return;
+    }
+    return run(async () => {
+      const res = await api('POST', `${base}/invites`, { role: inviteRole, email: inviteEmail.trim() || undefined });
+      setNewLink(res.url);
+      setEmailedTo(res.emailed ? res.email : null);
+      setEmailSkipped(res.emailSkipped ?? null);
+      setCopied(false);
+      setInviteEmail('');
+      setEmailChecked(false);
+    });
+  };
 
   const copyLink = async () => {
     if (!newLink) return;
@@ -509,17 +526,28 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
             <div className="space-y-1.5">
               <label htmlFor={emailId} className="block text-xs font-medium text-gray-400">Their Google email (optional)</label>
               <input
+                ref={emailRef}
                 id={emailId}
                 type="email"
                 inputMode="email"
                 autoComplete="off"
+                spellCheck={false}
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
+                onBlur={() => { if (inviteEmail.trim()) setEmailChecked(true); }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !busy) createInvite(); }}
                 placeholder="name@gmail.com"
-                className="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-base md:text-sm placeholder:text-gray-500 focus:outline-none focus:border-blue-500"
+                aria-invalid={showEmailError || undefined}
+                aria-describedby={emailNoteId}
+                className={`w-full bg-gray-800 border rounded px-3 py-2 text-base md:text-sm placeholder:text-gray-500 focus:outline-none ${
+                  showEmailError ? 'border-red-500 focus:border-red-400' : 'border-gray-600 focus:border-blue-500'
+                }`}
               />
-              <p className="text-xs text-gray-500">Leave it blank to get a link to send yourself.</p>
+              <p id={emailNoteId} className={`text-xs ${showEmailError ? 'text-red-400' : 'text-gray-500'}`} aria-live="polite">
+                {showEmailError
+                  ? 'That doesn’t look like a full email address. Check it, or leave it blank to get a link to send yourself.'
+                  : 'Leave it blank to get a link to send yourself.'}
+              </p>
             </div>
             <div className="space-y-1.5">
               <div className="text-xs font-medium text-gray-400" aria-hidden="true">Joins as</div>
