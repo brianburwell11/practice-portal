@@ -17,7 +17,7 @@ export default function TimingAndLyrics() {
           along. Managers and the Owner can edit it.
         </p>
         <Steps>
-          <li>Open <Ui>Songs</Ui> → <Ui>Beat Map Editor</Ui> and play the song.</li>
+          <li>Open <Ui>Songs</Ui> → <Ui>Edit Beat Map</Ui> and play the song.</li>
           <li>
             Tap along: <Key>S</Key> where a new section starts, <Key>M</Key> on the first beat of each measure, and{' '}
             <Key>B</Key> on other beats if you want them. Sections are named A, B, C and so on.
@@ -36,7 +36,7 @@ export default function TimingAndLyrics() {
       </HelpSection>
 
       <HelpSection title="Lyrics">
-        <p>Owners, Managers and Contributors can add lyrics from <Ui>Songs</Ui> → <Ui>Lyrics Editor</Ui>.</p>
+        <p>Owners, Managers and Contributors can add lyrics from <Ui>Songs</Ui> → <Ui>Edit Lyrics</Ui>.</p>
         <Steps>
           <li>
             Type or paste the lyrics, one line per line, or use <Ui>Import .txt</Ui>. A line that says{' '}
@@ -59,7 +59,7 @@ export default function TimingAndLyrics() {
 
       <HelpSection title="Chords">
         <p>
-          Owners, Managers and Editors can add chords from <Ui>Songs</Ui> → <Ui>Chords Editor</Ui>. It has two ways in,
+          Owners, Managers and Contributors can add chords from <Ui>Songs</Ui> → <Ui>Edit Chords</Ui>. It has two ways in,
           and you can use both on the same song.
         </p>
         <p>

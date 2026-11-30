@@ -155,6 +155,8 @@ export function AdminRibbon({
       items: [
         { label: 'Edit Band', show: can('band.settings'), enabled: !!hasBand, onClick: onEditBand },
         { label: 'Members & Sharing', show: can('member.invite'), enabled: !!hasBand, onClick: onManageMembers },
+        // The guest link opens on a setlist, so it waits (greyed out) for one.
+        { label: 'Copy Guest Link', show: can('member.invite'), enabled: !!hasSetlist, onClick: onCopyGuestLink },
         { label: 'Delete Band', show: can('band.delete'), enabled: !!hasBand, danger: true, onClick: onDeleteBand },
       ],
     },
@@ -164,11 +166,11 @@ export function AdminRibbon({
       items: [
         { label: 'Add Song', show: can('song.create'), enabled: true, onClick: onAddSong },
         { label: 'Edit Song', show: can('song.content.write'), enabled: !!hasSong, onClick: onEditSong },
-        { label: 'Beat Map Editor', show: can('song.timing.write'), enabled: !!hasSong, onClick: onTapMapEditor },
-        { label: 'Lyrics Editor', show: can('song.content.write'), enabled: !!hasSong, onClick: onLyricsEditor },
-        { label: 'Chords Editor', show: can('song.content.write'), enabled: !!hasSong, onClick: onChordsEditor },
+        { label: 'Edit Beat Map', show: can('song.timing.write'), enabled: !!hasSong, onClick: onTapMapEditor },
+        { label: 'Edit Lyrics', show: can('song.content.write'), enabled: !!hasSong, onClick: onLyricsEditor },
+        { label: 'Edit Chords', show: can('song.content.write'), enabled: !!hasSong, onClick: onChordsEditor },
         {
-          label: 'Sheet Music Editor',
+          label: 'Edit Sheet Music',
           show: can('song.score.write') && variant === 'ribbon',
           enabled: !!hasSong,
           onClick: onSheetMusicEditor,
