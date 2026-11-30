@@ -240,8 +240,12 @@ async function main(): Promise<void> {
     check('manager sets an expiry', dated?.expiresAt !== null && new Date(dated!.expiresAt!).toISOString() === soon);
     check('…without changing the link', dated?.url === first?.url);
     check('the guest still reads', (await call(guest, 'GET', `/api/data/${BAND}/band.json`)).status === 200);
-    await sql`update grant_link set expires_at = now() - interval '1 minute' from band
-              where band.id = grant_link.band_id and band.legacy_id = ${BAND} and grant_link.revoked_at is null`;
+    // Expiry as it really happens: time passes, with no write to clear the
+    // server's cached guest lookup (server/core/cache.ts) in between.
+    const shortly = new Date(Date.now() + 3000).toISOString();
+    check('manager sets an expiry seconds away', linkOf(await call(manager.cookie, 'PUT', path, { expiresAt: shortly }))?.expiresAt !== null);
+    check('the guest reads until then', (await call(guest, 'GET', `/api/data/${BAND}/band.json`)).status === 200);
+    await new Promise((r) => setTimeout(r, 3500));
     check('once expired, the guest is out', (await call(guest, 'GET', `/api/data/${BAND}/band.json`)).status === 401);
     check('opening it → 410', (await call(null, 'POST', `/api/guest/${tokenOf(first?.url)}`)).status === 410);
     check('managers still see it, marked expired', linkOf(await call(manager.cookie, 'GET', path))?.expired === true);

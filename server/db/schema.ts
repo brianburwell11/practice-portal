@@ -272,7 +272,8 @@ export const invite = pgTable('invite', {
   role: text('role').notNull().references(() => role.key),
   /** Only the hash is stored; the token itself exists solely in the emailed link. */
   tokenHash: text('token_hash').notNull().unique(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  /** Null: never expires (every invite since 0018). Older invites had 7 days. */
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
   acceptedAt: timestamp('accepted_at', { withTimezone: true }),
   acceptedBy: uuid('accepted_by').references(() => appUser.id),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),

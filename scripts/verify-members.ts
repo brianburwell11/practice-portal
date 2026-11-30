@@ -83,8 +83,18 @@ async function main(): Promise<void> {
     const inv1 = await call(owner, 'POST', `/api/bands/${BAND}/invites`, { role: 'editor' });
     check('owner creates an editor invite', inv1.status === 200 && String(inv1.json.url).includes('/invite/'), JSON.stringify(inv1.json));
     const t1 = tokenOf(inv1.json.url);
+    check('…which never expires', inv1.json.expiresAt === null, JSON.stringify(inv1.json));
     const p1 = await call(null, 'GET', `/api/invites/${t1}`);
     check('anyone can preview it', p1.status === 200 && p1.json.status === 'valid' && p1.json.role === 'editor');
+    check('…and the preview has no expiry', p1.json.expiresAt === null);
+    const pending = await call(owner, 'GET', roster);
+    check('the roster lists it as pending', (pending.json.invites as { id: string; expiresAt: unknown }[])
+      .some((i) => i.id === inv1.json.id && i.expiresAt === null), JSON.stringify(pending.json.invites));
+    // An invite made before 0018 still expires on its old date.
+    await sql`update invite set expires_at = now() - interval '1 minute' where id = ${inv1.json.id as string}`;
+    check('an old invite past its date says expired', (await call(null, 'GET', `/api/invites/${t1}`)).json.status === 'expired');
+    check('…and leaves the roster', !((await call(owner, 'GET', roster)).json.invites as { id: string }[]).some((i) => i.id === inv1.json.id));
+    await sql`update invite set expires_at = null where id = ${inv1.json.id as string}`;
     check('accepting needs sign-in', (await call(null, 'POST', `/api/invites/${t1}/accept`)).status === 401);
     const a1 = await call(bea, 'POST', `/api/invites/${t1}/accept`);
     check('bea accepts', a1.status === 200, JSON.stringify(a1.json));

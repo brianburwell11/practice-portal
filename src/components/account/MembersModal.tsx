@@ -17,7 +17,8 @@ interface PendingInvite {
   id: string;
   email: string | null;
   role: BandRole;
-  expiresAt: string;
+  /** Null: never expires (every invite made now). */
+  expiresAt: string | null;
 }
 
 /** Someone signed in asking to join. */
@@ -476,7 +477,8 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
                     <div className="flex-1 min-w-0">
                       <div className="text-sm text-gray-300 break-all">{i.email ?? 'Anyone with the link'}</div>
                       <div className="text-xs text-gray-500">
-                        {ROLE_LABELS[i.role]} · expires {new Date(i.expiresAt).toLocaleDateString()}
+                        {ROLE_LABELS[i.role]}
+                        {i.expiresAt && <> · expires {new Date(i.expiresAt).toLocaleDateString()}</>}
                       </div>
                     </div>
                     {grantable.length > 0 && (
@@ -501,7 +503,7 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
             <div className="space-y-1">
               <h3 id={`${titleId}-invite`} className={HEADING}>Invite someone</h3>
               <p className="text-xs text-gray-400">
-                They sign in with Google and join with the role you pick. The link works once and expires in 7 days.
+                They sign in with Google and join with the role you pick. The link works once, until they use it or you revoke it.
               </p>
             </div>
             <div className="space-y-1.5">

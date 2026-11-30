@@ -63,8 +63,12 @@ async function resolveGuestCookie(cookies: Record<string, string>): Promise<Gues
   if (!tokens.length || !process.env.DATABASE_URL) return [];
   try {
     // Cached briefly (server/core/cache.ts): every request carries the cookie.
+    // A link can reach its expiry while its lookup is cached, and nothing
+    // clears the cache then, so drop expired grants from the cached answer.
     const key = `guests:${tokens.map(hashToken).sort().join(',')}`;
-    return await memo(key, () => resolveGuests(tokens));
+    const grants = await memo(key, () => resolveGuests(tokens));
+    const now = Date.now();
+    return grants.filter((g) => !g.expiresAt || g.expiresAt.getTime() > now);
   } catch (err) {
     console.error('[auth] guest link lookup failed:', err);
     throw new IdentityUnavailable();

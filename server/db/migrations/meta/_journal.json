@@ -127,6 +127,13 @@
       "when": 1796057236424,
       "tag": "0017_contributor_role",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796059646645,
+      "tag": "0018_invites_never_expire",
+      "breakpoints": true
     }
   ]
 }

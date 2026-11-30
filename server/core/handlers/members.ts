@@ -12,7 +12,7 @@
  *     moves only by transfer;
  *   - anyone can leave a band they're in, except its Owner.
  */
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { ROLES } from '../../db/capabilities';
@@ -23,8 +23,6 @@ import { HttpError, json, ok } from '../http';
 import type { Actor, CoreRequest, CoreResponse } from '../types';
 import { auditActorKind } from '../store';
 import type { Db } from '../documents';
-
-export const INVITE_TTL_DAYS = 7;
 
 /**
  * At most this many invite emails per band in any 7 days. Past it, invites
@@ -98,7 +96,7 @@ export async function listMembers(req: CoreRequest): Promise<CoreResponse> {
     eq(schema.invite.bandId, band.id),
     isNull(schema.invite.acceptedAt),
     isNull(schema.invite.revokedAt),
-    gt(schema.invite.expiresAt, new Date()),
+    or(isNull(schema.invite.expiresAt), gt(schema.invite.expiresAt, new Date())),
   )).orderBy(desc(schema.invite.createdAt));
 
   return json({
@@ -199,7 +197,8 @@ export async function createInvite(req: CoreRequest): Promise<CoreResponse> {
   rateLimitInvites(actor.userId);
 
   const token = newToken();
-  const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000);
+  // Invite links don't expire: they work once, until used or revoked.
+  const expiresAt = null;
   // An invite locked to an address is emailed there too, unless the address
   // opted out or the band has used its emails for the week.
   const blocked = lock ? await isBlocked(lock) : false;
@@ -244,12 +243,12 @@ async function inviteEmail(to: string, actor: Actor, band: BandRef, role: string
     text: [
       `${who} invited you to join ${bandName} on Practice Portal, as ${as}.`,
       `Join here. Sign in with Google as ${to}: ${url}`,
-      `The link works once and expires in ${INVITE_TTL_DAYS} days. Reply to this email to write back to ${who}.`,
+      `The link works once. Reply to this email to write back to ${who}.`,
       `Don’t want emails from Practice Portal? ${unsubscribe}`,
     ].join('\n\n'),
     html: htmlEmail([
       `<strong>${escapeHtml(who)}</strong> invited you to join <strong>${escapeHtml(bandName)}</strong> on Practice Portal, as ${escapeHtml(as)}.`,
-      `Sign in with Google as ${escapeHtml(to)} to join. The link works once and expires in ${INVITE_TTL_DAYS} days.`,
+      `Sign in with Google as ${escapeHtml(to)} to join. The link works once.`,
       `Reply to this email to write back to ${escapeHtml(who)}.`,
     ], { label: `Join ${bandName}`, url }, { label: 'Don’t email me again', url: unsubscribe }),
     // One-click unsubscribe (RFC 8058): mail apps show their own button for it.
@@ -279,10 +278,10 @@ export async function revokeInvite(req: CoreRequest): Promise<CoreResponse> {
 
 type InviteStatus = 'valid' | 'expired' | 'used' | 'revoked';
 
-function inviteStatus(i: { acceptedAt: Date | null; revokedAt: Date | null; expiresAt: Date }): InviteStatus {
+function inviteStatus(i: { acceptedAt: Date | null; revokedAt: Date | null; expiresAt: Date | null }): InviteStatus {
   if (i.revokedAt) return 'revoked';
   if (i.acceptedAt) return 'used';
-  if (i.expiresAt.getTime() < Date.now()) return 'expired';
+  if (i.expiresAt && i.expiresAt.getTime() < Date.now()) return 'expired';
   return 'valid';
 }
 

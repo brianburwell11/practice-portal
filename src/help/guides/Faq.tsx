@@ -54,8 +54,8 @@ export default function Faq() {
         </Question>
         <Question q="My invite link doesn’t work.">
           <p>
-            Invite links work once and last 7 days, and some only work for one email address. Ask whoever sent it for a
-            new one.
+            Invite links work once, and some only work for one email address. The band may also have revoked it. Ask
+            whoever sent it for a new one.
           </p>
         </Question>
         <Question q="How do I give a sub access for one gig?">

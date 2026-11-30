@@ -87,7 +87,7 @@ export function PrivacyPolicy() {
         <ul className="list-disc pl-5 space-y-1">
           <li>Your account and memberships: until you delete your account.</li>
           <li>Sign-in sessions: 30 days at most; signing out ends yours immediately.</li>
-          <li>Invite links: they stop working after 7 days or once used; the record of them stays with the band’s history.</li>
+          <li>Invite links: they stop working once used or revoked; the record of them stays with the band’s history.</li>
           <li>Guest links: they work until the band resets or turns them off, or until an expiry date the band sets. After that the link itself is erased; a record that it existed stays with the band’s history.</li>
           <li>Requests to join: kept with the band’s history after they’re answered. They’re deleted with your account or the band.</li>
           <li>Band content and its change history: as long as the band keeps it.</li>

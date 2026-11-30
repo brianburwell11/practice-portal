@@ -179,7 +179,7 @@ export default function RolesAndPermissions() {
         <ul className="list-disc pl-5 space-y-2">
           <li>
             <span className="text-gray-100">Invite them.</span> In Band → Members &amp; Sharing, an Owner or Manager
-            picks a role and sends an invite. The link works once and expires after 7 days.
+            picks a role and sends an invite. The link works once, and doesn’t expire until it’s used or revoked.
           </li>
           <li>
             <span className="text-gray-100">Answer their request.</span> Anyone signed in who finds a Members-only band

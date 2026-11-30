@@ -11,7 +11,7 @@ interface Preview {
   role: BandRole;
   invitedBy: string | null;
   email: string | null;
-  expiresAt: string;
+  expiresAt: string | null;
   status: 'valid' | 'expired' | 'used' | 'revoked';
 }
 
