@@ -166,6 +166,39 @@
   ::view-transition-new(editor-slot) { animation: 0.2s ease-out both backdrop-in; }
 }
 
+/* Track stacks (mixer/DesktopGroupStrip) fold out like a drawer: the stack
+   widens while its tracks slide out from behind the stack's own strip, and
+   the strips to the right make room. `--strips` is the stack's width in
+   strips; registering it lets the width (and the tablet sizing that reads
+   it) glide instead of jumping. */
+@property --strips {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+.track-stack {
+  transition: --strips 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.track-stack[data-closing] {
+  transition-duration: 0.22s;
+  transition-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+}
+/* Desktop strips are a fixed 76px with 1px dividers. Tablets size the stack
+   from `--strips` in markup instead. */
+@media not ((width >= 48rem) and (pointer: coarse)) {
+  .track-stack { width: calc(var(--strips) * 77px - 1px); }
+}
+/* Each track rides the drawer: tucked behind the stack strip at 1, home at
+   the open count. */
+.track-stack-tracks > * {
+  transform: translateX(calc((var(--strips) - var(--strips-open)) * (100% + 1px)));
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Nothing travels: the stack opens at once and its tracks fade in. */
+  .track-stack { transition: none; }
+  .track-stack-tracks > * { animation: backdrop-in 0.2s ease-out backwards; }
+}
+
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(0.5rem); }
 }

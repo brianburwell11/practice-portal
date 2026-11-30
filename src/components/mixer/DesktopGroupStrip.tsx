@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { StemGroupConfig, StemConfig } from '../../audio/types';
 import { formatDb, parseDb } from '../../audio/db';
 import { useGroupControls } from './useGroupControls';
@@ -26,10 +26,18 @@ interface DesktopGroupStripProps {
 export function DesktopGroupStrip({ groupConfig, stemConfigs }: DesktopGroupStripProps) {
   const g = useGroupControls(groupConfig, stemConfigs);
   const gang = useFaderGang(groupKey(groupConfig.id), (v) => g?.setVolume(v));
+  const open = g?.groupState.expanded ?? false;
+  // Folding in, the tracks stay until the drawer has closed over them.
+  // Reduce Motion has no slide to wait for.
+  const [wasOpen, setWasOpen] = useState(open);
+  const [closing, setClosing] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setClosing(!open && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
   if (!g) return null;
   const { groupState } = g;
   const { label, color } = groupConfig;
-  const open = groupState.expanded;
 
   return (
     <div
@@ -37,11 +45,20 @@ export function DesktopGroupStrip({ groupConfig, stemConfigs }: DesktopGroupStri
       aria-label={`${label} track stack`}
       // Tablets: grows like that many strips, so an open stack's tracks
       // come out the same width as the strips around it.
-      className="flex h-full shrink-0 gap-px rounded-md overflow-hidden tab:grow-(--strips) tab:basis-0 tab:min-w-[calc(var(--strips)*80px)] tab:max-w-[calc(var(--strips)*137px)]"
-      style={{ '--strips': open ? stemConfigs.length + 1 : 1 } as CSSProperties}
+      // `track-stack` (index.css) slides the tracks out as `--strips` changes.
+      className="track-stack flex h-full shrink-0 gap-px rounded-md overflow-hidden tab:grow-(--strips) tab:basis-0 tab:min-w-[calc(var(--strips)*80px)] tab:max-w-[calc(var(--strips)*137px)]"
+      style={{
+        '--strips': open ? stemConfigs.length + 1 : 1,
+        '--strips-open': stemConfigs.length + 1,
+      } as CSSProperties}
+      data-closing={closing || undefined}
+      onTransitionEnd={(e) => {
+        if (e.target === e.currentTarget && e.propertyName === '--strips' && !open) setClosing(false);
+      }}
     >
       <StripFrame
-        className={`${STRIP_WIDTH} bg-gray-800`}
+        // Above its tracks, which slide out from behind it.
+        className={`${STRIP_WIDTH} bg-gray-800 relative z-1`}
         bandColor={color}
         selected={gang.selected}
         events={gang.events}
@@ -103,7 +120,7 @@ export function DesktopGroupStrip({ groupConfig, stemConfigs }: DesktopGroupStri
               strokeWidth="3"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className={`shrink-0 w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`}
+              className={`shrink-0 w-3 h-3 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${open ? 'rotate-180' : ''}`}
               aria-hidden
             >
               <path d="M9 6l6 6-6 6" />
@@ -112,9 +129,14 @@ export function DesktopGroupStrip({ groupConfig, stemConfigs }: DesktopGroupStri
         )}
       />
 
-      {open && stemConfigs.map((stem) => (
-        <DesktopChannelStrip key={stem.id} stemConfig={stem} stackColor={color} />
-      ))}
+      {(open || closing) && (
+        // Not there for the keyboard while folding away.
+        <div inert={!open} className="track-stack-tracks contents">
+          {stemConfigs.map((stem) => (
+            <DesktopChannelStrip key={stem.id} stemConfig={stem} stackColor={color} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
