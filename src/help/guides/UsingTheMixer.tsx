@@ -70,7 +70,7 @@ export default function UsingTheMixer() {
       <HelpSection title="Changing the starting mix for everyone">
         <p>
           The save button at the top of the mixer makes your current mix the song’s starting point for the whole band.
-          It waits three seconds first, so click it again to cancel. Owners, Managers and Editors have it; see{' '}
+          It waits three seconds first, so click it again to cancel. Owners, Managers and Contributors have it; see{' '}
           <GuideLink slug="roles-and-permissions">Roles and permissions</GuideLink>.
         </p>
       </HelpSection>
@@ -85,7 +85,7 @@ export default function UsingTheMixer() {
         <p>
           Applying a template only moves the faders. Press the save button to keep the result as the song’s starting
           mix. Star a template to make it the band’s default: new songs, and parts added to a song later, start with
-          its settings wherever the names match. Owners, Managers and Editors can use templates.
+          its settings wherever the names match. Owners, Managers and Contributors can use templates.
         </p>
       </HelpSection>
     </>

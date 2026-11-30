@@ -114,13 +114,14 @@ async function main(): Promise<void> {
     check('Postgres has it', (await pgConfig('s1'))?.title === 'Song s1');
     check('R2 got the copy after commit', (await r2Doc(`${BAND}/songs/s1/config.json`) as { title?: string } | null)?.title === 'Song s1');
 
-    console.log('\n--- editing: content yes, timing no');
+    console.log('\n--- editing: content and timing');
     check('editor changes the title', (await call(editor, 'POST', cfg('s1'), config('s1', { title: 'Retitled' }))).status === 200);
-    const timing = await call(editor, 'POST', cfg('s1'), config('s1', { title: 'Retitled', tapMap: [{ time: 2, type: 'measure' }] }));
-    check('editor is refused a tapMap change', timing.status === 403 && String(timing.json.error).includes('song.timing.write'), JSON.stringify(timing.json));
+    const timing = await call(member, 'POST', cfg('s1'), config('s1', { title: 'Retitled', tapMap: [{ time: 2, type: 'measure' }] }));
+    check('member is refused a tapMap change', timing.status === 403, JSON.stringify(timing.json));
     check('…and Postgres kept the old tapMap', JSON.stringify((await pgConfig('s1'))?.tapMap) === JSON.stringify([{ time: 1, type: 'measure' }]));
     check('…and so did R2', JSON.stringify((await r2Doc(`${BAND}/songs/s1/config.json`) as { tapMap?: unknown })?.tapMap) === JSON.stringify([{ time: 1, type: 'measure' }]));
-    check('owner may change timing', (await call(owner, 'POST', cfg('s1'), config('s1', { title: 'Retitled', tapMap: [{ time: 2, type: 'measure' }] }))).status === 200);
+    check('editor (Contributor) may change timing', (await call(editor, 'POST', cfg('s1'), config('s1', { title: 'Retitled', tapMap: [{ time: 2, type: 'measure' }] }))).status === 200);
+    check('…and Postgres has the new tapMap', JSON.stringify((await pgConfig('s1'))?.tapMap) === JSON.stringify([{ time: 2, type: 'measure' }]));
     check('member is refused lyrics', (await call(member, 'POST', `/api/bands/${BAND}/songs/s1/lyrics`, { lines: [{ text: 'la', time: 1 }] })).status === 403);
     check('editor saves lyrics', (await call(editor, 'POST', `/api/bands/${BAND}/songs/s1/lyrics`, { lines: [{ text: 'la', time: 1 }] })).status === 200);
 

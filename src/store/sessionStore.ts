@@ -178,6 +178,6 @@ export function signInHref(next = window.location.pathname + window.location.sea
 export const ROLE_LABELS: Record<BandRole, string> = {
   owner: 'Owner',
   manager: 'Manager',
-  editor: 'Editor',
+  editor: 'Contributor',
   member: 'Member',
 };

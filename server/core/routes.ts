@@ -493,7 +493,7 @@ export const routes: RouteDef[] = [
     errorStatus: 400,
     errorMessage: 'Invalid request',
   },
-  // Chords: same people as lyrics (Owner, Manager, Editor).
+  // Chords: same people as lyrics (Owner, Manager, Contributor).
   {
     name: 'song.chords.write',
     writes: 'documents',

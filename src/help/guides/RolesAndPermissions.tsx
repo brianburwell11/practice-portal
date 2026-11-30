@@ -65,7 +65,7 @@ export default function RolesAndPermissions() {
     <>
       <p>
         Everyone in a band has a role, and the role decides what they can do there. There are four roles for
-        members (Owner, Manager, Editor and Member), plus Guest for people who use the band’s guest link
+        members (Owner, Manager, Contributor and Member), plus Guest for people who use the band’s guest link
         without joining. Someone can have a different role in each band they’re in.
       </p>
 
@@ -87,12 +87,12 @@ export default function RolesAndPermissions() {
             </p>
             <p>A Manager can make someone a Manager, but not an Owner.</p>
           </Role>
-          <Role name="Editor">
+          <Role name="Contributor">
             <p>
-              The people who build the band’s library. Editors add songs, upload audio and sheet music, edit song
-              details, lyrics and chords, and manage setlists.
+              The people who build the band’s library. Contributors add songs, upload audio and sheet music, edit song
+              details, lyrics, chords and beat maps, and manage setlists.
             </p>
-            <p>Editors can’t delete songs, change a song’s timing, or invite people.</p>
+            <p>Contributors can’t delete songs or invite people.</p>
           </Role>
           <Role name="Member">
             <p>

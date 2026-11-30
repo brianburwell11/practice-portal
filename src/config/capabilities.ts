@@ -7,7 +7,7 @@
  * `role_capability` tables. At runtime the tables are authoritative: Phase 6's
  * `can()` resolves membership → role → capability by query, never by importing
  * this file. That is the whole point of storing them as rows — re-cutting a
- * bundle, or splitting Editor into Editor + Producer, is an INSERT/DELETE with
+ * bundle, or splitting Contributor into Contributor + Producer, is an INSERT/DELETE with
  * no deploy.
  *
  * The types here exist so route declarations and tests can't typo a
@@ -70,13 +70,15 @@ const MANAGER_CAPABILITIES = [
 ] as const satisfies readonly Capability[];
 
 /**
- * Editor deliberately lacks `song.delete` and `song.timing.write` — Phase 6's
- * exit criteria is that an Editor is provably blocked from both.
+ * Contributor (key `editor`, labelled Editor until 0017) deliberately lacks
+ * `song.delete`. It gained `song.timing.write` in 0017 so it can edit the
+ * beat map.
  */
 const EDITOR_CAPABILITIES = [
   'song.create',
   'song.read',
   'song.audio.write',
+  'song.timing.write',
   'song.score.write',
   'song.content.write',
   'setlist.write',
@@ -103,7 +105,7 @@ export const ROLES: RoleDefinition[] = [
   },
   {
     key: 'editor',
-    label: 'Editor',
+    label: 'Contributor',
     sortOrder: 2,
     membershipEligible: true,
     capabilities: EDITOR_CAPABILITIES,

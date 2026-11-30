@@ -36,7 +36,7 @@ export default function TimingAndLyrics() {
       </HelpSection>
 
       <HelpSection title="Lyrics">
-        <p>Owners, Managers and Editors can add lyrics from <Ui>Songs</Ui> → <Ui>Lyrics Editor</Ui>.</p>
+        <p>Owners, Managers and Contributors can add lyrics from <Ui>Songs</Ui> → <Ui>Lyrics Editor</Ui>.</p>
         <Steps>
           <li>
             Type or paste the lyrics, one line per line, or use <Ui>Import .txt</Ui>. A line that says{' '}

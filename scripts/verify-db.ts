@@ -193,12 +193,12 @@ for (const role of ROLES) {
     `got ${got.join(',')}`);
 }
 
-// Phase 6's exit criteria depends on these two absences being real.
+// The editor key is labelled Contributor; it may edit timing but not delete songs.
 const editorHas = async (cap: string) => (await conn.query<{ n: number }>(
   "select count(*)::int n from role_capability where role_key='editor' and capability_key=$1", [cap],
 ))[0].n > 0;
 check('editor CANNOT song.delete', !(await editorHas('song.delete')));
-check('editor CANNOT song.timing.write', !(await editorHas('song.timing.write')));
+check('editor CAN song.timing.write', await editorHas('song.timing.write'));
 check('editor CAN song.content.write', await editorHas('song.content.write'));
 check('member CANNOT setlist.write', (await conn.query<{ n: number }>(
   "select count(*)::int n from role_capability where role_key='member' and capability_key='setlist.write'",

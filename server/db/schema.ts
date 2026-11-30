@@ -132,7 +132,7 @@ export const band = pgTable('band', {
 // --- Roles and capabilities --------------------------------------------------
 //
 // The capability catalog and the role → capability mapping are rows, not code.
-// Splitting Editor into Editor + Producer later is an insert, not a deploy.
+// Splitting Contributor into Contributor + Producer later is an insert, not a deploy.
 
 export const capability = pgTable('capability', {
   key: text('key').primaryKey(),

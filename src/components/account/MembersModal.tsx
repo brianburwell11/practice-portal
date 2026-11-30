@@ -119,11 +119,11 @@ const GRANTABLE: Record<BandRole, BandRole[]> = {
 const ROLE_HINTS: Record<BandRole, string> = {
   owner: 'Everything, including visibility and transferring the band',
   manager: 'Edit everything and manage members',
-  editor: 'Add and edit songs, but not delete songs or change timing',
+  editor: 'Add and edit songs, including timing, but not delete songs',
   member: 'View and play',
 };
 
-/** "an Editor", "a Member". */
+/** "a Contributor", "a Member". */
 const withArticle = (role: BandRole) => `${/^[AEIOU]/.test(ROLE_LABELS[role]) ? 'an' : 'a'} ${ROLE_LABELS[role]}`;
 
 const SECTION = 'py-6 first:pt-0 last:pb-0 space-y-3';

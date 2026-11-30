@@ -15,6 +15,7 @@
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
+import { ROLES } from '../../db/capabilities';
 import { bandByLegacyId, effectiveRole, isAssignable, requireCan, roleIn, roleRank, type BandRef } from '../auth/can';
 import { hashToken, newToken } from '../auth/sessions';
 import { emailLinkOrigin, emailText, escapeHtml, htmlEmail, isBlocked, sendEmailLater, type Email } from '../email';
@@ -235,7 +236,7 @@ async function inviteEmail(to: string, actor: Actor, band: BandRef, role: string
   // Names are user input: no links, at most 100 characters (emailText).
   const who = emailText(inviter?.name, inviter?.email ?? 'Someone');
   const bandName = emailText(band.name, 'a band');
-  const as = role[0].toUpperCase() + role.slice(1);
+  const as = ROLES.find((r) => r.key === role)?.label ?? role[0].toUpperCase() + role.slice(1);
   return {
     to,
     replyTo: inviter?.email,

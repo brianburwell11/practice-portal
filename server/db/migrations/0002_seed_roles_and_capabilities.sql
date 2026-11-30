@@ -14,7 +14,7 @@ INSERT INTO "capability" ("key", "description") VALUES
   ('song.delete', 'Delete a song'),
   ('song.read', 'View and play songs'),
   ('song.audio.write', 'Upload and replace audio stems'),
-  ('song.timing.write', 'Edit tapMap, tempoMap, and markers'),
+  ('song.timing.write', 'Edit beat map, tempo map, and markers'),
   ('song.score.write', 'Upload and replace sheet music'),
   ('song.content.write', 'Edit lyrics and song metadata'),
   ('note.create', 'Add timestamp notes to songs, and edit or delete your own'),
@@ -29,7 +29,7 @@ ON CONFLICT ("key") DO UPDATE SET "description" = EXCLUDED."description";
 INSERT INTO "role" ("key", "label", "sort_order", "membership_eligible") VALUES
   ('owner', 'Owner', 0, false),
   ('manager', 'Manager', 1, true),
-  ('editor', 'Editor', 2, true),
+  ('editor', 'Contributor', 2, true),
   ('member', 'Member', 3, true),
   ('guest', 'Guest', 4, false)
 ON CONFLICT ("key") DO UPDATE SET "label" = EXCLUDED."label", "sort_order" = EXCLUDED."sort_order", "membership_eligible" = EXCLUDED."membership_eligible";
@@ -71,6 +71,7 @@ INSERT INTO "role_capability" ("role_key", "capability_key") VALUES
   ('editor', 'song.create'),
   ('editor', 'song.read'),
   ('editor', 'song.audio.write'),
+  ('editor', 'song.timing.write'),
   ('editor', 'song.score.write'),
   ('editor', 'song.content.write'),
   ('editor', 'setlist.write'),

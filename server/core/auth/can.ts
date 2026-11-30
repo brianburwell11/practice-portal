@@ -76,7 +76,7 @@ export async function requireCan(actor: Actor | undefined, capability: Capabilit
   return actor;
 }
 
-/** Lower `sort_order` is more privileged: Owner 0, Manager 1, Editor 2, Member 3. */
+/** Lower `sort_order` is more privileged: Owner 0, Manager 1, Contributor 2, Member 3. */
 export async function roleRank(role: string): Promise<number> {
   const [r] = await db().select({ sortOrder: schema.role.sortOrder }).from(schema.role).where(eq(schema.role.key, role));
   if (!r) throw new HttpError(400, `Unknown role "${role}"`);

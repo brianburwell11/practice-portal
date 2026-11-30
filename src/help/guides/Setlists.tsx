@@ -6,7 +6,7 @@ export default function Setlists() {
     <>
       <p>
         A setlist puts songs in order for a gig or a rehearsal. Everyone in the band can play through one; Owners,
-        Managers and Editors can make and change them (see{' '}
+        Managers and Contributors can make and change them (see{' '}
         <GuideLink slug="roles-and-permissions">Roles and permissions</GuideLink>).
       </p>
 
@@ -27,7 +27,7 @@ export default function Setlists() {
         <p>
           Collections are listed in the same menu as setlists, under <Ui>Collections</Ui>, with how many songs each
           has. Choosing one narrows the song menu to those songs, A to Z, and the address shows it, so you can send a
-          bandmate straight to it. Owners, Managers and Editors add songs to collections by tagging them.
+          bandmate straight to it. Owners, Managers and Contributors add songs to collections by tagging them.
         </p>
         <Note>
           When you build a setlist, the filter button can narrow the songs to a collection too: filter by its tag.

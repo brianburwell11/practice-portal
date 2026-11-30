@@ -5,7 +5,7 @@ export default function AddingSongs() {
   return (
     <>
       <p>
-        Owners, Managers and Editors can add songs (see{' '}
+        Owners, Managers and Contributors can add songs (see{' '}
         <GuideLink slug="roles-and-permissions">Roles and permissions</GuideLink>). Open the <Ui>Songs</Ui> menu and choose{' '}
         <Ui>Add Song</Ui>. It takes four steps, and nothing is uploaded until you save at the end.
       </p>

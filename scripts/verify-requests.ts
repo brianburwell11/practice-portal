@@ -219,7 +219,7 @@ async function main(): Promise<void> {
       const b = mail?.body ?? {};
       check('…is emailed to that address, once', JSON.stringify(b.to) === JSON.stringify([invitee]) && !extra, JSON.stringify(b.to));
       check('…with the inviter as Reply-To', b.reply_to === owner.email, String(b.reply_to));
-      check('…naming the inviter, band and role', String(b.subject).includes('owner invited you to') && String(b.subject).includes(`Band ${BAND}`) && String(b.text).includes('as Editor'), `${b.subject} / ${b.text}`);
+      check('…naming the inviter, band and role', String(b.subject).includes('owner invited you to') && String(b.subject).includes(`Band ${BAND}`) && String(b.text).includes('as Contributor'), `${b.subject} / ${b.text}`);
       check('…carrying the same link the inviter sees', String(b.html).includes(String(locked.json.url)) && String(b.text).includes(String(locked.json.url)));
       check('…and the server says it was emailed', locked.json.emailed === true);
       const headers = (b.headers ?? {}) as Record<string, string>;

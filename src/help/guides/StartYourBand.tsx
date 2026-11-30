@@ -54,7 +54,7 @@ export default function StartYourBand() {
         </Bullets>
         <p>
           Not sure which role to give someone? See <GuideLink slug="roles-and-permissions">Roles and permissions</GuideLink>.
-          Most bandmates are <Ui>Members</Ui>; give <Ui>Editor</Ui> to whoever will add songs.
+          Most bandmates are <Ui>Members</Ui>; give <Ui>Contributor</Ui> to whoever will add songs.
         </p>
       </HelpSection>
 
