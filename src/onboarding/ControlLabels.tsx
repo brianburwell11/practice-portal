@@ -3,6 +3,7 @@ import { Kbd, withKeys } from '../components/ui/Kbd';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { isShown, isTyping, useOnboardingStore } from './onboardingStore';
 import { SHORTCUT_GROUPS } from './shortcuts';
+import { useResumeSetup } from './useSetupProgress';
 
 interface Item {
   text: string;
@@ -57,6 +58,7 @@ function LabelsOverlay() {
   const startTour = useOnboardingStore((s) => s.startTour);
   const shortcutsShown = useOnboardingStore((s) => s.shortcutsShown);
   const toggleShortcuts = useOnboardingStore((s) => s.toggleShortcuts);
+  const resumeSetup = useResumeSetup();
   const [items, setItems] = useState<Item[]>([]);
   // Every visible control, labelled or not: labels keep off all of them.
   const [controls, setControls] = useState<Box[]>([]);
@@ -265,13 +267,21 @@ function LabelsOverlay() {
           className="pointer-events-auto w-full max-w-2xl rounded-xl border border-gray-700 bg-gray-900 shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
         >
           {shortcutsShown && !phone && <ShortcutList />}
-          <div className="px-4 py-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <p className="flex-1 text-sm text-gray-300 text-pretty">
+          {/* The words get the full width; the buttons sit in a row beneath them, Done at the end. */}
+          <div className="px-4 py-3 flex flex-col gap-3">
+            <p className="text-sm text-gray-300 text-pretty">
               {phone
-                ? 'Take the tour for a quick look at the player, or read the Help guides.'
+                ? resumeSetup
+                  ? 'Pick up your band’s setup, take the tour for a quick look at the player, or read the Help guides.'
+                  : 'Take the tour for a quick look at the player, or read the Help guides.'
                 : 'Each label says what its control does. Everything still works while they’re up.'}
             </p>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
+              {resumeSetup && (
+                <button onClick={() => { hideLabels(); resumeSetup(); }} className={SECONDARY}>
+                  Set up your band
+                </button>
+              )}
               <button onClick={startTour} className={SECONDARY}>
                 Take the tour
               </button>
@@ -295,7 +305,7 @@ function LabelsOverlay() {
               <button
                 onClick={hideLabels}
                 autoFocus
-                className="rounded-lg px-4 py-2 min-h-9 text-sm font-medium bg-blue-600 hover:bg-blue-500 text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+                className="ml-auto rounded-lg px-4 py-2 min-h-9 text-sm font-medium bg-blue-600 hover:bg-blue-500 text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
               >
                 Done
               </button>

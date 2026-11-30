@@ -140,6 +140,10 @@ export interface SongManifestEntry {
   key?: string;
   /** The song's length in seconds, from its config (server-built discography only). */
   durationSeconds?: number;
+  /** Whether it has a beat map, lyrics, chords (server-built discography only; for the setup checklist). */
+  hasTapMap?: boolean;
+  hasLyrics?: boolean;
+  hasChords?: boolean;
 }
 
 export interface SongManifest {

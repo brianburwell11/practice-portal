@@ -20,7 +20,7 @@
  * Bands are addressed by `band.legacy_id` and songs by `song.media_prefix`,
  * because every R2 key is built from those ids and media doesn't move.
  */
-import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { db as defaultDb } from '../db/client';
 import * as schema from '../db/schema';
@@ -122,6 +122,9 @@ function bandJson(b: BandRow): Record<string, unknown> {
 const liveSongs = (bandId: string) => and(eq(schema.song.bandId, bandId), isNull(schema.song.deletedAt));
 const liveSetlists = (bandId: string) => and(eq(schema.setlist.bandId, bandId), isNull(schema.setlist.deletedAt));
 const setlistById = (bandId: string, id: string) => and(liveSetlists(bandId), sql`${schema.setlist.config}->>'id' = ${id}`);
+/** A non-empty JSON array (a missing key, a JSON null or a non-array is false, never an error). */
+const hasItems = (value: SQL) =>
+  sql<boolean>`case when jsonb_typeof(${value}) = 'array' then jsonb_array_length(${value}) > 0 else false end`;
 
 /**
  * Whether the viewer may read the band's media: true for a live band they may
@@ -219,11 +222,19 @@ async function read(key: string, d: Db, viewer: Viewer | typeof UNCHECKED): Prom
       return bandJson(band);
 
     case 'discography': {
-      const songs = await d.select({ config: schema.song.config, mediaPrefix: schema.song.mediaPrefix })
+      // What each song has, worked out here so the lyrics and chords
+      // documents never leave the database (the owner's setup checklist).
+      const songs = await d.select({
+        config: schema.song.config,
+        mediaPrefix: schema.song.mediaPrefix,
+        hasTapMap: hasItems(sql`${schema.song.config}->'tapMap'`),
+        hasLyrics: hasItems(sql`${schema.song.lyrics}->'lines'`),
+        hasChords: hasItems(sql`${schema.song.chords}->'chords'`),
+      })
         .from(schema.song).where(liveSongs(band.id))
         .orderBy(asc(schema.song.createdAt), asc(schema.song.title));
       return {
-        songs: songs.map(({ config, mediaPrefix }) => {
+        songs: songs.map(({ config, mediaPrefix, hasTapMap, hasLyrics, hasChords }) => {
           const c = config as {
             id: string; slug?: string; title: string; artist: string; tags?: string[]; key?: string; durationSeconds?: number;
           };
@@ -237,6 +248,9 @@ async function read(key: string, d: Db, viewer: Viewer | typeof UNCHECKED): Prom
           // Key and length, so song and setlist lists don't fetch every config.
           if (c.key) entry.key = c.key;
           if (c.durationSeconds) entry.durationSeconds = c.durationSeconds;
+          if (hasTapMap) entry.hasTapMap = true;
+          if (hasLyrics) entry.hasLyrics = true;
+          if (hasChords) entry.hasChords = true;
           return entry;
         }),
       };

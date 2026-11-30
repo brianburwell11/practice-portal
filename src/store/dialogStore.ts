@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ReactNode } from 'react';
 
 /**
  * App-wide feedback: short toasts, and a confirm dialog that stands in for
@@ -8,7 +9,8 @@ import { create } from 'zustand';
 
 export interface Toast {
   id: number;
-  message: string;
+  /** Text, or text with an inline icon. */
+  message: ReactNode;
   tone: 'info' | 'error';
 }
 
@@ -46,7 +48,7 @@ export const useDialogStore = create<DialogState>((set, get) => ({
 }));
 
 /** Show a short message at the bottom of the screen. */
-export function toast(message: string, tone: Toast['tone'] = 'info'): void {
+export function toast(message: ReactNode, tone: Toast['tone'] = 'info'): void {
   const id = nextId++;
   useDialogStore.setState((s) => ({ toasts: [...s.toasts, { id, message, tone }] }));
   setTimeout(() => useDialogStore.getState().dismissToast(id), TOAST_MS);

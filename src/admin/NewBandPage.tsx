@@ -10,6 +10,8 @@ import { shrinkLogo } from '../utils/shrinkLogo';
 import type { BandColors, BandConfig, BandIndexEntry } from '../audio/types';
 import { autoInk } from '../utils/bandTheme';
 import { textOn } from '../components/mixer/textOn';
+import { useSessionStore } from '../store/sessionStore';
+import { writeSetupState } from '../onboarding/setupStore';
 
 // The portal's own: `--color-page` and the body text in index.css, and the
 // blue its buttons and toggles use until a band picks its own accent.
@@ -170,6 +172,9 @@ export default function NewBandPage() {
         throw new Error(body.error ?? 'Save failed');
       }
 
+      // The band's page opens on its setup checklist.
+      const userId = useSessionStore.getState().user?.id;
+      if (userId) writeSetupState(userId, finalDraft.id, 'active');
       // A full load, so the session picks up that you own the new band.
       window.location.assign(`/${finalDraft.route}`);
     } catch (err: any) {

@@ -27,7 +27,14 @@ export default function StartYourBand() {
 
       <HelpSection title="2. Add your first song">
         <p>
-          A new band opens on an empty screen with <Ui>+ Add a song</Ui>. You’ll need the song’s stems: one audio file
+          A new band opens on its setup checklist: five steps from an empty band to one that’s ready to practice (a
+          song, its beat map, chords and lyrics, a setlist, and your band invited). Each step opens the screen for it
+          and ticks itself off once it’s done, in any order. While setup is underway, <Ui>Setup</Ui> in the header
+          brings the checklist back from anywhere. If you put it away, open Help (the <Ui>?</Ui> in the header) and
+          choose <Ui>Set up your band</Ui>.
+        </p>
+        <p>
+          Start with <Ui>Add song</Ui>. You’ll need the song’s stems: one audio file
           per part (drums, bass, guitar, vocals and so on), all the same length. Sheet music is optional.
         </p>
         <p>

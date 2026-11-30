@@ -207,6 +207,10 @@ export const songManifestEntrySchema = z.object({
   /** Key and length, from the song's config (server-built discography only). */
   key: z.string().optional(),
   durationSeconds: z.number().optional(),
+  /** Whether it has a beat map, lyrics, chords (server-built discography only). */
+  hasTapMap: z.boolean().optional(),
+  hasLyrics: z.boolean().optional(),
+  hasChords: z.boolean().optional(),
 });
 
 // A new band has no songs yet, so an empty list is valid.

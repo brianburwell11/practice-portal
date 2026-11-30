@@ -10,6 +10,7 @@ import { LyricsTextPane } from './LyricsTextPane';
 import { LyricsTimingPane } from './LyricsTimingPane';
 import { LyricsDisplay } from '../LyricsDisplay';
 import { saveEdit } from '../../offline/sync';
+import { SetupHint } from '../../onboarding/SetupHint';
 
 const MODES: { id: LyricsEditorMode; label: string }[] = [
   { id: 'lyrics', label: 'Lyrics' },
@@ -191,6 +192,8 @@ export function LyricsEditorModal() {
           </button>
         </div>
       </div>
+
+      <SetupHint editor="lyrics" />
 
       {/* Phones: the karaoke preview sits under the toolbar in Timing
           mode (desktop shows its track above the editor). */}

@@ -4,6 +4,8 @@ import { useSongStore } from '../store/songStore';
 import { ControlLabels } from './ControlLabels';
 import { isTyping, markTourSeen, tourSeen, useOnboardingStore } from './onboardingStore';
 import { Tour } from './Tour';
+import { HelpIcon } from './HelpIcon';
+import { useSetupVisible } from './useSetupProgress';
 
 /**
  * The header's ? button: labels on every control, plus a bar with the
@@ -34,11 +36,7 @@ export function HelpButton() {
         labelsOpen ? 'bg-blue-600 hover:bg-blue-500 text-accent-ink' : 'bg-gray-800 hover:bg-gray-700 text-gray-300'
       }`}
     >
-      <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <circle cx="12" cy="12" r="9.25" />
-        <path d="M9.4 9.2a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.4-2.6 4" />
-        <path d="M12 17.25h.01" strokeWidth="2.5" />
-      </svg>
+      <HelpIcon className="size-5" />
     </button>
   );
 }
@@ -55,9 +53,12 @@ export function OnboardingLayer({ editorOpen }: { editorOpen: boolean }) {
   const startTour = useOnboardingStore((s) => s.startTour);
   const endTour = useOnboardingStore((s) => s.endTour);
   const hideLabels = useOnboardingStore((s) => s.hideLabels);
+  // An owner setting up a band opens songs to edit them, not to practice:
+  // the checklist offers the tour once setup is done.
+  const settingUp = useSetupVisible().visible;
 
   useEffect(() => {
-    if (!sessionLoaded || !songReady || editorOpen) return;
+    if (!sessionLoaded || !songReady || editorOpen || settingUp) return;
     const person = userId ?? 'device';
     if (tourSeen(person)) return;
     // A beat for the player to settle into its layout first.
@@ -66,7 +67,7 @@ export function OnboardingLayer({ editorOpen }: { editorOpen: boolean }) {
       startTour();
     }, 900);
     return () => window.clearTimeout(t);
-  }, [sessionLoaded, songReady, editorOpen, userId, startTour]);
+  }, [sessionLoaded, songReady, editorOpen, settingUp, userId, startTour]);
 
   // An editor takes the page over: put the help away.
   useEffect(() => {

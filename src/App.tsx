@@ -48,6 +48,9 @@ import { useMixerPersistence } from './hooks/useMixerPersistence';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { readDoc } from './offline/sync';
 import { HelpButton, OnboardingLayer } from './onboarding/Onboarding';
+import { SetupActionsContext } from './onboarding/setupActions';
+import { SetupLayer } from './onboarding/SetupLayer';
+import { SetupPill } from './onboarding/SetupPill';
 import { editorSwap } from './utils/editorSwap';
 import type { NewScore } from './admin/ScoreStartPanel';
 
@@ -312,9 +315,15 @@ export default function App() {
     onViewAllSetlists: () => setShowViewAllSetlistsModal(true),
     onCopyGuestLink: () => { if (currentBand && activeSetlist) copyGuestLink(currentBand.id, activeSetlist.slug ?? activeSetlist.id); },
   };
+  const setupActions = useMemo(
+    () => ({ onAddSetlist: adminProps.onAddSetlist, onInvite: () => setShowMembersModal(true) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onAddSetlist only sets state
+    [],
+  );
 
   return (
     <AudioEngineContext.Provider value={engine}>
+      <SetupActionsContext.Provider value={setupActions}>
       <div
         ref={pageScrollRef}
         className={`h-screen flex flex-col ${phonePageScroll ? 'overflow-y-auto' : 'overflow-hidden'}`}
@@ -399,12 +408,19 @@ export default function App() {
             <SyncStatus />
             {!editorFocus && !isDesktop && <CurrentSongOfflineToggle />}
             {showAdmin && !isDesktop && <AdminRibbon variant="menu" {...adminProps} />}
+            {!editorFocus && <SetupPill />}
             {!editorFocus && <HelpButton />}
             <AccountMenu bandId={currentBand?.id} />
           </div>
         </header>
         {/* First-run tour and control labels, in the band's colors. */}
         <OnboardingLayer editorOpen={editorFocus || showEditBandModal} />
+        <SetupLayer
+          onTapMap={adminProps.onTapMapEditor}
+          onChords={adminProps.onChordsEditor}
+          onLyrics={adminProps.onLyricsEditor}
+          membersOpen={membersOpen}
+        />
         {membersOpen && currentBand && (
           <MembersModal
             bandId={currentBand.id}
@@ -566,6 +582,7 @@ export default function App() {
       <UndoToast />
       {/* Not for guests: their access doesn't carry over to the home screen app. */}
       {signedIn && <HomeScreenOffer />}
+      </SetupActionsContext.Provider>
     </AudioEngineContext.Provider>
   );
 }

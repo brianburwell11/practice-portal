@@ -9,6 +9,7 @@ import type { ChordsData } from '../../audio/chordsTypes';
 import { ChordsGridPane } from './ChordsGridPane';
 import { ChordsStampPane } from './ChordsStampPane';
 import { saveEdit } from '../../offline/sync';
+import { SetupHint } from '../../onboarding/SetupHint';
 
 const MODES: { id: ChordsEditorMode; label: string }[] = [
   { id: 'grid', label: 'Grid' },
@@ -119,6 +120,8 @@ export function ChordsEditorModal() {
           </button>
         </div>
       </div>
+
+      <SetupHint editor="chords" />
 
       {mode === 'grid' ? <ChordsGridPane /> : <ChordsStampPane />}
     </div>

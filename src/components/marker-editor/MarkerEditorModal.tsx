@@ -22,6 +22,7 @@ import { ScrollingScore } from '../sheet/ScrollingScore';
 import { SheetMusicIcon } from '../sheet/SheetMusicIcon';
 import { songScoreFiles } from '../sheet/scoreFiles';
 import { useSheetMusicStore } from '../../store/sheetMusicStore';
+import { SetupHint } from '../../onboarding/SetupHint';
 
 export function MarkerEditorModal() {
   const {
@@ -422,6 +423,8 @@ export function MarkerEditorModal() {
           </button>
         </div>
       </div>
+
+      <SetupHint editor="tapmap" />
 
       {/* Section list \u2014 centered, narrow, fills all available space
           between the toolbar and the footer. Internal scroll kicks in
