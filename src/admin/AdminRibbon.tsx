@@ -50,7 +50,13 @@ const CHIP = 'h-5 px-2 rounded-full inline-flex items-center gap-1 text-xs hover
 
 /** Divider between the ribbon's groups. */
 function Dot() {
-  return <span aria-hidden="true" className="mx-1 w-1 h-1 rounded-full bg-gray-600" />;
+  return (
+    <span
+      aria-hidden="true"
+      className="mx-1 w-1 h-1 rounded-full"
+      style={{ backgroundColor: 'color-mix(in srgb, var(--color-on-accent) 50%, var(--color-blue-500))' }}
+    />
+  );
 }
 
 function MenuItem({
@@ -72,10 +78,13 @@ function MenuItem({
       className={`block w-full text-left px-4 py-2.5 md:py-1.5 text-sm md:text-xs whitespace-nowrap ${
         enabled
           ? danger
-            ? 'text-gray-400 hover:text-red-400 hover:bg-gray-700/50'
-            : 'text-gray-400 hover:text-gray-200 hover:bg-gray-700/50'
-          : 'text-gray-600 cursor-default'
+            ? 'text-on-accent hover:bg-on-accent/15 hover:underline underline-offset-2'
+            : 'text-on-accent hover:bg-on-accent/15'
+          : 'cursor-default'
       }`}
+      // Unavailable items fade toward the accent, not with opacity, so the
+      // text color stays the one chosen to read on it.
+      style={enabled ? undefined : { color: 'color-mix(in srgb, var(--color-on-accent) 50%, var(--color-blue-500))' }}
     >
       {label}
     </button>
@@ -267,19 +276,13 @@ export function AdminRibbon({
 
   return (
     <>
-    {/* Filled with the band's accent, deeper on the left. Its grays are
-        redefined from the text color that reads on the accent, so labels,
-        links and dividers stay legible on any accent; the open menus reset
-        them (`theme-default`). */}
+    {/* Filled with the band's accent, deeper on the left, with labels,
+        links and dividers in the text color that reads on the accent. The
+        open menus are filled with the accent too. */}
     <div
       ref={ribbonRef}
       className="relative px-3 h-7 flex items-center gap-1"
       style={{
-        '--color-gray-300': 'var(--color-on-accent)',
-        '--color-gray-400': 'var(--color-on-accent)',
-        '--color-gray-500': 'var(--color-on-accent)',
-        '--color-gray-600': 'color-mix(in srgb, var(--color-on-accent) 50%, var(--color-blue-500))',
-        '--color-gray-700': 'color-mix(in srgb, var(--color-on-accent) 40%, var(--color-blue-500))',
         color: 'var(--color-on-accent)',
         backgroundColor: 'var(--color-blue-500)',
         backgroundImage: 'linear-gradient(90deg, var(--color-accent-deep), var(--color-blue-500) 60%)',
@@ -300,7 +303,11 @@ export function AdminRibbon({
             </svg>
           </button>
           {open === menu.id && (
-            <div role="menu" aria-label={menu.label} className="theme-default absolute left-0 top-full mt-1 bg-gray-800 border border-gray-700 rounded shadow-lg py-1 z-50">
+            <div role="menu" aria-label={menu.label} className="absolute left-0 top-full mt-1 rounded shadow-lg py-1 z-50"
+              style={{
+                backgroundColor: 'var(--color-blue-500)',
+                border: '1px solid color-mix(in srgb, var(--color-on-accent) 30%, var(--color-blue-500))',
+              }}>
               {menu.items.map((item) => (
                 <MenuItem
                   key={item.label}
