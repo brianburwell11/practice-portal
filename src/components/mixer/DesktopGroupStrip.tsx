@@ -120,7 +120,7 @@ export function DesktopGroupStrip({ groupConfig, stemConfigs }: DesktopGroupStri
               strokeWidth="3"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className={`shrink-0 w-3 h-3 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${open ? 'rotate-180' : ''}`}
+              className={`shrink-0 w-3 h-3 transition-transform ${closing ? 'duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]' : 'duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'} ${open ? 'rotate-180' : ''}`}
               aria-hidden
             >
               <path d="M9 6l6 6-6 6" />

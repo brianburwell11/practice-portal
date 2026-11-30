@@ -180,8 +180,9 @@
   transition: --strips 0.32s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .track-stack[data-closing] {
-  transition-duration: 0.22s;
-  transition-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  /* Folding in answers the click at once and is done sooner than opening. */
+  transition-duration: 0.2s;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 }
 /* Desktop strips are a fixed 76px with 1px dividers. Tablets size the stack
    from `--strips` in markup instead. */
