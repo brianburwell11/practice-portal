@@ -13,6 +13,9 @@ export const App = lazy(loadApp);
 export const HelpIndex = lazy(() => import('./help/HelpIndex.tsx'));
 export const HelpGuide = lazy(() => import('./help/HelpGuide.tsx'));
 
+/** The Owner's plan and billing page. */
+export const BillingPage = lazy(() => import('./components/billing/BillingPage.tsx').then((m) => ({ default: m.BillingPage })));
+
 /** The legal pages: rarely opened, so kept out of the first download. */
 export const PrivacyPolicy = lazy(() => import('./components/legal/PrivacyPolicy.tsx').then((m) => ({ default: m.PrivacyPolicy })));
 export const TermsOfService = lazy(() => import('./components/legal/TermsOfService.tsx').then((m) => ({ default: m.TermsOfService })));

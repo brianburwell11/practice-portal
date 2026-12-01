@@ -23,13 +23,23 @@ export interface Tier {
   songs: number | null;
   storageBytes: number;
   lossless: boolean;
+  /**
+   * For display only: limits are shown as hours and songs, never GB (our
+   * compressed GB look small next to competitors' uncompressed ones). Null
+   * where the tier is limited by songs instead (Free).
+   */
+  hours: number | null;
+  /** How many 5-minute songs fit, at `stemsPerSong` mono stems each. */
+  songsApprox: number;
+  /** The stems per song the tier is sized for. Display only; the limit is bytes. */
+  stemsPerSong: number | null;
 }
 
 export const TIERS = {
-  0: { name: 'Free', rank: 0, members: 6, songs: 5, storageBytes: 250 * MB, lossless: false },
-  1: { name: 'Starter', rank: 1, members: 50, songs: null, storageBytes: 550 * MB, lossless: false },
-  2: { name: 'Standard', rank: 2, members: 50, songs: null, storageBytes: 2 * GB, lossless: false },
-  3: { name: 'Pro', rank: 3, members: 50, songs: null, storageBytes: 6 * GB, lossless: true },
+  0: { name: 'Free', rank: 0, members: 6, songs: 5, storageBytes: 250 * MB, lossless: false, hours: null, songsApprox: 5, stemsPerSong: null },
+  1: { name: 'Starter', rank: 1, members: 50, songs: null, storageBytes: 550 * MB, lossless: false, hours: 1.5, songsApprox: 18, stemsPerSong: 12 },
+  2: { name: 'Standard', rank: 2, members: 50, songs: null, storageBytes: 2 * GB, lossless: false, hours: 4, songsApprox: 48, stemsPerSong: 16 },
+  3: { name: 'Pro', rank: 3, members: 50, songs: null, storageBytes: 6 * GB, lossless: true, hours: 6, songsApprox: 72, stemsPerSong: 32 },
 } as const satisfies Record<number, Tier>;
 
 export type TierId = keyof typeof TIERS;
@@ -64,6 +74,12 @@ export function parseLookupKey(key: string | null | undefined): { tierId: Exclud
   const tierId = Number(m[1]);
   if (!isPaidTierId(tierId)) return null;
   return { tierId, interval: m[2] === 'monthly' ? 'month' : 'year' };
+}
+
+/** Every paid tier, cheapest first. */
+export function paidTierIds(): Exclude<TierId, 0>[] {
+  return (Object.keys(TIERS).map(Number).filter(isPaidTierId) as Exclude<TierId, 0>[])
+    .sort((a, b) => TIERS[a].rank - TIERS[b].rank);
 }
 
 /** The better of two tiers, by rank. */

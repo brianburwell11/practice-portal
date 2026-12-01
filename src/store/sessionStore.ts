@@ -46,6 +46,8 @@ interface SessionState {
   platformAdmin: boolean;
   /** A site admin's capabilities in bands they aren't in (the Owner's). Empty for everyone else. */
   supportCapabilities: string[];
+  /** Paid plans exist on this server. Off: no plan or billing links anywhere. */
+  billingEnabled: boolean;
   /** Guest links opened on this device, signed in or not. */
   guest: GuestAccess[];
   load: () => Promise<void>;
@@ -76,6 +78,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   bands: [],
   platformAdmin: false,
   supportCapabilities: [],
+  billingEnabled: false,
   guest: [],
 
   load: () => {
@@ -83,7 +86,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       .then((r) => (r.ok ? r.json() : null))
       .then((data: {
         signInEnabled?: boolean; user: SessionUser | null; bands: SessionBand[]; platformAdmin?: boolean;
-        supportCapabilities?: string[]; guest?: GuestAccess[];
+        supportCapabilities?: string[]; guest?: GuestAccess[]; billingEnabled?: boolean;
       } | null) => {
         set({
           available: !!data?.signInEnabled,
@@ -91,6 +94,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
           bands: data?.bands ?? [],
           platformAdmin: !!data?.platformAdmin,
           supportCapabilities: data?.supportCapabilities ?? [],
+          billingEnabled: !!data?.billingEnabled,
           guest: data?.guest ?? [],
           loaded: true,
         });

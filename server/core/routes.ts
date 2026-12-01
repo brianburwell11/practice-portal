@@ -55,6 +55,7 @@ import {
 } from './handlers/requests';
 import { blockEmail, getEmailBlock } from './handlers/emailBlock';
 import { MAX_WEBHOOK_BYTES, stripeWebhook, webhookPrecheck } from './billing/webhook';
+import { billingPrecheck, getBilling, openPortal, startCheckout, syncBilling } from './billing/handlers';
 import { deleteMixerTemplate, listMixerTemplates, putMixerTemplate, setDefaultMixerTemplate } from './handlers/mixerTemplates';
 import { createNote, deleteNote, updateNote } from './handlers/notes';
 import { deleteSetlist, saveSetlist } from './handlers/setlists';
@@ -604,6 +605,49 @@ export const routes: RouteDef[] = [
     handler: presignUploads,
     errorStatus: 400,
     errorMessage: 'Presign failed',
+  },
+  // Billing (docs: stripe-billing-plan). The Owner only, and 404 while
+  // BILLING is off. The client names a tier and interval, never a price.
+  {
+    name: 'billing.read',
+    access: 'band.billing',
+    method: 'GET',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing$/,
+    precheck: billingPrecheck,
+    handler: getBilling,
+    errorMessage: 'Couldn’t load billing',
+  },
+  {
+    name: 'billing.checkout',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/checkout$/,
+    body: 'json',
+    maxBodyBytes: 4 * 1024,
+    precheck: billingPrecheck,
+    handler: startCheckout,
+    errorMessage: 'Couldn’t start checkout',
+  },
+  {
+    name: 'billing.portal',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/portal$/,
+    precheck: billingPrecheck,
+    handler: openPortal,
+    errorMessage: 'Couldn’t open billing',
+  },
+  {
+    name: 'billing.sync',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/sync$/,
+    precheck: billingPrecheck,
+    handler: syncBilling,
+    errorMessage: 'Couldn’t refresh billing',
   },
   {
     name: 'band.storage.read',

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, type CSSProperties } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useOnboardingStore } from '../onboarding/onboardingStore';
 import { useBandStore } from '../store/bandStore';
 import { useSessionStore } from '../store/sessionStore';
@@ -138,6 +139,9 @@ export function AdminRibbon({
   const bandId = useBandStore((st) => st.currentBand?.id);
   const caps = useSessionStore((st) => st.capabilitiesIn(bandId));
   const can = (c: string) => !!caps?.includes(c);
+  const billingEnabled = useSessionStore((st) => st.billingEnabled);
+  const bandRoute = useBandStore((st) => st.currentBand?.route);
+  const navigate = useNavigate();
 
   const allMenus: { id: Exclude<DropdownId, null>; label: string; items: MenuEntry[] }[] = [
     {
@@ -146,6 +150,12 @@ export function AdminRibbon({
       items: [
         { label: 'Edit Band', show: can('band.settings'), enabled: !!hasBand, onClick: onEditBand },
         { label: 'Members & Sharing', show: can('member.invite'), enabled: !!hasBand, onClick: onManageMembers },
+        {
+          label: 'Plan & Billing',
+          show: billingEnabled && can('band.billing'),
+          enabled: !!hasBand && !!bandRoute,
+          onClick: () => navigate(`/${bandRoute}/billing`),
+        },
         { label: 'Delete Band', show: can('band.delete'), enabled: !!hasBand, danger: true, onClick: onDeleteBand },
       ],
     },

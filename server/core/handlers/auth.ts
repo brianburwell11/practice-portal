@@ -10,6 +10,7 @@ import { createSession, deleteSession, SESSION_COOKIE, SESSION_TTL_SECONDS } fro
 import { HttpError, json, ok } from '../http';
 import type { CoreRequest, CoreResponse } from '../types';
 import { TERMS_VERSION } from '../../../src/config/legal';
+import { billingEnabled as billingOn } from '../billing/stripe';
 
 const PENDING_COOKIE = 'pp_oauth';
 const PENDING_PATH = '/api/auth/google';
@@ -187,7 +188,9 @@ export async function me(req: CoreRequest): Promise<CoreResponse> {
   const signInEnabled = !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
   // Guest links this device holds, signed in or not.
   const guest = (req.guests ?? []).map(guestView);
-  if (!req.actor) return json({ signInEnabled, user: null, bands: [], guest });
+  // Paid plans exist on this server (BILLING=on): the app shows plan links.
+  const billingEnabled = billingOn();
+  if (!req.actor) return json({ signInEnabled, billingEnabled, user: null, bands: [], guest });
   const { userId } = req.actor;
   const [user] = await db().select({
     id: schema.appUser.id,
@@ -231,6 +234,7 @@ export async function me(req: CoreRequest): Promise<CoreResponse> {
 
   return json({
     signInEnabled,
+    billingEnabled,
     user,
     platformAdmin,
     supportCapabilities,

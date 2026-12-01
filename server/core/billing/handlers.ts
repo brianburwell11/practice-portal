@@ -1,0 +1,287 @@
+/**
+ * The billing page's API, all behind `band.billing` (the Owner, or a site
+ * admin on support access):
+ *
+ *   GET  /api/bands/:bandId/billing           plan, usage vs limits, the plans on offer
+ *   POST /api/bands/:bandId/billing/checkout  { tierId, interval, agreeRenewal, confirmAdult } → { url }
+ *   POST /api/bands/:bandId/billing/portal    → { url } (Stripe's Customer Portal)
+ *   POST /api/bands/:bandId/billing/sync      re-fetch from Stripe, after Checkout or the Portal
+ *
+ * The client never names a price, an amount or a Stripe ID: it sends a tier
+ * and an interval, and the server looks up the Price by its `lookup_key`.
+ * Card details only ever go to Stripe's own pages.
+ */
+import { and, count, eq, isNull } from 'drizzle-orm';
+import type Stripe from 'stripe';
+import { z } from 'zod';
+import { db } from '../../db/client';
+import * as schema from '../../db/schema';
+import { TERMS_VERSION } from '../../../src/config/legal';
+import { bandByLegacyId, type BandRef } from '../auth/can';
+import { emailLinkOrigin } from '../email';
+import { HttpError, json } from '../http';
+import { auditActorKind } from '../store';
+import type { CoreRequest, CoreResponse } from '../types';
+import { billingEnabled, stripe } from './stripe';
+import { syncSubscription } from './sync';
+import {
+  FREE_TIER, isPaidTierId, lookupKey, paidTierIds, parseLookupKey, TIERS,
+  type BillingInterval, type TierId,
+} from './tiers';
+
+/** Statuses where the band has a subscription to manage, not one to start. */
+export const LIVE_STATUSES = new Set(['active', 'trialing', 'past_due', 'incomplete', 'unpaid', 'paused']);
+
+/** A synced row older than this, for a live plan past its period end, is re-fetched. */
+const STALE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Tags every Checkout Session from this page, so Checkout flows can be told
+ * apart in the Stripe Dashboard. Stripe asks for an 8-letter random suffix.
+ */
+const INTEGRATION_ID = 'practice-portal-billing-page-qkvtrmzh';
+
+/** Billing routes don't exist while billing is off. */
+export function billingPrecheck(): void {
+  if (!billingEnabled()) throw new HttpError(404, 'Not found');
+}
+
+// --------------------------------------------------------------- prices
+
+export interface PriceInfo {
+  priceId: string;
+  tierId: Exclude<TierId, 0>;
+  interval: BillingInterval;
+  amountCents: number;
+  currency: string;
+}
+
+const CATALOG_MS = 10 * 60 * 1000;
+let catalog: { at: number; prices: PriceInfo[] } | undefined;
+
+/** The live Prices for every paid tier, by lookup_key. Cached for 10 minutes. */
+export async function loadCatalog(now = Date.now()): Promise<PriceInfo[]> {
+  if (catalog && now - catalog.at < CATALOG_MS) return catalog.prices;
+  const keys = paidTierIds().flatMap((id) => [lookupKey(id, 'month'), lookupKey(id, 'year')]);
+  const res = await stripe().prices.list({ lookup_keys: keys, active: true, limit: 100 });
+  const prices: PriceInfo[] = [];
+  for (const p of res.data) {
+    const parsed = parseLookupKey(p.lookup_key);
+    if (!parsed || p.unit_amount === null) continue;
+    prices.push({ priceId: p.id, ...parsed, amountCents: p.unit_amount, currency: p.currency });
+  }
+  catalog = { at: now, prices };
+  return prices;
+}
+
+/** For tests. */
+export function clearCatalog(): void {
+  catalog = undefined;
+}
+
+// --------------------------------------------------------------- consent
+
+export function formatUsd(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+/**
+ * The auto-renewal sentence the Owner ticks, built here and only here: the
+ * page shows this exact text, and `billing_consent` records it, so what was
+ * agreed to is what was shown.
+ */
+export function renewalConsentText(tierId: TierId, interval: BillingInterval, amountCents: number): string {
+  const every = interval === 'month' ? 'every month' : 'every year';
+  return `I agree that the ${TIERS[tierId].name} plan renews ${every} at ${formatUsd(amountCents)}, plus any sales tax, `
+    + 'until I cancel. I can cancel any time from Manage billing, and the plan stays on until the end of the period I paid for.';
+}
+
+export const ADULT_CONSENT_TEXT = 'I’m 18 or older.';
+
+// --------------------------------------------------------------- helpers
+
+type SubscriptionRow = typeof schema.bandSubscription.$inferSelect;
+
+async function subscriptionRow(bandId: string): Promise<SubscriptionRow | undefined> {
+  const [row] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, bandId));
+  return row;
+}
+
+/** A live plan whose period ended more than a day ago probably missed an event. */
+export function isStale(row: SubscriptionRow, now = Date.now()): boolean {
+  return LIVE_STATUSES.has(row.status) && !!row.currentPeriodEnd && row.currentPeriodEnd.getTime() < now - STALE_MS;
+}
+
+async function audit(req: CoreRequest, band: BandRef, action: string, diff?: Record<string, unknown>): Promise<void> {
+  await db().insert(schema.auditLog).values({
+    bandId: band.id,
+    actorId: req.actor?.userId ?? null,
+    actorKind: await auditActorKind(db() as never, req.actor, band.id),
+    action,
+    target: band.legacyId,
+    diff: diff ?? null,
+  });
+}
+
+/** Where Stripe sends the Owner back: the band's billing page, on our one public address. */
+function billingUrl(req: CoreRequest, band: BandRef, query = ''): string {
+  return `${emailLinkOrigin(req.origin)}/${band.slug}/billing${query}`;
+}
+
+async function usageOf(bandId: string) {
+  const [[songs], [members], [band]] = await Promise.all([
+    db().select({ n: count() }).from(schema.song).where(and(eq(schema.song.bandId, bandId), isNull(schema.song.deletedAt))),
+    db().select({ n: count() }).from(schema.membership).where(eq(schema.membership.bandId, bandId)),
+    db().select({ bytes: schema.band.storageBytes }).from(schema.band).where(eq(schema.band.id, bandId)),
+  ]);
+  // The Owner isn't a membership row.
+  return { songs: songs.n, members: members.n + 1, storageBytes: band?.bytes ?? 0 };
+}
+
+function tierView(tierId: TierId) {
+  const t = TIERS[tierId];
+  return {
+    tierId, name: t.name, members: t.members, songs: t.songs, hours: t.hours,
+    songsApprox: t.songsApprox, stemsPerSong: t.stemsPerSong, storageBytes: t.storageBytes, lossless: t.lossless,
+  };
+}
+
+async function billingView(band: BandRef, row: SubscriptionRow | undefined) {
+  const prices = await loadCatalog();
+  const live = !!row && LIVE_STATUSES.has(row.status);
+  const tierId: TierId = live ? (row.tierId as TierId) : FREE_TIER;
+  const plans = paidTierIds().map((id) => ({
+    ...tierView(id),
+    prices: (['month', 'year'] as const).flatMap((interval) => {
+      const p = prices.find((x) => x.tierId === id && x.interval === interval);
+      return p ? [{ interval, amountCents: p.amountCents, consentText: renewalConsentText(id, interval, p.amountCents) }] : [];
+    }),
+  }));
+  return {
+    tier: tierView(tierId),
+    subscription: row && row.status !== 'none' ? {
+      status: row.status,
+      tierId: row.tierId,
+      interval: row.interval,
+      currentPeriodEnd: row.currentPeriodEnd,
+      cancelAtPeriodEnd: row.cancelAtPeriodEnd,
+      amountCents: row.amountCents,
+      discountEndsAt: row.discountEndsAt,
+    } : null,
+    canManage: !!row,
+    usage: await usageOf(band.id),
+    plans,
+    adultConsentText: ADULT_CONSENT_TEXT,
+  };
+}
+
+// --------------------------------------------------------------- routes
+
+export async function getBilling(req: CoreRequest): Promise<CoreResponse> {
+  const band = await bandByLegacyId(req.params.bandId);
+  let row = await subscriptionRow(band.id);
+  if (row && isStale(row)) {
+    await syncSubscription(row.stripeCustomerId);
+    row = await subscriptionRow(band.id);
+  }
+  return json(await billingView(band, row));
+}
+
+const CheckoutBody = z.object({
+  tierId: z.number().int(),
+  interval: z.enum(['month', 'year']),
+  agreeRenewal: z.literal(true),
+  confirmAdult: z.literal(true),
+}).strict();
+
+export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
+  const body = CheckoutBody.parse(req.body);
+  if (!isPaidTierId(body.tierId)) throw new HttpError(400, 'Pick one of the paid plans');
+  const band = await bandByLegacyId(req.params.bandId);
+
+  // Never a second subscription: check Stripe itself, not only our copy.
+  let row = await subscriptionRow(band.id);
+  if (row) {
+    await syncSubscription(row.stripeCustomerId);
+    row = await subscriptionRow(band.id);
+    if (row && LIVE_STATUSES.has(row.status)) {
+      throw new HttpError(409, 'This band already has a plan. Use Manage billing to change it.');
+    }
+  }
+
+  const price = (await loadCatalog()).find((p) => p.tierId === body.tierId && p.interval === body.interval);
+  if (!price) throw new HttpError(503, 'That plan isn’t available right now. Try again in a moment.');
+
+  if (!row) {
+    // One Stripe Customer per band. It gets the Owner's email for receipts
+    // and the band's ID, nothing else. The idempotency key stops a double
+    // click from making two.
+    const [owner] = await db().select({ email: schema.appUser.email }).from(schema.appUser)
+      .where(eq(schema.appUser.id, band.ownerUserId));
+    const customer = await stripe().customers.create(
+      { email: owner?.email, metadata: { band_id: band.id } },
+      { idempotencyKey: `band-customer-${band.id}` },
+    );
+    await db().insert(schema.bandSubscription).values({ bandId: band.id, stripeCustomerId: customer.id })
+      .onConflictDoNothing();
+    row = await subscriptionRow(band.id);
+    if (!row) throw new HttpError(500, 'Couldn’t set up billing for this band');
+  }
+
+  const consentText = renewalConsentText(body.tierId, body.interval, price.amountCents);
+  await db().insert(schema.billingConsent).values({
+    bandId: band.id,
+    userId: req.actor!.userId,
+    tierId: body.tierId,
+    tierName: TIERS[body.tierId].name,
+    consentText: `${consentText} ${ADULT_CONSENT_TEXT}`,
+    priceCents: price.amountCents,
+    interval: body.interval,
+    termsVersion: TERMS_VERSION,
+  });
+
+  const params: Stripe.Checkout.SessionCreateParams = {
+    mode: 'subscription',
+    customer: row.stripeCustomerId,
+    client_reference_id: band.id,
+    line_items: [{ price: price.priceId, quantity: 1 }],
+    subscription_data: { metadata: { band_id: band.id }, billing_mode: { type: 'flexible' } },
+    allow_promotion_codes: true,
+    success_url: billingUrl(req, band, '?checkout=done'),
+    cancel_url: billingUrl(req, band, '?checkout=cancelled'),
+    integration_identifier: INTEGRATION_ID,
+  };
+  // Stripe Tax collects nothing without an active registration, and says
+  // nothing either. STRIPE_TAX=on only once one exists (docs: Decision 2).
+  if (process.env.STRIPE_TAX === 'on') {
+    params.automatic_tax = { enabled: true };
+    params.customer_update = { address: 'auto' };
+    params.billing_address_collection = 'required';
+  }
+  const session = await stripe().checkout.sessions.create(params);
+  await audit(req, band, 'billing.checkout', { tierId: body.tierId, interval: body.interval });
+  if (!session.url) throw new HttpError(502, 'Stripe didn’t return a checkout page');
+  return json({ url: session.url });
+}
+
+export async function openPortal(req: CoreRequest): Promise<CoreResponse> {
+  const band = await bandByLegacyId(req.params.bandId);
+  const row = await subscriptionRow(band.id);
+  if (!row) throw new HttpError(409, 'This band doesn’t have a plan to manage yet');
+  const session = await stripe().billingPortal.sessions.create({
+    customer: row.stripeCustomerId,
+    return_url: billingUrl(req, band, '?portal=done'),
+  });
+  await audit(req, band, 'billing.portal');
+  return json({ url: session.url });
+}
+
+export async function syncBilling(req: CoreRequest): Promise<CoreResponse> {
+  const band = await bandByLegacyId(req.params.bandId);
+  let row = await subscriptionRow(band.id);
+  if (row) {
+    await syncSubscription(row.stripeCustomerId);
+    row = await subscriptionRow(band.id);
+  }
+  return json(await billingView(band, row));
+}

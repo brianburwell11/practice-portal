@@ -7,7 +7,7 @@ tags: ["server", "billing", "stripe", "security", "legal", "plan", "interactive"
 
 import { PricingSandbox } from '../../components/react/PricingSandbox';
 
-**Status: Phase 1 built (Dec 1 2026), behind `BILLING=off`.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
+**Status: Phases 1 and 2 built (Dec 1 2026), behind `BILLING=off`.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
 
 ## Goals
 
@@ -608,16 +608,25 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
   - Also: 404 with billing off, the bad-signature IP limit, unknown Prices ignored, live beats canceled, a failed sync isn't recorded, and the 30-day sweep.
 
 ### Phase 2: Choosing a plan
-- [ ] `GET /api/bands/:bandId/billing` (`band.billing`): tier, status, period end, usage vs limits. It syncs first if the row is stale.
-- [ ] `POST /api/bands/:bandId/billing/checkout` and `POST …/billing/portal` (`band.billing`); `POST …/billing/sync` for the return from Stripe.
-- [ ] `src/components/billing/BillingPage.tsx` at `/:band/billing`, linked from band settings for the Owner only. It shows:
-  - Tiers with hours of audio and songs, "your whole band on every plan", the price, "renews monthly until you cancel", and how to cancel.
-  - The consent checkboxes (auto-renewal terms, 18+), which are written to `billing_consent` before the redirect.
-- [ ] Copy follows the copy style (no em dashes).
-- [ ] Tests:
-  - A Manager, Editor, Member, guest and signed-out user each get 401/403, and the handler never runs. Copy the `costs/access.test.ts` pattern.
-  - The client can't pick a price.
-  - A second checkout while a plan is live is refused.
+- [x] `GET /api/bands/:bandId/billing` (`band.billing`): tier, status, period end, usage vs limits, and the paid plans with their live prices and the exact consent sentence for each. It syncs first if the row is stale.
+- [x] `POST /api/bands/:bandId/billing/checkout` and `POST …/billing/portal` (`band.billing`); `POST …/billing/sync` for the return from Stripe. All in `server/core/billing/handlers.ts`, 404 while `BILLING` is off.
+  - Checkout re-syncs from Stripe before refusing or allowing, so a missed webhook can't let a band start a second subscription.
+  - The band's Stripe Customer is created on the first checkout (Owner's email and `metadata.band_id` only), with an idempotency key so a double click can't make two.
+  - Sessions: `allow_promotion_codes`, `billing_mode: flexible`, `integration_identifier`, return links from `CANONICAL_HOST`. No `payment_method_types` (Stripe picks methods from the Dashboard).
+  - **Stripe Tax:** `automatic_tax` is sent only with `STRIPE_TAX=on`, set once a tax registration exists. Without one, Stripe silently collects nothing.
+  - Prices come from Stripe by `lookup_key`, cached 10 minutes.
+- [x] `src/components/billing/BillingPage.tsx` at `/:band/billing`, linked from its own **Plan & Billing** entry in the Band menu, for the Owner only (and only when `/api/me` says `billingEnabled`). It shows:
+  - The current plan, renewal or end date, songs used, and storage used as a percentage with a bar (never GB). No member counts and no lossless mention on the page.
+  - Tiers with hours of audio and songs, "your whole band on every plan", the price, monthly or yearly.
+  - The consent checkboxes (auto-renewal sentence from the server, 18+), written to `billing_consent` before the redirect.
+  - Manage billing (the Portal) once the band has a Stripe Customer.
+- [x] Copy follows the copy style (no em dashes).
+- [x] Tests (`server/core/billing/handlers.db.test.ts`):
+  - A Manager, Editor, Member, guest, stranger and signed-out user each get 401/403, and Stripe is never called. A site admin gets through (support access).
+  - The client can't pick a price, an amount, Free or an unknown tier, and must tick both boxes.
+  - A second checkout while a plan is live is refused, even when only Stripe knows about it.
+  - Return links come from `CANONICAL_HOST`, not the request; Stripe Tax only with `STRIPE_TAX=on`.
+- [ ] **Before launch:** US-only sales. Billing address collection can't be limited to the US, so block non-US cards with a Radar rule (`Block if :card_country: != 'US'`) and say so in the Terms.
 
 ### Phase 3: Limits
 - [ ] `server/core/billing/entitlements.ts`: `limitsFor(band)` and `canWrite(band, kind)`, used in one place in `runRoute` for upload, song create, invite and approve routes.
