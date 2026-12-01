@@ -30,7 +30,11 @@ function check(label: string, ok: boolean, detail = ''): void {
  * collects a sign-in before it has an account, holding the secret that
  * authorizes it (auth/handoff.ts).
  */
-const PUBLIC_WRITES = new Set(['auth.logout', 'auth.handoff.start', 'auth.handoff.claim', 'guest.open', 'guest.leave', 'email.block']);
+const PUBLIC_WRITES = new Set([
+  'auth.logout', 'auth.handoff.start', 'auth.handoff.claim', 'guest.open', 'guest.leave', 'email.block',
+  // No session: the Stripe-Signature header over the raw body is its authentication.
+  'stripe.webhook',
+]);
 
 console.log(`--- route table (${routes.length} routes)`);
 for (const r of routes) {

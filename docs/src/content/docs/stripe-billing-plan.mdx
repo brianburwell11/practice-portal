@@ -7,7 +7,7 @@ tags: ["server", "billing", "stripe", "security", "legal", "plan", "interactive"
 
 import { PricingSandbox } from '../../components/react/PricingSandbox';
 
-**Status: plan, not started.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
+**Status: Phase 1 built (Dec 1 2026), behind `BILLING=off`.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
 
 ## Goals
 
@@ -403,7 +403,8 @@ Owner clicks "Manage billing" → POST /billing/portal → 303 to Stripe Custome
 
 Events to subscribe to (nothing else):
 
-`checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`, `invoice.upcoming`, `customer.discount.created`, `customer.discount.updated`, `customer.discount.deleted`, `charge.dispute.created`.
+- **Re-sync the band:** `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` (bank debits settle days later), `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`, `invoice.upcoming`, `customer.discount.created`, `customer.discount.updated`, `customer.discount.deleted`.
+- **Alert only, never automatic** (Stripe's guidance is to handle money-at-risk events, not just disputes): `charge.dispute.created`, `charge.refunded`, `radar.early_fraud_warning.created`.
 
 Stripe now recommends **thin events** for new endpoints. They're verified the same way and fit the "re-fetch everything" pattern. Use them if `stripe-node` supports `parseEventNotification` cleanly when we build; the design above works either way.
 
@@ -549,7 +550,7 @@ Not legal advice. This is what the research says each rule needs, and how the de
   - After that they move to Free. Nothing is lost; if they're over Free limits they can't add more until they pick a plan.
   - An Owner with more than one founding band picks which stays Free (one Free Band Portal per account); the 14-day comp email asks, and if they don't choose, the band with the most recent activity keeps the slot and the others become Unpaid.
   - Alternative: free forever for founding bands.
-- [ ] **2. Who handles tax.** Recommendation: **Stripe Managed Payments** at launch.
+- [x] **2. Who handles tax.** Decided Dec 1 2026: **Stripe Tax with US-only sales at launch.** Threshold monitoring until a registration exists; Checkout sets `automatic_tax` only once one does (Stripe collects nothing, silently, without one). EU/UK later, with VAT registration. The original recommendation was **Stripe Managed Payments** at launch.
   - **What it is:** Stripe becomes merchant of record for tax in 80+ countries, disputes and fraud. It's +3.5%, about 31¢ on \$8.99 (net about \$8.05 vs \$8.37).
   - **Why:** for a solo developer selling worldwide, the alternative is registering for EU non-Union OSS and UK VAT before the first European sale and filing quarterly.
   - **Downside:** the checkout shows "Sold through Link", and Stripe sends its own renewal reminders.
@@ -560,7 +561,7 @@ Not legal advice. This is what the research says each rule needs, and how the de
   - Anything else by email, case by case.
 - [ ] **4. What happens to a lapsed band.** Proposal: it drops to Free and keeps everything forever, which costs us about 2¢ a GB-month. Alternative: delete bands that have been over Free limits and inactive for 12 months, with emails at 60, 30 and 7 days, written into the Terms.
 - [ ] **5. Tier limits.** Are 6 members and 5 songs on Free, a 50-member fair-use cap on paid tiers, and 550 MB / 2 GB / 6 GB (1.5 h × 12 / 4 h × 16 / 6 h × 32 stems) on the paid tiers right? Check songs-per-GB on `/admin` against the estimate above before fixing them.
-- [ ] **6. Annual plans at launch,** or monthly only? Annual cuts Stripe's fixed 30¢ by about 11× and is standard in this market.
+- [x] **6. Annual plans at launch.** Decided Dec 1 2026: yes, at 10× monthly. Annual cuts Stripe's fixed 30¢ by about 11× and is standard in this market.
 - [x] **7. Free bands per person.** Decided Nov 30 2026: **one Free Band Portal per account**, and **no limit** on how many bands someone owns (`MAX_OWNED_BANDS` is removed). The others need a plan or a comp (see Tiers).
 - [ ] **8. Deals at launch.** Proposal: founding-band comps only, plus `allow_promotion_codes` turned on so codes can be used whenever you make one. Decide later on a public launch code (e.g. 25% off the first 3 months) and a school/nonprofit discount.
 - [x] **9. What Free looks like.** Decided Nov 30 2026: option F, forever Free with **6 members and 5 songs** (250 MB backstop). See [Free tier options](#free-tier-options).
@@ -573,30 +574,38 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
 ### Phase 0: Stripe account (no code)
 - [ ] Create the Stripe account. Describe the business as a band practice tool for the band's own material.
   - Turn on 2FA, and add a second admin if there's anyone to add.
-- [ ] Make Products and Prices in the **sandbox**: three paid tiers × monthly/annual, with `lookup_key`s like `tier2_monthly` (tier IDs, not names). Free has no Stripe Product; its limits live in our code.
-- [ ] Configure the Customer Portal:
-  - Update payment method; invoices; switch tiers (upgrades immediate, downgrades at period end); cancel at period end with no retention offer.
-  - Link to Terms and Privacy.
+- [x] Make Products and Prices in the **sandbox** ("Practice Portal sandbox", Dec 1 2026): three paid tiers × monthly/annual, with `lookup_key`s like `tier2_monthly` (tier IDs, not names). Free has no Stripe Product; its limits live in our code.
+  - Products: Starter `prod_VjN8fpd9BtpOjg`, Standard `prod_VjN8UaFJuJIYo8`, Pro `prod_VjN8cMYvqF2QR7`. Each has `metadata.tier_id` and tax code `txcd_10103000` (SaaS, personal use).
+  - Prices (USD, `tax_behavior: exclusive`): `tier1_monthly` \$8.99, `tier1_annual` \$89.90, `tier2_monthly` \$14.99, `tier2_annual` \$149.90, `tier3_monthly` \$26.99, `tier3_annual` \$269.90. This settles Decision 6: annual plans at launch.
+- [x] Configure the Customer Portal (`bpc_1UhuOkQVzmp7k1DRS6JUkgtw`, the sandbox default):
+  - Update payment method, email and address; invoices; switch tiers and monthly/annual, with promotion codes (upgrades immediate with `always_invoice`, downgrades and annual-to-monthly at period end); cancel at period end with no retention offer and no reason survey.
+  - Links to `/legal/terms` and `/legal/privacy`.
 - [ ] Settings > Emails: receipts, failed-payment emails, renewal reminders (at least yearly; also before annual renewals).
 - [ ] Smart Retries for failed payments, ending in **`canceled`** after the retry window.
 - [ ] Restricted sandbox key with the permissions above. Webhook endpoint for the Stripe CLI.
 - [ ] Decision 2: turn on Managed Payments or Stripe Tax.
 
 ### Phase 1: Schema and the webhook
-- [ ] Migration: `band_subscription`, `stripe_event`, `billing_consent`, `band.storage_bytes`.
-- [ ] `server/core/billing/tiers.ts`: the `TIERS` table (ID, name, rank, limits). The only place tier names appear on the server.
-- [ ] `server/core/billing/stripe.ts`:
-  - The one place the SDK is created, with the pinned version, restricted key and timeouts.
-  - Reads `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
-- [ ] `server/core/billing/sync.ts`: `syncSubscription(customerId)` fetches from Stripe and upserts the row; it's the only writer of `band_subscription`. `tier_id` comes from the Price `lookup_key` allowlist; unknown keys are logged and ignored.
-- [ ] `body: 'raw'` in the router; the webhook route as above; add it to `PUBLIC_WRITES`.
-- [ ] Hourly sweep (existing in `jobs/worker.ts`): delete `stripe_event` rows older than 30 days.
-- [ ] Tests (vitest, PGlite):
-  - Valid signature is accepted.
-  - **Rejected:** a tampered body, wrong secret, a timestamp 6 minutes old, a missing header, or JSON re-serialised so the bytes differ.
+- [x] Migration `0017_billing`: `band_subscription`, `stripe_event`, `billing_consent`, `band.storage_bytes`. `band_subscription` also gets `discount_ends_at`, `amount_cents` and `interval` now, since every sync copies them anyway (Phase 4b no longer needs to add the first two).
+- [x] `server/core/billing/tiers.ts`: the `TIERS` table (ID, name, rank, limits), plus the `lookup_key` allowlist (`tier2_monthly` ↔ tier 2, monthly). The only place tier names appear on the server.
+- [x] `server/core/billing/stripe.ts`:
+  - The one place the SDK is created (`stripe@23.2.0`), pinned to `2026-11-18.endive`, 10 s timeout, one retry.
+  - Reads `BILLING`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (comma-separated for a rolled secret).
+  - Refuses an `sk_` key anywhere and an `rk_live_` key off Fly. `server/main.ts` checks this at startup when `BILLING=on`.
+- [x] `server/core/billing/sync.ts`: `syncSubscription(customerId)` locks the band's row, lists the customer's subscriptions from Stripe, picks the live one, and overwrites the row; it's the only writer of `band_subscription`. Unknown `lookup_key`s and a `metadata.band_id` that names another band are logged and nothing is written.
+- [x] `body: 'raw'` in the router (`rawBody` as a Buffer, plus `headers` and `ip` on the request); the webhook route `stripe.webhook`; added to `PUBLIC_WRITES`.
+  - **Changed from the plan:** `writes: 'self'`, not `'documents'`, so the Stripe API call doesn't run inside a request transaction. The `stripe_event` row is the record.
+  - **Changed from the plan:** the route is always in the table (so `verify-access` checks it) and answers 404 while `BILLING` is off.
+  - Its own rate-limit bucket (`webhook`, 1000 per 15 min), and `webhookBad`: after 10 failed signatures in 15 min, that IP is refused unchecked.
+  - The event ID is recorded only after the sync succeeds, so a failed sync's 500 makes Stripe retry instead of being skipped as seen.
+- [x] Hourly sweep (existing in `jobs/worker.ts`): delete `stripe_event` rows older than 30 days.
+- [x] Tests (vitest, PGlite, real signatures from Stripe's test helper), `server/core/billing/webhook.db.test.ts` and `tiers.test.ts`:
+  - Valid signature is accepted, and the rolled secret too.
+  - **Rejected:** a tampered body, wrong secret, a timestamp 6 minutes old, a missing header, or JSON re-serialized so the bytes differ. None of them calls Stripe or writes a row.
   - The same event twice is processed once.
   - Out-of-order `updated` events end in the state Stripe returns.
   - A metadata/customer mismatch writes nothing.
+  - Also: 404 with billing off, the bad-signature IP limit, unknown Prices ignored, live beats canceled, a failed sync isn't recorded, and the 30-day sweep.
 
 ### Phase 2: Choosing a plan
 - [ ] `GET /api/bands/:bandId/billing` (`band.billing`): tier, status, period end, usage vs limits. It syncs first if the row is stale.

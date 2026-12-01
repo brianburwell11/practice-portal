@@ -54,6 +54,7 @@ import {
   requestAccess,
 } from './handlers/requests';
 import { blockEmail, getEmailBlock } from './handlers/emailBlock';
+import { MAX_WEBHOOK_BYTES, stripeWebhook, webhookPrecheck } from './billing/webhook';
 import { deleteMixerTemplate, listMixerTemplates, putMixerTemplate, setDefaultMixerTemplate } from './handlers/mixerTemplates';
 import { createNote, deleteNote, updateNote } from './handlers/notes';
 import { deleteSetlist, saveSetlist } from './handlers/setlists';
@@ -163,6 +164,21 @@ export const routes: RouteDef[] = [
     method: 'POST',
     pattern: /^\/api\/email\/block$/,
     handler: blockEmail,
+  },
+  {
+    // Stripe's signature is its authentication; no session. 404 while BILLING
+    // is off. Its own rate limit bucket (rateLimit.ts), so Stripe's retries
+    // never share the writes bucket.
+    name: 'stripe.webhook',
+    writes: 'self',
+    access: 'public',
+    method: 'POST',
+    pattern: /^\/api\/stripe\/webhook$/,
+    body: 'raw',
+    maxBodyBytes: MAX_WEBHOOK_BYTES,
+    precheck: webhookPrecheck,
+    handler: stripeWebhook,
+    errorMessage: 'Webhook failed',
   },
   {
     name: 'invite.accept',

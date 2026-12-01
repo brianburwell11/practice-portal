@@ -19,6 +19,7 @@ import { ffprobe, measureLoudness, transcodeToOpus, type LoudnessInfo } from '..
 import { errorMessage } from '../http';
 import { getR2Client, r2DeleteKey, r2DownloadToFile, r2ListKeys, r2PutFile } from '../r2';
 import { clearCache } from '../cache';
+import { sweepStripeEvents } from '../billing/webhook';
 
 type Job = typeof schema.job.$inferSelect;
 
@@ -218,6 +219,8 @@ async function sweep(): Promise<void> {
       const key = (payload as Partial<TranscodePayload>).rawKey;
       if (key) await r2DeleteKey(key).catch(() => {});
     }
+    const events = await sweepStripeEvents();
+    if (events) console.log(`[worker] sweep: ${events} Stripe event id(s) past 30 days`);
     const live = new Set((await db().select({ id: schema.job.id }).from(schema.job)).map((j) => j.id));
     let orphans = 0;
     for (const key of await r2ListKeys(INCOMING_PREFIX)) {

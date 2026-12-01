@@ -23,6 +23,11 @@ import { memo } from './core/cache';
 import { startWorker, stopWorker } from './core/jobs/worker';
 import { drainEmails } from './core/email';
 import { flushUptime, startUptime } from './core/costs/uptime';
+import { assertBillingConfig } from './core/billing/stripe';
+
+// BILLING=on with a missing or disallowed Stripe key stops here, not at the
+// first checkout.
+assertBillingConfig();
 
 const PORT = Number(process.env.PORT ?? 8080);
 const STATIC_DIR = process.env.STATIC_DIR ?? 'dist';

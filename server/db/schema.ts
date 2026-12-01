@@ -7,6 +7,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   bigserial,
   boolean,
   check,
@@ -18,6 +19,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   unique,
@@ -122,6 +124,11 @@ export const band = pgTable('band', {
   palette: jsonb('palette').$type<string[]>(),
   visibility: text('visibility').notNull().default('private'),
   ownerUserId: uuid('owner_user_id').notNull().references(() => appUser.id),
+  /**
+   * Bytes this band keeps in R2, for plan limits. Kept up to date on upload
+   * and delete, and corrected whenever something lists the band's R2 objects.
+   */
+  storageBytes: bigint('storage_bytes', { mode: 'number' }).notNull().default(0),
   createdAt: createdAt(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
 }, (t) => [
@@ -406,3 +413,63 @@ export const machineUptime = pgTable('machine_uptime', {
   machineId: text('machine_id').notNull(),
   seconds: integer('seconds').notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.day, t.machineId] })]);
+
+// --- Billing (docs: stripe-billing-plan) -------------------------------------
+//
+// Stripe holds the card, the invoices and the truth about every subscription.
+// These rows are a cache of it (`band_subscription`, rewritten from a fresh
+// Stripe fetch on every event), a dedupe list for webhook deliveries, and the
+// record of what each Owner agreed to. No card data, addresses or payloads.
+
+/**
+ * One row per band that has ever started checkout. A band with no row is on
+ * Free (tier 0). Written only by `server/core/billing/sync.ts`.
+ */
+export const bandSubscription = pgTable('band_subscription', {
+  bandId: uuid('band_id').primaryKey().references(() => band.id),
+  /** One Stripe Customer per band, so the plan stays with the band when ownership moves. */
+  stripeCustomerId: text('stripe_customer_id').notNull().unique(),
+  stripeSubscriptionId: text('stripe_subscription_id').unique(),
+  /** A key of TIERS (`server/core/billing/tiers.ts`), never a name. */
+  tierId: smallint('tier_id').notNull().default(0),
+  /** Stripe's subscription status, copied as is; 'none' before the first subscription. */
+  status: text('status').notNull().default('none'),
+  currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
+  cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
+  /** When the current discount ends, for "25% off until…". */
+  discountEndsAt: timestamp('discount_ends_at', { withTimezone: true }),
+  /** What the band pays per period after discounts, for MRR. */
+  amountCents: integer('amount_cents'),
+  /** 'month' | 'year', from the subscription's Price. */
+  interval: text('interval'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Webhook event IDs already handled, so a redelivery is a no-op. Swept after 30 days. */
+export const stripeEvent = pgTable('stripe_event', {
+  id: text('id').primaryKey(),
+  type: text('type').notNull(),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('stripe_event_received_idx').on(t.receivedAt)]);
+
+/**
+ * Proof of the auto-renewal consent the laws ask for: who agreed, to which
+ * plan, at what price, and the exact sentence shown. Kept after the account
+ * goes (user_id set null), because it's a record of the agreement.
+ */
+export const billingConsent = pgTable('billing_consent', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  bandId: uuid('band_id').notNull().references(() => band.id),
+  userId: uuid('user_id').references(() => appUser.id, { onDelete: 'set null' }),
+  tierId: smallint('tier_id').notNull(),
+  /** The tier's name as shown then, in case it's renamed later. */
+  tierName: text('tier_name').notNull(),
+  consentText: text('consent_text').notNull(),
+  priceCents: integer('price_cents').notNull(),
+  interval: text('interval').notNull(),
+  termsVersion: text('terms_version').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check('billing_consent_interval_check', sql`${t.interval} in ('month','year')`),
+  index('billing_consent_band_idx').on(t.bandId),
+]);
