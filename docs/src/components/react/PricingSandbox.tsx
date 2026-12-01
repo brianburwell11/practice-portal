@@ -15,16 +15,16 @@ const TIERS: { key: TierKey; name: string }[] = [
 ];
 
 const PLAN = {
-  starter: 5.99,
-  standardMult: 9.99 / 5.99,
-  proMult: 17.99 / 5.99,
+  starter: 8.99,
+  standardMult: 1.67,
+  proMult: 3,
   monthsFree: 2,
   charm: true,
   stereo: false,
   sizes: {
-    starter: { hours: 3, stems: 12 },
-    standard: { hours: 5, stems: 16 },
-    pro: { hours: 10, stems: 24 },
+    starter: { hours: 1.5, stems: 12 },
+    standard: { hours: 4, stems: 16 },
+    pro: { hours: 6, stems: 32 },
   } as Record<TierKey, Size>,
 };
 

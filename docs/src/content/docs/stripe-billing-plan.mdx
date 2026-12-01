@@ -1,6 +1,6 @@
 ---
 title: "Paid Plans with Stripe: Subscriptions per Band"
-description: "A plan for monthly subscriptions paid by each band's Owner: a Free tier, then paid tiers by hours of audio from $5.99, with the whole band included on every paid plan, with Stripe holding the card data, verified webhooks, and the consumer-law rules that apply to auto-renewing plans."
+description: "A plan for monthly subscriptions paid by each band's Owner: a Free tier, then paid tiers by hours of audio from $8.99, with the whole band included on every paid plan, with Stripe holding the card data, verified webhooks, and the consumer-law rules that apply to auto-renewing plans."
 pubDate: "Nov 28 2026"
 tags: ["server", "billing", "stripe", "security", "legal", "plan", "interactive"]
 ---
@@ -12,7 +12,7 @@ import { PricingSandbox } from '../../components/react/PricingSandbox';
 ## Goals
 
 - A band's **Owner** pays a monthly subscription for the band. Members, Managers, Editors and guests never pay and never see card details.
-- Tiers are set by **hours of audio**, starting at **\$5.99/month**. Every paid plan includes the whole band.
+- Tiers are set by **hours of audio**, starting at **\$8.99/month**. Every paid plan includes the whole band.
 - **Card data never touches our servers.** We store a few Stripe IDs and a status, nothing else.
 - Every request from Stripe is **signature-checked** before we act on it.
 - Signing up, renewing and cancelling follow the auto-renewal laws for where our users live (US/California, EU, UK).
@@ -82,9 +82,19 @@ Each tier is sized as **hours of audio at a stem count**, then converted to byte
 | Tier | Monthly | Annual (2 months free) | Members (incl. Owner) | Sized for | Storage limit | 5-minute songs | Our storage cost at the cap |
 |---|---|---|---|---|---|---|---|
 | **Free** | \$0 | n/a | 6 | 5 songs (~95 MB) | 5 songs, 250 MB backstop | 5 | under \$0.01 |
-| **Starter** | \$5.99 | \$59.90 | Whole band (fair use 100) | 3 h × 12 stems (1.04 GB) | 1.1 GB | ~36 | \$0.02 |
-| **Standard** | \$9.99 | \$99.90 | Whole band (fair use 100) | 5 h × 16 stems (2.3 GB) | 2.5 GB | ~60 | \$0.04 |
-| **Pro** | \$17.99 | \$179.90 | Whole band (fair use 100) | 10 h × 24 stems (6.9 GB) | 7 GB | ~120 | \$0.11, plus lossless (below) |
+| **Starter** | \$8.99 | \$89.90 | Whole band (fair use 50) | 1.5 h × 12 stems (518 MB) | 550 MB | ~18 | \$0.01 |
+| **Standard** | \$14.99 | \$149.90 | Whole band (fair use 50) | 4 h × 16 stems (1.84 GB) | 2 GB | ~48 | \$0.03 |
+| **Pro** | \$26.99 | \$269.90 | Whole band (fair use 50) | 6 h × 32 stems (5.53 GB) | 6 GB | ~72 | \$0.09, plus lossless (below) |
+
+**Decided (Dec 1 2026):** these are the launch tiers, set in the sandbox below. Standard is 1.67× Starter and Pro is 3× Starter, both rounded to end in .99. Annual is 10× monthly (2 months free). Song counts are 5-minute songs at each tier's own stem count; the storage limit is the sized amount rounded up a little, so a band right at its hours isn't blocked by a few MB.
+
+| Tier | Per hour of audio | Per GB | We keep / mo, monthly | We keep / mo, annual |
+|---|---|---|---|---|
+| **Starter** | \$5.99 | \$17.34 | \$8.36 | \$7.19 |
+| **Standard** | \$3.75 | \$8.13 | \$14.12 | \$11.99 |
+| **Pro** | \$4.50 | \$4.88 | \$25.64 | \$21.57 |
+
+"We keep" is after Stripe (2.9% + 30¢ + 0.7% Billing, charged once a year on annual plans) and R2 storage at the sized amount.
 
 Stereo stems are twice the size, so a band uploading stereo gets about half the hours.
 
@@ -92,30 +102,30 @@ Stereo stems are twice the size, so a band uploading stereo gets about half the 
 
 <div class="widget-sandbox"><PricingSandbox client:visible /></div>
 
-**How the prices sit in the market:** \$5.99 / \$9.99 / \$17.99 is inside the usual \$5–\$15 a month small bands pay for a group tool (BandHelper \$6–\$9 for 6–20 users, BANDZONE about €7.60, Planning Center \$15 for 20 people). Our storage limits look far smaller than theirs in GB (BandHelper 5–50 GB, BANDZONE 8 GB), only because our audio is compressed. Hence the rule below.
+**How the prices sit in the market:** Starter at \$8.99 and Standard at \$14.99 sit inside the usual \$5–\$15 a month small bands pay for a group tool (BandHelper \$6–\$9 for 6–20 users, BANDZONE about €7.60, Planning Center \$15 for 20 people). Pro at \$26.99 is above that range, next to Planning Center's \$32 tier, and is for bands with big multitrack libraries. Our storage limits look far smaller than theirs in GB (BandHelper 5–50 GB, BANDZONE 8 GB), only because our audio is compressed. Hence the rule below.
 
 - **Show limits as hours and songs, never GB.** Competitors quote 5–50 GB of uncompressed files; our compressed GB look small next to them even though they hold the same music.
-- **Per hour of audio:** Starter \$2.00, Standard \$2.00, Pro \$1.80, each at its tier's stem count. Standard also adds 4 stems a song for the same hourly price.
-- **Most bands keep at most about 50 songs,** so a typical band lands on Standard, which holds ~60. Starter's ~36 suits a new band or a short set.
-- **Pro is priced to be the best deal, not just the biggest.** Going from Standard to Pro costs 1.8× but gives:
+- **Per hour of audio:** Starter \$5.99, Standard \$3.75, Pro \$4.50, each at its tier's stem count. Pro's hour looks dearer than Standard's only because it's sized for twice the stems; per stem-hour it's the cheapest (Starter 50¢, Standard 23¢, Pro 14¢).
+- **Most bands keep at most about 50 songs,** so a typical band lands on Standard, which holds ~48. Starter's ~18 suits a new band or a short set, and it's priced so that Standard is the obvious step up: 1.67× the price for 2.7× the hours.
+- **Pro is priced to be the best deal per byte, not just the biggest.** Going from Standard to Pro costs 1.8× but gives:
 
   | | Standard | Pro | Ratio |
   |---|---|---|---|
-  | Price | \$9.99 | \$17.99 | 1.8× |
-  | Hours of audio | 5 h | 10 h | 2× |
-  | Stems per song it's sized for | 16 | 24 | 1.5× |
-  | Storage | 2.5 GB | 7 GB | 2.8× |
+  | Price | \$14.99 | \$26.99 | 1.8× |
+  | Hours of audio | 4 h | 6 h | 1.5× |
+  | Stems per song it's sized for | 16 | 32 | 2× |
+  | Storage | 2 GB | 6 GB | 3× |
   | Lossless audio and original downloads | no | yes | |
 
-  Hours and storage grow faster than the price, so a band that needs the room isn't paying a premium for the top tier. Stems per song grow a little less (1.5×), which is fine: the stem count is only the assumption a tier is sized on, and the limit itself is bytes, so a band with fewer stems gets more hours.
-- **Price per GB falls at every step:** Starter \$5.45, Standard \$4.00, Pro \$2.57.
+  Storage grows faster than the price, so a band that needs the room isn't paying a premium for the top tier. Hours grow less (1.5×) only because Pro is sized for 32 stems a song: the stem count is just the assumption a tier is sized on, and the limit itself is bytes, so a band using 16 stems gets about 12 hours on Pro, 3× Standard.
+- **Price per GB falls at every step:** Starter \$17.34, Standard \$8.13, Pro \$4.88.
 - **Free is limited by songs, not storage:** 5 songs and 6 members (see [option F](#f-a-taster-6-members-and-5-songs-chosen)). "5 songs" is easier to understand on a free plan than an amount of audio. Paid tiers stay limited by storage.
   - **A 250 MB storage backstop** still applies, so 5 very long or stereo-heavy songs can't turn into gigabytes. A normal song is ~19 MB, so few bands will ever see it.
   - Deleting a song frees its slot.
 - **The whole band on every paid plan.** Decided Nov 30 2026: paid tiers don't charge by members. Starter, Standard and Pro differ only in hours of audio, plus lossless on Pro.
   - **Why:** an extra member costs us next to nothing (a few cents of R2 reads a month, and R2 charges nothing for downloads), so a member limit would be pricing for its own sake, and it reads as a money grab. It also makes the Owner choose between paying more and leaving out a sub, which works against the whole point of the app.
   - **"Bring your whole band, on every plan"** is a selling point against BandHelper, BANDZONE and Planning Center, which all price by seats.
-  - **A fair-use cap of 100 members** on every paid tier stops one Starter band from holding a whole school district. It's the same on every tier, so it's an abuse guard, not a pricing step. Past that, email us.
+  - **A fair-use cap of 50 members** on every paid tier stops one Starter band from holding a whole school district. It's the same on every tier, so it's an abuse guard, not a pricing step. Past that, email us.
   - **What we give up:** a large group with a small library (a 40-voice choir with 25 songs) pays Starter. At our size that's a few dollars a month, and Pro still earns its price through hours and lossless.
 - **Free allows 6 members.** That's a trial limit, not a seat price: enough for a core band to try the shared features together, and getting everyone in is a reason to start paying.
 - **Guests (guest links) never count** toward members. That's already the promise in `auth/guests.ts`.
@@ -135,7 +145,7 @@ Stereo stems are twice the size, so a band uploading stereo gets about half the 
 
 **Decided (Nov 30 2026): Free, Starter, Standard, Pro.**
 
-- **Standard is the tier most bands should pick,** and the name says so. About 50 songs fits Standard (~60) but not Starter (~36), so the name points a typical band at the right plan instead of the one it will outgrow.
+- **Standard is the tier most bands should pick,** and the name says so. About 50 songs is roughly Standard (~48) and well past Starter (~18), so the name points a typical band at the right plan instead of the one it will outgrow.
 - **Starter says who it's for** (a new band or a short set) without sounding like the cut-down option, which "Starter" would.
 - **Fits every kind of group:** rock bands, choirs, school ensembles and worship teams alike. The pricing page carries the rest in each tier's description (hours and songs).
 - **No collision with "band":** the second tier was called "Band" while this was drafted, which read badly next to "your band" and "Free Band Portal".
@@ -151,9 +161,9 @@ The database stores a **tier number**, never a tier name. The number maps to a n
 // server/core/billing/tiers.ts
 export const TIERS = {
   0: { name: 'Free',     rank: 0, members: 6,   songs: 5,    storageBytes: 250 * MB, lossless: false },
-  1: { name: 'Starter',  rank: 1, members: 100, songs: null, storageBytes: 1.1 * GB, lossless: false },
-  2: { name: 'Standard', rank: 2, members: 100, songs: null, storageBytes: 2.5 * GB, lossless: false },
-  3: { name: 'Pro',      rank: 3, members: 100, songs: null, storageBytes: 7 * GB,   lossless: true  },
+  1: { name: 'Starter',  rank: 1, members: 50,  songs: null, storageBytes: 550 * MB, lossless: false },
+  2: { name: 'Standard', rank: 2, members: 50,  songs: null, storageBytes: 2 * GB,   lossless: false },
+  3: { name: 'Pro',      rank: 3, members: 50,  songs: null, storageBytes: 6 * GB,   lossless: true  },
 } as const;
 ```
 
@@ -176,8 +186,8 @@ export const TIERS = {
 | | Opus (today) | FLAC | WAV, for comparison |
 |---|---|---|---|
 | 1 minute, one mono stem | 0.48 MB | ~5 MB | 8.6 MB |
-| 5-minute song, 24 mono stems | 58 MB | ~600 MB | 1,037 MB |
-| Pro at the cap (10 h × 24 stems) | 6.9 GB | ~72 GB | 124 GB |
+| 5-minute song, 32 mono stems | 77 MB | ~800 MB | 1,376 MB |
+| Pro at the cap (6 h × 32 stems) | 5.5 GB | ~58 GB | 99 GB |
 
 Stereo stems double the FLAC and WAV figures.
 
@@ -185,7 +195,7 @@ Stereo stems double the FLAC and WAV figures.
 
 | Cost | Today | With lossless | Why |
 |---|---|---|---|
-| R2 storage | \$0.11/mo | ~\$1.20/mo (stereo ~\$2.25) | \$0.015/GB-month |
+| R2 storage | \$0.08/mo | ~\$0.95/mo (stereo ~\$1.90) | \$0.015/GB-month |
 | R2's free 10 GB | covers all bands today | one full Pro band uses it up | After that every GB is billed, for every band |
 | Bandwidth | \$0 | \$0 | Media is a redirect to a signed R2 URL (`/api/media`); R2 has no egress fees and Fly never carries the bytes |
 | R2 read/write operations | cents | cents | Same number of files, just bigger |
@@ -193,9 +203,9 @@ Stereo stems double the FLAC and WAV figures.
 | Worker disk | one stem at a time | same | Already downloads the original to transcode it |
 | Upload time | unchanged | unchanged | Bands already upload the originals |
 
-So at \$17.99, lossless adds about \$1–2.25 a month in storage per full Pro band. **Storage is still not what costs money.** The real costs are on the listener's device and in the code:
+So at \$26.99, lossless adds about \$1–2 a month in storage per full Pro band. **Storage is still not what costs money.** The real costs are on the listener's device and in the code:
 
-- **Download size:** a 24-stem song is ~600 MB instead of 58 MB. Fine on wired or fast Wi-Fi, painful on mobile data.
+- **Download size:** a 32-stem song is ~800 MB instead of 77 MB. Fine on wired or fast Wi-Fi, painful on mobile data.
 - **Memory:** `AudioEngine` decodes every stem to PCM, which takes the same RAM whatever the file format. But `pendingStems` (`src/audio/AudioEngine.ts:41`) keeps the fetched files for muted stems; at 10× the size that could crash Safari on iPhone. Lossless mode must drop the fetched file once decoded, or refetch on unmute.
 - **Offline cache:** the service worker caches versioned media up to a per-device cap (`sw/sw.ts`). One lossless song could fill it. Lossless files should not be cached offline; offline playback uses Opus.
 - **Browser support:** FLAC in `decodeAudioData` works in Chrome, Firefox and Safari 11+ (**verify** on current iOS).
@@ -209,30 +219,30 @@ Every storage figure above already uses R2's paid rate (\$0.015/GB-month), as if
 | Tier | Price | Storage cost/mo | Left after Stripe and storage |
 |---|---|---|---|
 | Free (250 MB) | \$0 | \$0.004 | −\$0.004 |
-| Starter (1.1 GB) | \$5.99 | \$0.02 | ~\$5.45 |
-| Standard (2.5 GB) | \$9.99 | \$0.04 | ~\$9.29 |
-| Pro (7 GB) | \$17.99 | \$0.11 | ~\$16.93 |
-| Pro + lossless, mono (~79 GB) | \$17.99 | \$1.19 | ~\$15.85 |
-| Pro + lossless, stereo or the 150 GB cap (~157 GB) | \$17.99 | \$2.36 | ~\$14.68 |
+| Starter (550 MB) | \$8.99 | \$0.01 | ~\$8.36 |
+| Standard (2 GB) | \$14.99 | \$0.03 | ~\$14.12 |
+| Pro (6 GB) | \$26.99 | \$0.09 | ~\$25.63 |
+| Pro + lossless, mono (~64 GB) | \$26.99 | \$0.96 | ~\$24.76 |
+| Pro + lossless, stereo or the 120 GB cap (~132 GB) | \$26.99 | \$1.98 | ~\$23.74 |
 
-Stripe's share is 2.9% + 30¢ + 0.7% Billing on a US card: ~52¢ on \$5.99, ~66¢ on \$9.99, ~95¢ on \$17.99. Add about 3.5% if Decision 2 is Managed Payments.
+Stripe's share is 2.9% + 30¢ + 0.7% Billing on a US card: ~62¢ on \$8.99, ~84¢ on \$14.99, ~\$1.27 on \$26.99. Add about 3.5% if Decision 2 is Managed Payments.
 
 **At scale:**
 - **1,000 Free bands, all at the cap:** 250 GB, about \$3.75 a month in total. Storage isn't a risk even with a generous Free tier.
-- **100 full Pro bands with lossless:** 8–16 TB, about \$120–\$235 a month, against \$1,799 in revenue.
+- **100 full Pro bands with lossless:** 6–13 TB, about \$95–\$200 a month, against \$2,699 in revenue.
 
 **R2 operations** (not in `server/core/costs/pricing.ts` today; rates from Cloudflare's pricing page, **verify** before relying on them):
 - **Reads** (each stem a player fetches): \$0.36 per million after 10 million free a month. A 10-member band each loading 20 songs a day with 16 stems is ~100,000 reads a month, about 4¢. The offline cache cuts it further. Lossless doesn't change the count, and R2 doesn't charge for bytes downloaded.
 - **Writes and listings:** \$4.50 per million after 1 million free. Uploads are a few writes per stem. The bigger item is listing: the storage panel and `/admin` count a band's storage by listing every object. Phase 3's stored `storage_bytes` counter replaces that and removes this cost.
 - [ ] Add R2 operations to `PRICING` and the `/admin` estimate once billing launches.
 
-**What actually costs money is the server:** the Fly machine (~\$6.70 a month), plus Neon once we leave its free plan. Two Starter bands cover the machine. Free bands cost us transcode time on that machine, not storage. If Free usage grows, the risk is the job queue slowing for everyone, which the [Noisy Neighbours plan](/docs/noisy-neighbour-plan/) covers, not the R2 bill.
+**What actually costs money is the server:** the Fly machine (~\$6.70 a month), plus Neon once we leave its free plan. One Starter band covers the machine. Free bands cost us transcode time on that machine, not storage. If Free usage grows, the risk is the job queue slowing for everyone, which the [Noisy Neighbours plan](/docs/noisy-neighbour-plan/) covers, not the R2 bill.
 
 **Rules:**
 - [ ] **A per-listener "Play lossless" toggle**, off by default, remembered on the device, and **ignored on mobile data** where the browser can tell. The Opus file always exists and is the fallback.
 - [ ] **Only for lossless sources.** WAV, AIFF and FLAC uploads get a FLAC copy. MP3, M4A and Ogg uploads don't; re-encoding lossy audio as FLAC only makes it bigger. The stem shows "Original was MP3".
 - [ ] **Only for uploads made while on Pro.** Earlier originals are already deleted; to get lossless for an old song, upload it again. Say this clearly on the upgrade page.
-- [ ] **Lossless copies don't count toward the hours limit.** They're tracked separately (`band.lossless_bytes`) with a safety cap of 150 GB, just above the 10-hour, 24-stem stereo worst case (~144 GB).
+- [ ] **Lossless copies don't count toward the hours limit.** They're tracked separately (`band.lossless_bytes`) with a safety cap of 120 GB, just above the 6-hour, 32-stem stereo worst case (~115 GB).
 - [ ] **"Download original"** for Owners, Managers and Editors. It's cheap once the file is kept, and it's the most useful part for many bands.
 - [ ] **If the band leaves Pro,** lossless copies are kept for 30 days (in case of a lapsed card), then deleted. Opus copies stay, so nothing stops playing. Warn the Owner by email at 30 and 7 days, and say this in the Terms.
 - [ ] **Alignment and tempo tools** (`AlignSongPage`, SoundTouch) keep working on whichever file is loaded. Check that stem offsets measured on Opus still line up on FLAC: Opus adds encoder delay (pre-skip), which ffmpeg normally trims, so they should match. **Verify** with a click track.
@@ -289,7 +299,7 @@ The lever that matters most: **the app's value is shared.** One person practicin
 - **New band gets:** **6 members** and **5 songs**, forever, no card.
 - **Why they'd pay:** 5 songs is enough to rehearse a few tunes and see how the band uses it, not to hold a set. The 6th song, or the 7th member, needs a plan.
 - **Good:** the core band sees the shared features straight away, and there's no deadline, so a band can try it whenever suits them. Nothing converts on its own, so the trial laws don't apply.
-- **Bad:** 5 songs doesn't show what it's like to live in the app for a month; the library is what keeps bands, so the upgrade prompt at song 6 has to do real work (show what Starter holds: ~36 songs and the whole band).
+- **Bad:** 5 songs doesn't show what it's like to live in the app for a month; the library is what keeps bands, so the upgrade prompt at song 6 has to do real work (show what Starter holds: ~18 songs and the whole band).
 - **Build:** a song count check on song creation for Free bands, next to the member check. The 250 MB backstop uses the same `storage_bytes` counter as the paid tiers.
 
 ### G. Earn free time by inviting other bands
@@ -465,7 +475,7 @@ Founding bands, partners and testers shouldn't need a card, so comps live in our
 
 ### What the law needs for deals
 
-- **Show the price after the deal ends,** as clearly as the deal itself: "\$4.49 a month for 3 months, then \$5.99 a month until you cancel". California's auto-renewal law and ROSCA both treat the later price as a material term. The consent checkbox and `billing_consent` record the full sentence shown.
+- **Show the price after the deal ends,** as clearly as the deal itself: "\$6.74 a month for 3 months, then \$8.99 a month until you cancel". California's auto-renewal law and ROSCA both treat the later price as a material term. The consent checkbox and `billing_consent` record the full sentence shown.
 - **Free first months are free trials** under the auto-renewal laws: say when the first charge happens and how to cancel before it. California also wants a reminder before a free period longer than 31 days ends (**verify** the current rule). Stripe's `customer.subscription.trial_will_end` is only for trials, so for discounts use **`invoice.upcoming`**: when the next invoice is the first at full price, email the Owner.
 - **Real reference prices only.** "Was \$9.99, now \$7.49" must be a price we actually charged (FTC Guides Against Deceptive Pricing, 16 CFR 233). In the EU, an announced reduction must show the lowest price of the previous 30 days (Omnibus Directive); that matters when EUR pricing arrives.
 - **Group discounts are eligibility-checked, not age or identity data.** We don't store proof; a site admin replies with a code and the email stays in the inbox.
@@ -495,7 +505,7 @@ Founding bands, partners and testers shouldn't need a card, so comps live in our
 
 **Songs (Free only):** count the band's songs. Check when a song is created or imported; a band over 5 (after cancelling, say) keeps all its songs and can play them, but can't add more until it's down to 5 or on a plan.
 
-**Members:** only Free (6) and the paid fair-use cap (100) apply. Count the Owner plus membership rows. Check when an invite is accepted, an access request is approved, and an invite is created. Pending invites don't count, but you can't create more invites than the free seats left.
+**Members:** only Free (6) and the paid fair-use cap (50) apply. Count the Owner plus membership rows. Check when an invite is accepted, an access request is approved, and an invite is created. Pending invites don't count, but you can't create more invites than the free seats left.
 
 ## Lifecycle edge cases
 
@@ -520,14 +530,14 @@ Not legal advice. This is what the research says each rule needs, and how the de
 |---|---|---|
 | **ROSCA** (US federal) | Material terms shown **before** billing info is collected; express informed consent; a simple way to cancel | Plan page shows price, renewal and how to cancel above the button; Portal cancels online |
 | **FTC click-to-cancel** | Vacated by the 8th Circuit, July 2025. FTC reopened rulemaking (ANPRM, Mar 2026); no new rule yet | Design to it anyway: online cancel, no save flow. **Verify** status at launch |
-| **California ARL** (AB 2863, July 2025) | Separate affirmative consent to auto-renewal; online cancel; at most one save offer; **annual reminder**; notice of price changes; keep records | Unticked checkbox: "I agree this plan renews every month at \$5.99 until I cancel"; Portal cancel; Stripe renewal reminders on; price changes emailed 30 days ahead; `billing_consent` table |
+| **California ARL** (AB 2863, July 2025) | Separate affirmative consent to auto-renewal; online cancel; at most one save offer; **annual reminder**; notice of price changes; keep records | Unticked checkbox: "I agree this plan renews every month at \$8.99 until I cancel"; Portal cancel; Stripe renewal reminders on; price changes emailed 30 days ahead; `billing_consent` table |
 | **Free-trial notice** | Several US states require a reminder before a trial converts | No trial: the Free tier never converts to a paid plan on its own |
 | **EU 14-day withdrawal** | SaaS counts as a digital service: you can't waive the right; refund pro-rata if withdrawn within 14 days. **Withdrawal button required since 19 June 2026** | Consent to start now at checkout; a "Withdraw from contract" button on the billing page within 14 days of purchase, which cancels and refunds pro-rata through the API |
 | **UK DMCC subscriptions** | Reminders, easy exit, renewal cooling-off; expected around **Jan 2027** | Same as EU above; **verify** the final rules |
 | **Under 18** | Minors can disaffirm contracts; Stripe's terms want an adult payer | "I'm 18 or older" in the same consent step; the Terms say an Owner who pays must be an adult |
 | **VAT / sales tax** | EU and UK: VAT from the **first** B2C sale, no threshold. US: SaaS taxable in some states once past nexus thresholds | Decision 2 |
 | **GDPR / UK GDPR / CCPA** | Minimise data; name processors; DPA in place | Store IDs only. Add Stripe to the Privacy Policy; Stripe's DPA is part of its services agreement. Stripe is also an independent controller for fraud and AML |
-| **Promotional prices** | The price after the deal ends is a material term; reference prices must be real; EU shows the 30-day lowest price | See Discounts and deals: full "then \$5.99 a month" sentence in the consent step, `invoice.upcoming` email before the first full-price charge |
+| **Promotional prices** | The price after the deal ends is a material term; reference prices must be real; EU shows the 30-day lowest price | See Discounts and deals: full "then \$8.99 a month" sentence in the consent step, `invoice.upcoming` email before the first full-price charge |
 | **Price display** | EU/UK consumer prices shown VAT-inclusive | USD only at launch; EUR/GBP Prices with `tax_behavior=inclusive` later |
 | **Stripe restricted businesses** | "Music without authorization", "file-sharing services" | We're a practice tool for a band's own material, uploads private by default, with a DMCA process. Describe the business that way in the Stripe application |
 
@@ -540,7 +550,7 @@ Not legal advice. This is what the research says each rule needs, and how the de
   - An Owner with more than one founding band picks which stays Free (one Free Band Portal per account); the 14-day comp email asks, and if they don't choose, the band with the most recent activity keeps the slot and the others become Unpaid.
   - Alternative: free forever for founding bands.
 - [ ] **2. Who handles tax.** Recommendation: **Stripe Managed Payments** at launch.
-  - **What it is:** Stripe becomes merchant of record for tax in 80+ countries, disputes and fraud. It's +3.5%, about 21¢ on \$5.99 (net about \$5.26 vs \$5.47).
+  - **What it is:** Stripe becomes merchant of record for tax in 80+ countries, disputes and fraud. It's +3.5%, about 31¢ on \$8.99 (net about \$8.05 vs \$8.37).
   - **Why:** for a solo developer selling worldwide, the alternative is registering for EU non-Union OSS and UK VAT before the first European sale and filing quarterly.
   - **Downside:** the checkout shows "Sold through Link", and Stripe sends its own renewal reminders.
   - **Alternative:** Stripe Tax (+0.5%) with **US-only** sales at launch.
@@ -549,12 +559,12 @@ Not legal advice. This is what the research says each rule needs, and how the de
   - Pro-rata refund on EU/UK withdrawal within 14 days, or when deleting a band within 14 days of a charge.
   - Anything else by email, case by case.
 - [ ] **4. What happens to a lapsed band.** Proposal: it drops to Free and keeps everything forever, which costs us about 2¢ a GB-month. Alternative: delete bands that have been over Free limits and inactive for 12 months, with emails at 60, 30 and 7 days, written into the Terms.
-- [ ] **5. Tier limits.** Are 6 members and 5 songs on Free, a 100-member fair-use cap on paid tiers, and 1.1 GB / 2.5 GB / 7 GB (3 h / 5 h / 10 h of audio) on the paid tiers right? Check songs-per-GB on `/admin` against the estimate above before fixing them.
+- [ ] **5. Tier limits.** Are 6 members and 5 songs on Free, a 50-member fair-use cap on paid tiers, and 550 MB / 2 GB / 6 GB (1.5 h × 12 / 4 h × 16 / 6 h × 32 stems) on the paid tiers right? Check songs-per-GB on `/admin` against the estimate above before fixing them.
 - [ ] **6. Annual plans at launch,** or monthly only? Annual cuts Stripe's fixed 30¢ by about 11× and is standard in this market.
 - [x] **7. Free bands per person.** Decided Nov 30 2026: **one Free Band Portal per account**, and **no limit** on how many bands someone owns (`MAX_OWNED_BANDS` is removed). The others need a plan or a comp (see Tiers).
 - [ ] **8. Deals at launch.** Proposal: founding-band comps only, plus `allow_promotion_codes` turned on so codes can be used whenever you make one. Decide later on a public launch code (e.g. 25% off the first 3 months) and a school/nonprofit discount.
 - [x] **9. What Free looks like.** Decided Nov 30 2026: option F, forever Free with **6 members and 5 songs** (250 MB backstop). See [Free tier options](#free-tier-options).
-- [x] **10. Members in pricing.** Decided Nov 30 2026: **no member-based pricing.** Every paid tier includes the whole band, with a 100-member fair-use cap; Free keeps its 6-member limit. See Tiers.
+- [x] **10. Members in pricing.** Decided Nov 30 2026: **no member-based pricing.** Every paid tier includes the whole band, with a 50-member fair-use cap; Free keeps its 6-member limit. See Tiers.
 
 ## Plan
 
