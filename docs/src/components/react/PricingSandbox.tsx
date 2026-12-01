@@ -6,7 +6,6 @@ type TierKey = 'starter' | 'standard' | 'pro';
 interface Size {
   hours: number;
   stems: number;
-  members: number;
 }
 
 const TIERS: { key: TierKey; name: string }[] = [
@@ -23,9 +22,9 @@ const PLAN = {
   charm: true,
   stereo: false,
   sizes: {
-    starter: { hours: 3, stems: 12, members: 10 },
-    standard: { hours: 5, stems: 16, members: 20 },
-    pro: { hours: 10, stems: 24, members: 50 },
+    starter: { hours: 3, stems: 12 },
+    standard: { hours: 5, stems: 16 },
+    pro: { hours: 10, stems: 24 },
   } as Record<TierKey, Size>,
 };
 
@@ -218,7 +217,6 @@ export function PricingSandbox() {
     const size = sizes[t.key];
     const hours = num(size.hours);
     const stems = num(size.stems);
-    const members = num(size.members);
     const storageGB = (hours * 60 * stems * MB_PER_STEM_MINUTE * (stereo ? 2 : 1)) / 1000;
     const storageCost = storageGB * R2_PER_GB_MONTH;
     const monthly = priceFor(t.key);
@@ -227,7 +225,6 @@ export function PricingSandbox() {
       t,
       hours,
       stems,
-      members,
       storageGB,
       songs: Math.floor((hours * 60) / SONG_MINUTES),
       monthly,
@@ -264,7 +261,6 @@ export function PricingSandbox() {
         { name: 'Hours', r: r(hi.hours, lo.hours) },
         { name: 'Stems per song', r: r(hi.stems, lo.stems) },
         { name: 'Storage', r: r(hi.storageGB, lo.storageGB) },
-        { name: 'Members', r: r(hi.members, lo.members) },
       ],
     };
   });
@@ -316,7 +312,6 @@ export function PricingSandbox() {
               <div style={{ fontWeight: 600 }}>{r.t.name}</div>
               <SizeInput label="Hours" value={size.hours} step={0.5} onChange={(v) => setSize(r.t.key, 'hours', v)} />
               <SizeInput label="Stems" value={size.stems} step={1} onChange={(v) => setSize(r.t.key, 'stems', v)} />
-              <SizeInput label="Members" value={size.members} step={1} onChange={(v) => setSize(r.t.key, 'members', v)} />
               <div style={{ marginTop: 8, fontSize: 12, color: c.muted, fontVariantNumeric: 'tabular-nums' }}>
                 <span style={{ color: c.text }}>{gb(r.storageGB)}</span> storage, ~{r.songs} songs
               </div>
@@ -349,7 +344,7 @@ export function PricingSandbox() {
                 <td style={{ ...s.td, textAlign: 'left' }}>
                   <div style={{ fontWeight: 600 }}>{r.t.name}</div>
                   <div style={{ fontSize: 11, color: c.muted }}>
-                    {r.members} members, {r.hours} h × {r.stems} stems
+                    Whole band, {r.hours} h × {r.stems} stems
                   </div>
                 </td>
                 <td style={{ ...s.td, fontSize: 18, fontWeight: 600, color: c.warm }}>{usd(r.monthly)}</td>
