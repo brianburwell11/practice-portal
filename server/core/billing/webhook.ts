@@ -20,6 +20,7 @@ import type { CoreRequest, CoreResponse } from '../types';
 import { billingEnabled, webhookSecrets } from './stripe';
 import { syncSubscription } from './sync';
 import { alertSiteAdmins } from './lifecycle';
+import { sendDealEndingEmail } from './comps';
 
 /** Stripe's events are a few KB; anything near this isn't from Stripe. */
 export const MAX_WEBHOOK_BYTES = 1024 * 1024;
@@ -117,6 +118,8 @@ export async function stripeWebhook(req: CoreRequest): Promise<CoreResponse> {
     if (customer) {
       const result = await syncSubscription(customer);
       console.log(`[billing] ${event.type} ${event.id}: ${result}`);
+      // The first full-price renewal after a deal: say so before it's charged.
+      if (event.type === 'invoice.upcoming' && result === 'synced') await sendDealEndingEmail(customer);
     } else {
       console.warn(`[billing] ${event.type} ${event.id}: no customer on the event`);
     }

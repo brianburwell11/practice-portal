@@ -21,6 +21,7 @@ import { getR2Client, r2DeleteKey, r2DownloadToFile, r2ListKeys, r2PutFile } fro
 import { clearCache } from '../cache';
 import { sweepStripeEvents } from '../billing/webhook';
 import { addStorage } from '../billing/entitlements';
+import { sendCompReminders } from '../billing/comps';
 
 type Job = typeof schema.job.$inferSelect;
 
@@ -222,6 +223,8 @@ async function sweep(): Promise<void> {
       const key = (payload as Partial<TranscodePayload>).rawKey;
       if (key) await r2DeleteKey(key).catch(() => {});
     }
+    const reminders = await sendCompReminders().catch((err) => { console.error('[worker] comp reminders failed:', err); return 0; });
+    if (reminders) console.log(`[worker] sweep: ${reminders} comp reminder email(s)`);
     const events = await sweepStripeEvents();
     if (events) console.log(`[worker] sweep: ${events} Stripe event id(s) past 30 days`);
     const live = new Set((await db().select({ id: schema.job.id }).from(schema.job)).map((j) => j.id));

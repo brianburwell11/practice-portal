@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { useBandStore } from '../../store/bandStore';
@@ -21,7 +21,13 @@ interface TierView {
 }
 
 interface Plan extends TierView {
-  prices: { interval: Interval; amountCents: number; consentText: string }[];
+  prices: {
+    interval: Interval;
+    amountCents: number;
+    /** The first period with a promotion link's deal, when it applies to this plan. */
+    dealAmountCents: number | null;
+    consentText: string;
+  }[];
 }
 
 interface Billing {
@@ -34,10 +40,15 @@ interface Billing {
     cancelAtPeriodEnd: boolean;
     amountCents: number | null;
     discountEndsAt: string | null;
+    fullAmountCents: number | null;
   } | null;
+  /** A free plan a site admin granted, in effect. */
+  comp: { name: string; endsAt: string } | null;
+  /** A promotion link's live deal, in a few words per billing period. */
+  deal: { code: string; month: string; year: string; forever: boolean } | null;
   canManage: boolean;
   plan: {
-    state: 'paid' | 'grace' | 'free' | 'unpaid';
+    state: 'paid' | 'grace' | 'comp' | 'free' | 'unpaid';
     graceEndsAt: string | null;
     /** The Owner's Free Band Portal, when it's another band. */
     freeBand: { name: string; slug: string } | null;
@@ -85,25 +96,29 @@ export function BillingPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Checking a promotion code: its own flag, so the checkout button never reads "Opening checkout…" meanwhile.
+  const [checkingCode, setCheckingCode] = useState(false);
   const [interval, setBillingInterval] = useState<Interval>('month');
   const [chosen, setChosen] = useState<number | null>(RECOMMENDED_TIER);
   const [agreeRenewal, setAgreeRenewal] = useState(false);
   const [confirmAdult, setConfirmAdult] = useState(false);
   const returned = useRef(false);
+  // A promotion link (`?code=GIGSEASON`): kept for the whole visit.
+  const [promoCode, setPromoCode] = useState(() => params.get('code'));
 
   const base = band ? `/api/bands/${band.id}/billing` : null;
 
   const load = useCallback(async () => {
     if (!base) return;
     try {
-      const res = await fetch(base);
+      const res = await fetch(promoCode ? `${base}?code=${encodeURIComponent(promoCode)}` : base);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? 'Couldn’t load billing');
       setBilling(data);
     } catch (err) {
       setError((err as Error).message);
     }
-  }, [base]);
+  }, [base, promoCode]);
 
   // Back from Stripe: ask the server to fetch the result now, rather than wait
   // for Stripe's webhook, then drop the query so a reload doesn't repeat it.
@@ -146,6 +161,7 @@ export function BillingPage() {
     try {
       const { url } = await post<{ url: string }>(`${base}/checkout`, {
         tierId: plan.tierId, interval, agreeRenewal, confirmAdult,
+        ...(billing.deal ? { promotionCode: billing.deal.code } : {}),
       });
       window.location.assign(url);
     } catch (err) {
@@ -164,6 +180,36 @@ export function BillingPage() {
       setError((err as Error).message);
       setBusy(false);
     }
+  };
+
+  // A typed code goes through the same lookup as a promotion link. A code
+  // that doesn't work just isn't valid: the server never says why.
+  const applyCode = async (code: string): Promise<string | null> => {
+    if (!base) return null;
+    setCheckingCode(true);
+    try {
+      const res = await fetch(`${base}?code=${encodeURIComponent(code)}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return data.error ?? 'Couldn’t check that code. Try again.';
+      setBilling(data);
+      if (!data.deal) return 'That code isn’t valid.';
+      setPromoCode(code);
+      setAgreeRenewal(false);
+      return null;
+    } catch {
+      return 'Couldn’t check that code. Try again.';
+    } finally {
+      setCheckingCode(false);
+    }
+  };
+
+  const removeCode = async () => {
+    if (!base) return;
+    setPromoCode(null);
+    setAgreeRenewal(false);
+    if (params.has('code')) setParams({}, { replace: true });
+    const res = await fetch(base);
+    if (res.ok) setBilling(await res.json());
   };
 
   const makeFree = async () => {
@@ -190,7 +236,7 @@ export function BillingPage() {
     return (
       <Shell bandRoute={band.route} bandName={band.name} bandLogo={band.logo}>
         {messages}
-        <section className="rounded-xl border border-gray-800 p-6 sm:p-8 space-y-6 max-w-2xl">
+        <section className="rounded-xl border border-gray-800 p-5 sm:p-8 space-y-6 max-w-2xl">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
               <h2 className="text-2xl font-semibold text-gray-100">{billing.tier.name} plan</h2>
@@ -199,6 +245,9 @@ export function BillingPage() {
               )}
             </div>
             <StatusLine sub={sub} graceEndsAt={billing.plan.graceEndsAt} />
+            {billing.comp && (
+              <p className="text-sm text-gray-400">Your free {billing.comp.name} plan also runs until {longDate(billing.comp.endsAt)}.</p>
+            )}
           </div>
           <Usage billing={billing} />
           <div className="space-y-2 pt-2">
@@ -247,7 +296,11 @@ export function BillingPage() {
         <section aria-label="Current plan" className="flex flex-col gap-4 rounded-xl border border-gray-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="font-medium text-gray-100">{billing.tier.name} plan</div>
-            <StatusLine sub={sub} />
+            {billing.comp ? (
+              <p className="text-sm text-gray-400">
+                Free until {longDate(billing.comp.endsAt)}, with no card needed. Choosing a plan below starts charging today.
+              </p>
+            ) : <StatusLine sub={sub} />}
           </div>
           <div className="sm:w-80"><Usage billing={billing} /></div>
         </section>
@@ -256,34 +309,50 @@ export function BillingPage() {
       <section className="space-y-6 pt-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-1">
-            <h2 className="text-2xl font-semibold text-gray-100 text-balance">Pick a plan for {band.name}</h2>
+            <h2 className="text-xl font-semibold text-gray-100 text-balance sm:text-2xl">Pick a plan for {band.name}</h2>
             <p className="text-gray-400">Your whole band is included on every plan.</p>
           </div>
-          {hasYearly && (
-            <div className="inline-flex self-start rounded-lg border border-gray-700 p-1 text-sm sm:self-auto" role="radiogroup" aria-label="Billing period">
-              {(['month', 'year'] as const).map((i) => (
-                <button
-                  key={i}
-                  role="radio"
-                  aria-checked={interval === i}
-                  onClick={() => setBillingInterval(i)}
-                  className={`flex items-center gap-2 rounded-md px-3.5 py-1.5 transition-colors ${
-                    interval === i ? 'bg-gray-700 text-gray-100' : 'text-gray-400 hover:text-gray-200'
-                  }`}
-                >
-                  {i === 'month' ? 'Monthly' : 'Yearly'}
-                  {i === 'year' && (
-                    <span className="whitespace-nowrap rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-900">2 months free</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
+          {/* A code, left of the billing period: both change the prices below. Hidden once one is applied (its banner has Remove). */}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 sm:justify-end">
+            {!billing.deal && <CodeEntry onApply={applyCode} busy={checkingCode} />}
+            {hasYearly && (
+              <div className="inline-flex rounded-lg border border-gray-700 p-1 text-sm" role="radiogroup" aria-label="Billing period">
+                {(['month', 'year'] as const).map((i) => (
+                  <button
+                    key={i}
+                    role="radio"
+                    aria-checked={interval === i}
+                    onClick={() => setBillingInterval(i)}
+                    className={`flex items-center gap-2 rounded-md px-3.5 py-1.5 transition-colors ${
+                      interval === i ? 'bg-gray-700 text-gray-100' : 'text-gray-400 hover:text-gray-200'
+                    }`}
+                  >
+                    {i === 'month' ? 'Monthly' : 'Yearly'}
+                    {i === 'year' && (
+                      <span className="whitespace-nowrap rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-900">2 months free</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3" role="radiogroup" aria-label="Plan">
+        {billing.deal && (
+          // The banner opens its own room, so the plans below ease down instead of jumping.
+          <div className="grid grid-rows-[1fr] animate-deal-room">
+            <div className="min-h-0 overflow-hidden">
+              <DealBanner deal={billing.deal} interval={interval} plans={billing.plans} onRemove={removeCode} busy={busy} />
+            </div>
+          </div>
+        )}
+
+        <div className="grid gap-4 lg:grid-cols-3" role="radiogroup" aria-label="Plan">
           {billing.plans.map((p) => {
             const pr = p.prices.find((x) => x.interval === interval);
+            // Cards a code covers take the deal one after another, left to right.
+            const dealOrder = billing.plans.filter((q) => q.prices.some((x) => x.interval === interval && x.dealAmountCents !== null))
+              .findIndex((q) => q.tierId === p.tierId);
             const selected = chosen === p.tierId;
             const recommended = p.tierId === RECOMMENDED_TIER;
             return (
@@ -293,12 +362,14 @@ export function BillingPage() {
                 aria-checked={selected}
                 disabled={!pr}
                 onClick={() => { setChosen(p.tierId); setAgreeRenewal(false); }}
-                className={`relative flex flex-col gap-4 rounded-xl border p-5 text-left transition-colors disabled:opacity-40 ${
+                style={{ '--deal-delay': `${Math.max(0, dealOrder) * 60}ms` } as CSSProperties}
+                className={`relative grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-3 rounded-xl border p-4 text-left transition-colors disabled:opacity-40 lg:flex lg:flex-col lg:items-stretch lg:gap-4 lg:p-5 ${
                   selected ? 'border-gray-200 bg-gray-800/70' : 'border-gray-800 hover:border-gray-600'
                 }`}
               >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-2">
+                {/* Phones: the dot leads the name, the price sits opposite. From lg up the dot moves to the card’s corner. */}
+                <div className="col-start-1 row-start-1 flex min-h-8 flex-row-reverse items-center justify-end gap-3 lg:min-h-0 lg:flex-row lg:justify-between">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-lg font-semibold text-gray-100">{p.name}</span>
                     {recommended && (
                       <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-900">Recommended</span>
@@ -307,18 +378,36 @@ export function BillingPage() {
                   <RadioDot on={selected} />
                 </div>
                 {pr && (
-                  <div>
-                    <div className="text-gray-100">
-                      <span className="text-3xl font-semibold tabular-nums tracking-tight">{usd(pr.amountCents)}</span>
-                      <span className="text-gray-400"> a {per(interval)}</span>
+                  <div className="contents lg:block">
+                    <div className="col-start-2 row-start-1 flex flex-wrap items-baseline justify-end gap-x-1.5 whitespace-nowrap text-right text-sm text-gray-100 lg:flex-nowrap lg:justify-start lg:gap-x-2 lg:text-left lg:text-base">
+                      <span
+                        key={pr.dealAmountCents === null ? 'regular' : 'deal'}
+                        className={`basis-full text-2xl font-semibold tabular-nums tracking-tight lg:basis-auto lg:text-3xl ${pr.dealAmountCents !== null ? 'inline-block animate-deal-price-in' : ''}`}
+                      >
+                        {usd(pr.dealAmountCents ?? pr.amountCents)}
+                      </span>
+                      {pr.dealAmountCents !== null && (
+                        <s className="deal-strike animate-deal-strike tabular-nums text-gray-500" aria-label={`Regular price ${usd(pr.amountCents)}`}>{usd(pr.amountCents)}</s>
+                      )}
+                      <span className="text-gray-400">a {per(interval)}</span>
                     </div>
-                    {/* Side by side, the line is kept on monthly too, so the cards don't jump when switching. */}
-                    <div className={`mt-1 h-5 text-sm text-gray-500 tabular-nums ${interval === 'year' ? '' : 'hidden md:block'}`}>
-                      {interval === 'year' ? `Works out to ${usd(Math.round(pr.amountCents / 12))} a month` : ' '}
-                    </div>
+                    {pr.dealAmountCents !== null && billing.deal ? (
+                      <div className="col-span-2 -mt-1 text-sm text-emerald-300 tabular-nums animate-deal-note-in lg:mt-1 lg:min-h-10">
+                        {billing.deal[interval]}{billing.deal.forever ? '' : `, then ${usd(pr.amountCents)} a ${per(interval)}`}
+                      </div>
+                    ) : billing.deal ? (
+                      <div className="col-span-2 -mt-1 text-sm text-gray-500 animate-deal-quiet-in lg:mt-1 lg:min-h-10">Code {billing.deal.code} doesn’t apply to this plan</div>
+                    ) : (
+                      <>
+                        {/* Side by side, the line is kept on monthly too, so the cards don't jump when switching. */}
+                        <div className={`col-span-2 -mt-1 text-sm text-gray-500 tabular-nums lg:mt-1 lg:min-h-10 ${interval === 'year' ? '' : 'hidden lg:block'}`}>
+                          {interval === 'year' ? `Works out to ${usd(Math.round(pr.amountCents / 12))} a month` : ' '}
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
-                <ul className="space-y-2 border-t border-gray-800 pt-4 text-sm text-gray-300">
+                <ul className="col-span-2 space-y-1.5 border-t border-gray-800 pt-3 text-sm text-gray-300 lg:space-y-2 lg:pt-4">
                   <Feature>{p.hours} hours of audio</Feature>
                   <Feature>{p.songsApprox} songs with {p.stemsPerSong} stems each</Feature>
                 </ul>
@@ -331,14 +420,23 @@ export function BillingPage() {
           twice as much.
         </p>
 
+
         {plan && price && (
-          <div className="rounded-xl border border-gray-800 p-5 sm:p-6">
+          <div className="rounded-xl border border-gray-800 p-4 sm:p-6">
             <div className="grid gap-6 md:grid-cols-[1fr_auto] md:items-end">
               <div className="space-y-4">
                 <div className="text-gray-100">
                   <span className="font-semibold">{plan.name}</span>
-                  <span className="text-gray-400">, </span>
-                  <span className="tabular-nums">{usd(price.amountCents)} a {per(interval)}</span>
+                  <span key={price.dealAmountCents === null ? 'regular' : 'deal'} className={`tabular-nums ${price.dealAmountCents !== null ? 'animate-deal-quiet-in' : ''}`}>
+                    <span className="text-gray-400">, </span>
+                    {usd(price.dealAmountCents ?? price.amountCents)} a {per(interval)}
+                    {price.dealAmountCents !== null && billing.deal && (
+                      <span className="text-gray-400 animate-deal-quiet-in">
+                        {' '}{billing.deal[interval].replace(/^.*? off /, '')}
+                        {billing.deal.forever ? '' : `, then ${usd(price.amountCents)} a ${per(interval)}`}
+                      </span>
+                    )}
+                  </span>
                 </div>
                 <label className="flex gap-3 text-sm text-gray-300 max-w-prose">
                   <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={agreeRenewal} onChange={(e) => setAgreeRenewal(e.target.checked)} />
@@ -360,12 +458,110 @@ export function BillingPage() {
             <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-1.5 border-t border-gray-800 pt-4 text-xs text-gray-500">
               <li className="flex items-center gap-1.5"><LockIcon />Secure checkout by Stripe. We never see your card.</li>
               <li>Cancel any time</li>
-              <li>Promotion codes go in at checkout</li>
+              {/* With a link's code applied, Stripe takes no other code. */}
+              {!billing.deal && <li>Promotion codes go in at checkout</li>}
             </ul>
           </div>
         )}
       </section>
     </Shell>
+  );
+}
+
+/** An active promotion link: the code, the deal, and which plans it covers. */
+/** "Have a code?": a link that opens a box, for a code someone has without a link. */
+function CodeEntry({ onApply, busy }: { onApply: (code: string) => Promise<string | null>; busy: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const field = useRef<HTMLDivElement>(null);
+  // A rejected code: one short shake of the field, every time. With reduced
+  // motion, the red border and the message carry it alone.
+  const shake = () => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    field.current?.animate(
+      [0, -6, 5, -3, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+      { duration: 320, easing: 'cubic-bezier(0.36, 0.07, 0.19, 0.97)' },
+    );
+  };
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)} className="flex items-center gap-2 text-sm text-gray-400 hover:text-gray-200 underline underline-offset-4">
+        <TagIcon className="h-4 w-4 text-gray-400" />
+        Have a code?
+      </button>
+    );
+  }
+  return (
+    <form
+      className="relative"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const problem = await onApply(code.trim());
+        setError(problem);
+        if (problem) shake();
+      }}
+    >
+      <label htmlFor="promo-code" className="sr-only">Promotion code</label>
+      <div ref={field} className="flex gap-2">
+        <input
+          id="promo-code"
+          value={code}
+          onChange={(e) => { setCode(e.target.value.toUpperCase()); setError(null); }}
+          maxLength={64}
+          autoFocus
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={!!error}
+          aria-describedby="promo-code-error"
+          className={`w-40 min-w-0 rounded-lg border bg-gray-800 px-3 py-2 text-sm uppercase tracking-wide text-gray-100 transition-colors placeholder:normal-case placeholder:tracking-normal focus:outline-none ${
+            error ? 'border-red-400/80' : 'border-gray-600 focus:border-gray-300'
+          }`}
+          placeholder="Promotion code"
+        />
+        <button type="submit" disabled={busy || !code.trim()} className="min-w-[7rem] rounded-lg border border-gray-600 px-4 py-2 text-sm font-medium text-gray-100 hover:border-gray-400 disabled:opacity-40">
+          {busy ? 'Checking…' : 'Apply'}
+        </button>
+      </div>
+      {/* A reserved line on phones (the row wraps there); under the field and out of the flow on wider screens.
+          Either way nothing beside or below it moves when a message appears. */}
+      <p key={error ? error + code : 'none'} id="promo-code-error" role="alert"
+        className={`mt-1.5 min-h-5 text-sm text-red-400 sm:absolute sm:left-0 sm:top-full sm:min-h-0 sm:whitespace-nowrap ${error ? 'animate-fade-in' : ''}`}>
+        {error}
+      </p>
+    </form>
+  );
+}
+
+function DealBanner({ deal, interval, plans, onRemove, busy }: {
+  deal: NonNullable<Billing['deal']>; interval: Interval; plans: Plan[]; onRemove: () => void; busy: boolean;
+}) {
+  const covered = plans.filter((p) => p.prices.some((x) => x.interval === interval && x.dealAmountCents !== null)).map((p) => p.name);
+  const where = covered.length === plans.length ? 'every plan' : covered.length ? covered.join(' and ') : null;
+  return (
+    <div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-5 py-4 animate-deal-banner-in">
+      <TagIcon />
+      <div className="flex-1 space-y-0.5">
+        <p className="font-medium text-emerald-100">Code {deal.code} applied</p>
+        <p className="text-sm text-emerald-200/90">
+          {where
+            ? `${deal[interval].charAt(0).toUpperCase()}${deal[interval].slice(1)} on ${where}. The prices below include it, and so will checkout.`
+            : `It doesn’t apply to ${interval === 'year' ? 'yearly' : 'monthly'} plans.`}
+        </p>
+      </div>
+      <button onClick={onRemove} disabled={busy} className="shrink-0 text-sm text-emerald-200/90 underline underline-offset-4 hover:text-emerald-100">
+        Remove
+      </button>
+    </div>
+  );
+}
+
+function TagIcon({ className = 'mt-0.5 h-5 w-5 text-emerald-300' }: { className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className={`shrink-0 ${className}`} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8.6 1.75H13a1.25 1.25 0 011.25 1.25v4.4a1 1 0 01-.3.7l-6.3 6.3a1.25 1.25 0 01-1.77 0L1.6 10.11a1.25 1.25 0 010-1.77l6.3-6.29a1 1 0 01.7-.3z" />
+      <circle cx="11" cy="5" r="1" />
+    </svg>
   );
 }
 
@@ -412,11 +608,11 @@ function Shell({ bandRoute, bandName, bandLogo, children }: {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-6">
         <header className="space-y-6 pb-2">
           <div className="flex items-center justify-between gap-4">
-            <Link to={bandRoute ? `/${bandRoute}` : '/'} className="text-sm text-gray-500 hover:text-gray-300">
+            <Link to={bandRoute ? `/${bandRoute}` : '/'} className="-my-2 min-w-0 truncate py-2 text-sm text-gray-500 hover:text-gray-300">
               ← {bandName ?? 'Back'}
             </Link>
             {/* The wordmark, small: the mark, "Practice" in white and "Portal" in the logo's blue. */}
-            <Link to="/" className="flex items-center gap-1.5 font-brand font-bold tracking-tight" aria-label="Practice Portal">
+            <Link to="/" className="flex shrink-0 items-center gap-1.5 whitespace-nowrap font-brand font-bold tracking-tight" aria-label="Practice Portal">
               <img src={practicePortalMark} alt="" className="h-6 w-auto" />
               <span><span className="text-white">Practice</span> <span className="text-brand">Portal</span></span>
             </Link>
@@ -424,7 +620,7 @@ function Shell({ bandRoute, bandName, bandLogo, children }: {
           <div className="flex items-center gap-4">
             {bandLogo && <img src={bandLogo} alt="" className="h-14 w-14 shrink-0 rounded object-contain" />}
             <div className="min-w-0">
-              <h1 className="text-3xl font-bold text-gray-100">Plan and billing</h1>
+              <h1 className="text-2xl font-bold text-gray-100 sm:text-3xl">Plan and billing</h1>
               {bandName && <p className="text-sm text-gray-400 truncate">{bandName}</p>}
             </div>
           </div>
@@ -464,7 +660,10 @@ function StatusLine({ sub, graceEndsAt }: { sub: Billing['subscription']; graceE
   return (
     <p className="text-sm text-gray-400">
       Renews on {longDate(sub.currentPeriodEnd)}
-      {sub.discountEndsAt ? `. Your discount lasts until ${longDate(sub.discountEndsAt)}` : ''}.
+      {sub.discountEndsAt && sub.amountCents !== null
+        ? `. ${usd(sub.amountCents)} a ${per(sub.interval)} until ${longDate(sub.discountEndsAt)}${
+          sub.fullAmountCents !== null ? `, then ${usd(sub.fullAmountCents)} a ${per(sub.interval)}` : ''}`
+        : ''}.
     </p>
   );
 }

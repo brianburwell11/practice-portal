@@ -7,7 +7,7 @@ tags: ["server", "billing", "stripe", "security", "legal", "plan", "interactive"
 
 import { PricingSandbox } from '../../components/react/PricingSandbox';
 
-**Status: Phases 1 to 4 built (Dec 1 2026), behind `BILLING=off`.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
+**Status: Phases 1 to 4b built (Dec 1 2026), behind `BILLING=off`.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
 
 ## Goals
 
@@ -463,7 +463,7 @@ Founding bands, partners and testers shouldn't need a card, so comps live in our
 - **Every comp ends.** At most 12 months at a time; renew it on purpose. No open-ended free plans hiding in the database.
 - **The Owner is told before it ends.** Email 14 days and 3 days before `ends_at`. Without a cron, the check runs in the existing hourly sweep and on any request for the band; a `comp_notified` column stops repeats.
 - **Paying while comped:** an Owner can subscribe during a comp (to lock in a tier above it, say). Show "You're on a free Standard plan until June 1" on the billing page so nobody pays twice by mistake.
-- **Bulk grant for launch:** a one-off script grants every band that exists on launch day its founding comp, on the scratch DB first.
+- **Founding comps at launch** are granted by hand from `/admin`: there are few enough bands that a script isn't worth it.
 
 ### Guardrails
 
@@ -659,19 +659,24 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
 - [x] Tests (`server/core/billing/lifecycle.db.test.ts`): transfer moves the customer, detaches cards and emails both; a Stripe outage refuses a transfer or delete and changes nothing; a band with no customer, or a lapsed plan, needs no emails; delete cancels with no proration; admins are emailed on a dispute; revenue counts yearly plans as a twelfth.
 
 ### Phase 4b: Discounts and deals
-- [ ] Migration: `band_comp`; `discount_ends_at`, `amount_cents` and `comp_notified` columns.
-- [ ] `allow_promotion_codes` on Checkout; the `?code=` deep link with its lookup and rate limit.
-- [ ] Entitlements take the better of subscription and comp.
-- [ ] `/admin`: grant, extend and end comps (audited); list active discounts and comps; MRR before and after discounts.
-- [ ] Comp-ending emails at 14 and 3 days; `invoice.upcoming` email before the first full-price charge after a deal.
-- [ ] Billing page: the deal, when it ends, and the price after, in one sentence.
-- [ ] Founding-band grant script, run on the scratch DB first.
-- [ ] Tests:
-  - A Manager, Member or signed-out user can't grant comps; a comp without `ends_at` is refused.
-  - An expired or unknown code opens normal Checkout and reveals nothing.
+- [x] Migration `0019`: `band_comp` (with `ended_at` and `comp_notified`). `discount_ends_at` and `amount_cents` were already added in Phase 1.
+- [x] `allow_promotion_codes` on Checkout; the `?code=` link (`billing/promotions.ts`). The page keeps the code for the visit; `GET …/billing?code=` and checkout both look it up (rate limited on the `tokens` bucket, 30 per 15 min per address). A live code is sent as `discounts` instead of `allow_promotion_codes`; an unknown, expired, malformed or rate-limited one is just normal Checkout, and the page never says which. A coupon limited to some Products applies only to those plans.
+- [x] Entitlements take the better of subscription and comp, by rank (new state `comp`). A comped band doesn't hold the Free Band Portal slot.
+- [x] `/admin` Billing section (`AdminBillingSection.tsx`, routes `admin.billing`, `admin.comp.grant`, `admin.comp.extend`, `admin.comp.end`): grant (1–12 months, a reason), +3 months, end now, each audited as `support`; comps running; bands on a discount; revenue a month at list price and after discounts. Comped bands show "comp" in the bands table.
+  - A band can't have two comps at once: extend or end the one it has. Extending can't reach past 12 months from today.
+- [x] Comp-ending emails at 14 and 3 days, from the hourly sweep (once each, via `comp_notified`). On `invoice.upcoming`, if the discount ends by this renewal, the Owner is emailed the full price and date.
+- [x] Billing page: the deal and the price after it ("25% off for the first 3 months, then $14.99 a month") on each plan it applies to, in the consent sentence, and, once subscribed, "$11.24 a month until March 3, then $14.99 a month". A comped band sees "Free until June 1, 2027, with no card needed. Choosing a plan below starts charging today."
+- [x] ~~Founding-band grant script~~ **Dropped (Dec 1 2026):** there are few enough founding bands to grant their comps by hand from `/admin` on launch day (Decision 1 sets the months and tier).
+- [x] **"Have a code?"** on the billing page: a link that opens a box for a code someone has without a link. It uses the same rate-limited lookup; a code that doesn't work says only "That code isn't valid." An applied code has a Remove link. Codes are also typed at Stripe Checkout ("Add promotion code") and, for existing subscribers, in Manage billing.
+- [x] An active code is shown on the page: a banner ("Code GIGSEASON applied: 25% off for the first 3 months on Standard and Pro"), each covered plan's deal price with the regular price struck through and "…, then $14.99 a month", "doesn't apply to this plan" on the others, and the deal in the checkout summary. A coupon's product limits come back from Stripe only when `applies_to` is expanded, so the lookup expands it.
+- [x] Tests (`server/core/billing/deals.db.test.ts`):
+  - A Manager, Member or signed-out user can't grant comps; a comp with no length, over 12 months, on Free or without a reason is refused.
+  - An unknown or malformed code opens normal Checkout and reveals nothing; lookups are rate limited.
   - The client can't send an amount, coupon ID or discount.
-  - A comped band gets the comp's limits, and its own tier's once the comp ends.
-  - Test clocks: a 3-month coupon ends and the 4th invoice is full price, with the email sent before it.
+  - A comped band gets the comp's limits, and its own tier's once the comp ends; the better of comp and subscription wins.
+  - The consent sentence for once, repeating, yearly and forever deals.
+  - Reminders at 14 and 3 days, once each; the deal-ending email, and silence while a deal still runs or a plan is ending anyway.
+- [ ] **Phase 6, with test clocks:** a 3-month coupon ends and the 4th invoice is full price, with the email sent before it. That needs Stripe's own clock, so it's a manual check in the sandbox.
 
 ### Phase 5: Terms, privacy, notice
 - [ ] Terms: a new "Paid plans" section covering:

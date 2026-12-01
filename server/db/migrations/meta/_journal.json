@@ -134,6 +134,13 @@
       "when": 1796148777353,
       "tag": "0018_free_band_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796150467659,
+      "tag": "0019_band_comp",
+      "breakpoints": true
     }
   ]
 }

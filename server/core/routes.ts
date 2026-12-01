@@ -59,6 +59,7 @@ import {
   limitApprove, limitInvite, limitInviteAccept, limitNewDiscographySong, limitNewSongConfig, limitPresign, limitStorage,
 } from './billing/limits';
 import { cancelBeforeBandDelete } from './billing/lifecycle';
+import { adminBilling, endComp, extendComp, grantComp } from './billing/comps';
 import { billingPrecheck, getBilling, makeFreeBandPortal, openPortal, startCheckout, syncBilling } from './billing/handlers';
 import { deleteMixerTemplate, listMixerTemplates, putMixerTemplate, setDefaultMixerTemplate } from './handlers/mixerTemplates';
 import { createNote, deleteNote, updateNote } from './handlers/notes';
@@ -428,6 +429,43 @@ export const routes: RouteDef[] = [
     handler: adminUsers,
     errorStatus: 500,
     errorMessage: 'Couldn’t load users',
+  },
+  // Billing for site admins: comps (free plans we grant), discounts, revenue.
+  {
+    name: 'admin.billing',
+    access: 'platformAdmin',
+    method: 'GET',
+    pattern: /^\/api\/admin\/billing$/,
+    handler: adminBilling,
+  },
+  {
+    name: 'admin.comp.grant',
+    writes: 'self',
+    access: 'platformAdmin',
+    method: 'POST',
+    pattern: /^\/api\/admin\/comps$/,
+    body: 'json',
+    handler: grantComp,
+    errorMessage: 'Couldn’t grant the comp',
+  },
+  {
+    name: 'admin.comp.extend',
+    writes: 'self',
+    access: 'platformAdmin',
+    method: 'POST',
+    pattern: /^\/api\/admin\/comps\/(?<compId>[0-9a-f-]{36})\/extend$/,
+    body: 'json',
+    handler: extendComp,
+    errorMessage: 'Couldn’t extend the comp',
+  },
+  {
+    name: 'admin.comp.end',
+    writes: 'self',
+    access: 'platformAdmin',
+    method: 'POST',
+    pattern: /^\/api\/admin\/comps\/(?<compId>[0-9a-f-]{36})\/end$/,
+    handler: endComp,
+    errorMessage: 'Couldn’t end the comp',
   },
   {
     name: 'admin.costs',

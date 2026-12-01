@@ -24,6 +24,7 @@ import { auditActorKind } from '../store';
 import type { CoreRequest, CoreResponse } from '../types';
 import { billingEnabled, stripe } from './stripe';
 import { syncSubscription } from './sync';
+import { dealApplies, dealConsentText, dealPrice, dealSummary, lookupDeal, type Deal } from './promotions';
 import { entitlementFor, FREE_BAND_SWITCH_MS, makeFreeBand } from './entitlements';
 import {
   isPaidTierId, lookupKey, paidTierIds, parseLookupKey, TIERS,
@@ -55,6 +56,7 @@ export interface PriceInfo {
   interval: BillingInterval;
   amountCents: number;
   currency: string;
+  productId: string;
 }
 
 const CATALOG_MS = 10 * 60 * 1000;
@@ -69,7 +71,10 @@ export async function loadCatalog(now = Date.now()): Promise<PriceInfo[]> {
   for (const p of res.data) {
     const parsed = parseLookupKey(p.lookup_key);
     if (!parsed || p.unit_amount === null) continue;
-    prices.push({ priceId: p.id, ...parsed, amountCents: p.unit_amount, currency: p.currency });
+    prices.push({
+      priceId: p.id, ...parsed, amountCents: p.unit_amount, currency: p.currency,
+      productId: typeof p.product === 'string' ? p.product : p.product.id,
+    });
   }
   catalog = { at: now, prices };
   return prices;
@@ -147,7 +152,14 @@ function tierView(tierId: TierId) {
   };
 }
 
-async function billingView(band: BandRef, row: SubscriptionRow | undefined) {
+/** The sentence the Owner ticks for a plan: with a deal when one applies to it. */
+function consentFor(price: PriceInfo, deal: Deal | null): string {
+  return deal && dealApplies(deal, price.productId)
+    ? dealConsentText(price.tierId, price.interval, price.amountCents, deal)
+    : renewalConsentText(price.tierId, price.interval, price.amountCents);
+}
+
+async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal: Deal | null = null) {
   const prices = await loadCatalog();
   const ent = await entitlementFor(band);
   const tierId: TierId = ent.tierId;
@@ -165,7 +177,15 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined) {
     ...tierView(id),
     prices: (['month', 'year'] as const).flatMap((interval) => {
       const p = prices.find((x) => x.tierId === id && x.interval === interval);
-      return p ? [{ interval, amountCents: p.amountCents, consentText: renewalConsentText(id, interval, p.amountCents) }] : [];
+      if (!p) return [];
+      const withDeal = deal && dealApplies(deal, p.productId);
+      return [{
+        interval,
+        amountCents: p.amountCents,
+        // What the first period costs with a promotion link's deal, if it applies here.
+        dealAmountCents: withDeal ? dealPrice(deal, p.amountCents) : null,
+        consentText: consentFor(p, deal),
+      }];
     }),
   }));
   return {
@@ -178,6 +198,14 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined) {
       cancelAtPeriodEnd: row.cancelAtPeriodEnd,
       amountCents: row.amountCents,
       discountEndsAt: row.discountEndsAt,
+      // The plan's full price, for "…until March 3, then $14.99 a month".
+      fullAmountCents: prices.find((p) => p.tierId === row.tierId && p.interval === row.interval)?.amountCents ?? null,
+    } : null,
+    // A comp in effect, even when a better subscription wins.
+    comp: ent.comp ? { name: TIERS[ent.comp.tierId].name, endsAt: ent.comp.endsAt } : null,
+    // A promotion link's deal, if the code is live. Never says why one isn't.
+    deal: deal ? {
+      code: deal.code, month: dealSummary(deal, 'month'), year: dealSummary(deal, 'year'), forever: deal.duration === 'forever',
     } : null,
     canManage: !!row,
     plan: {
@@ -202,7 +230,8 @@ export async function getBilling(req: CoreRequest): Promise<CoreResponse> {
     await syncSubscription(row.stripeCustomerId);
     row = await subscriptionRow(band.id);
   }
-  return json(await billingView(band, row));
+  const deal = await lookupDeal(req.query.get('code'), req.ip ?? 'unknown');
+  return json(await billingView(band, row, deal));
 }
 
 const CheckoutBody = z.object({
@@ -210,6 +239,8 @@ const CheckoutBody = z.object({
   interval: z.enum(['month', 'year']),
   agreeRenewal: z.literal(true),
   confirmAdult: z.literal(true),
+  /** From a promotion link. Looked up again here; an unknown one is just no deal. */
+  promotionCode: z.string().max(64).optional(),
 }).strict();
 
 export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
@@ -246,7 +277,9 @@ export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
     if (!row) throw new HttpError(500, 'Couldn’t set up billing for this band');
   }
 
-  const consentText = renewalConsentText(body.tierId, body.interval, price.amountCents);
+  const found = await lookupDeal(body.promotionCode, req.ip ?? 'unknown');
+  const deal = found && dealApplies(found, price.productId) ? found : null;
+  const consentText = consentFor(price, deal);
   await db().insert(schema.billingConsent).values({
     bandId: band.id,
     userId: req.actor!.userId,
@@ -270,7 +303,9 @@ export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
       metadata: { band_id: band.id, band_slug: band.slug },
       billing_mode: { type: 'flexible' },
     },
-    allow_promotion_codes: true,
+    // A link's code goes in applied; otherwise the Owner can type one. Stripe
+    // takes one or the other, never both.
+    ...(deal ? { discounts: [{ promotion_code: deal.promotionCodeId }] } : { allow_promotion_codes: true }),
     success_url: billingUrl(req, band, '?checkout=done'),
     cancel_url: billingUrl(req, band, '?checkout=canceled'),
     integration_identifier: INTEGRATION_ID,
@@ -283,7 +318,7 @@ export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
     params.billing_address_collection = 'required';
   }
   const session = await stripe().checkout.sessions.create(params);
-  await audit(req, band, 'billing.checkout', { tierId: body.tierId, interval: body.interval });
+  await audit(req, band, 'billing.checkout', { tierId: body.tierId, interval: body.interval, ...(deal ? { code: deal.code } : {}) });
   if (!session.url) throw new HttpError(502, 'Stripe didn’t return a checkout page');
   return json({ url: session.url });
 }

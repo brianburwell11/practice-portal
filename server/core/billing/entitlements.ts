@@ -5,6 +5,8 @@
  *   paid    a subscription Stripe says is active (or trialing)
  *   grace   a failed renewal (`past_due`): the paid tier's limits for 14 days
  *           past the period end, while Stripe retries the card
+ *   comp    a plan a site admin granted (`band_comp`), until its end date.
+ *           With a subscription too, the better of the two by rank wins
  *   free    the Owner's Free Band Portal, or no Free Band Portal yet (the
  *           band claims the slot on its first write)
  *   unpaid  anything else: everyone can still play everything, nothing new
@@ -13,7 +15,7 @@
  * Nothing here ever deletes or hides content. Limits stop *adding*: songs,
  * uploads and members. Everything is skipped while BILLING is off.
  */
-import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, gt, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { can, type BandRef } from '../auth/can';
@@ -23,7 +25,7 @@ import type { Actor } from '../types';
 import { billingEnabled } from './stripe';
 import { FREE_TIER, TIERS, type TierId } from './tiers';
 
-export type PlanState = 'paid' | 'grace' | 'free' | 'unpaid';
+export type PlanState = 'paid' | 'grace' | 'comp' | 'free' | 'unpaid';
 
 export const GRACE_MS = 14 * 24 * 60 * 60 * 1000;
 export const FREE_BAND_SWITCH_MS = 30 * 24 * 60 * 60 * 1000;
@@ -35,6 +37,8 @@ export interface Entitlement {
   tierId: TierId;
   /** When a failed renewal's grace ends (state 'grace'). */
   graceEndsAt: Date | null;
+  /** The comp in effect, if any, even when a better subscription wins. */
+  comp: { tierId: TierId; endsAt: Date } | null;
   /** The Owner's Free Band Portal, if it's a real, live, unpaid band they own. */
   freeBandId: string | null;
 }
@@ -55,9 +59,23 @@ function paidTier(row: typeof schema.bandSubscription.$inferSelect | undefined, 
   return null;
 }
 
-async function hasPaidPlan(bandId: string, now: number): Promise<boolean> {
+/** The comp in effect now: the best by rank, if several overlap. */
+export async function activeComp(bandId: string, now: number): Promise<{ tierId: TierId; endsAt: Date } | null> {
+  const at = new Date(now);
+  const rows = await db().select({ tierId: schema.bandComp.tierId, endsAt: schema.bandComp.endsAt })
+    .from(schema.bandComp).where(and(
+      eq(schema.bandComp.bandId, bandId), isNull(schema.bandComp.endedAt),
+      lte(schema.bandComp.startsAt, at), gt(schema.bandComp.endsAt, at),
+    ));
+  const valid = rows.filter((r) => r.tierId in TIERS && r.tierId !== FREE_TIER) as { tierId: TierId; endsAt: Date }[];
+  valid.sort((a, b) => TIERS[b.tierId].rank - TIERS[a.tierId].rank || b.endsAt.getTime() - a.endsAt.getTime());
+  return valid[0] ?? null;
+}
+
+/** A paid subscription or a comp: the band doesn't need (or hold) the Free slot. */
+async function hasPlan(bandId: string, now: number): Promise<boolean> {
   const [row] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, bandId));
-  return paidTier(row, now) !== null;
+  return paidTier(row, now) !== null || (await activeComp(bandId, now)) !== null;
 }
 
 /**
@@ -73,17 +91,21 @@ export async function freeBandOf(ownerUserId: string, now = Date.now()): Promise
   const [band] = await db().select({ id: schema.band.id }).from(schema.band).where(and(
     eq(schema.band.id, id), eq(schema.band.ownerUserId, ownerUserId), isNull(schema.band.deletedAt),
   ));
-  if (!band || (await hasPaidPlan(id, now))) return null;
+  if (!band || (await hasPlan(id, now))) return null;
   return id;
 }
 
 export async function entitlementFor(band: BandLike, now = Date.now()): Promise<Entitlement> {
   const [row] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, band.id));
   const paid = paidTier(row, now);
+  const comp = await activeComp(band.id, now);
   const freeBandId = await freeBandOf(band.ownerUserId, now);
-  if (paid) return { ...paid, freeBandId };
+  if (comp && (!paid || TIERS[comp.tierId].rank > TIERS[paid.tierId].rank)) {
+    return { state: 'comp', tierId: comp.tierId, graceEndsAt: null, comp, freeBandId };
+  }
+  if (paid) return { ...paid, comp, freeBandId };
   const free = freeBandId === null || freeBandId === band.id;
-  return { state: free ? 'free' : 'unpaid', tierId: FREE_TIER, graceEndsAt: null, freeBandId };
+  return { state: free ? 'free' : 'unpaid', tierId: FREE_TIER, graceEndsAt: null, comp: null, freeBandId };
 }
 
 /**
@@ -114,7 +136,7 @@ export async function claimFreeBand(band: BandLike, now = Date.now()): Promise<b
  * empty slot doesn't count as a move.
  */
 export async function makeFreeBand(band: BandLike, now = Date.now()): Promise<void> {
-  if (await hasPaidPlan(band.id, now)) throw new HttpError(409, 'This band already has a paid plan');
+  if (await hasPlan(band.id, now)) throw new HttpError(409, 'This band already has a plan');
   const current = await freeBandOf(band.ownerUserId, now);
   if (current === band.id) return;
   if (current === null) {

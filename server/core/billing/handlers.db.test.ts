@@ -30,7 +30,7 @@ const LEGACY = 'billband';
 let bandId = '';
 const people: Record<string, Actor> = {};
 
-const price = (id: string, key: string, amount: number) => ({ id, lookup_key: key, unit_amount: amount, currency: 'usd' });
+const price = (id: string, key: string, amount: number) => ({ id, lookup_key: key, unit_amount: amount, currency: 'usd', product: `prod_${key.slice(0, 5)}` });
 let subs: Stripe.Subscription[] = [];
 const stub = {
   prices: { list: vi.fn(async () => ({ data: [

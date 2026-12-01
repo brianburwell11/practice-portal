@@ -483,3 +483,29 @@ export const billingConsent = pgTable('billing_consent', {
   check('billing_consent_interval_check', sql`${t.interval} in ('month','year')`),
   index('billing_consent_band_idx').on(t.bandId),
 ]);
+
+/**
+ * A plan we grant for free, with no card and no Stripe: founding bands,
+ * partners, testers. A band's limits are the better of its comp and its
+ * subscription. Every comp ends (`ends_at` is required, at most 12 months
+ * on), and only site admins grant or end one (audited).
+ */
+export const bandComp = pgTable('band_comp', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  bandId: uuid('band_id').notNull().references(() => band.id),
+  /** A key of TIERS, never a name. */
+  tierId: smallint('tier_id').notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull().defaultNow(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  /** Set when a site admin ends it early. */
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  /** Short and internal: 'founding', 'partner', 'tester'. */
+  reason: text('reason').notNull(),
+  grantedBy: uuid('granted_by').references(() => appUser.id),
+  /** The days-before-end reminder last emailed (14, then 3), so the hourly sweep sends each once. */
+  compNotified: smallint('comp_notified'),
+  createdAt: createdAt(),
+}, (t) => [
+  check('band_comp_ends_after_start', sql`${t.endsAt} > ${t.startsAt}`),
+  index('band_comp_band_idx').on(t.bandId),
+]);

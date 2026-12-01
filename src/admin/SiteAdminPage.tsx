@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AdminBillingSection } from './AdminBillingSection';
 import { Link } from 'react-router-dom';
 import { ROLES } from '../config/capabilities';
 import { NotFound } from '../components/NotFound';
@@ -173,6 +174,7 @@ function Dashboard() {
           measuring={measuring}
           onRefresh={() => { setMeasuring(true); loadBands(true); }}
         />
+        <AdminBillingSection bands={bands} onChanged={() => loadBands()} />
         <UsersSection users={users} deletedCount={deletedCount} />
       </div>
     </div>
@@ -315,7 +317,7 @@ function BandsSection({ bands, costs, measuring, onRefresh }: {
                       {b.billing ? (
                         <>
                           <div className="text-gray-200">{b.billing.tier}</div>
-                          <div className={`text-xs ${b.billing.status === 'active' ? 'text-gray-500' : 'text-amber-400'}`}>
+                          <div className={`text-xs ${b.billing.status === 'active' || b.billing.status === 'comp' ? 'text-gray-500' : 'text-amber-400'}`}>
                             {b.billing.status.replace(/_/g, ' ')}{b.billing.mrrCents ? ` · ${usd.format(b.billing.mrrCents / 100)}/mo` : ''}
                           </div>
                         </>
