@@ -20,6 +20,7 @@ import { errorMessage } from '../http';
 import { getR2Client, r2DeleteKey, r2DownloadToFile, r2ListKeys, r2PutFile } from '../r2';
 import { clearCache } from '../cache';
 import { sweepStripeEvents } from '../billing/webhook';
+import { addStorage } from '../billing/entitlements';
 
 type Job = typeof schema.job.$inferSelect;
 
@@ -200,6 +201,8 @@ async function transcodeStem(job: Job, scratch: string): Promise<{ file: string 
 
   await r2PutFile(`${band.legacyId}/songs/${p.songId}/${file}`, fs.readFileSync(out), 'audio/opus',
     'public, max-age=31536000, immutable');
+  // Plan limits count what's kept (the Opus file), never the raw upload.
+  await addStorage(job.bandId, fs.statSync(out).size);
   await r2DeleteKey(p.rawKey).catch(() => { /* the sweep gets it */ });
   return { file };
 }

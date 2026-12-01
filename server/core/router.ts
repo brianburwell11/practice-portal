@@ -54,8 +54,13 @@ export async function runRoute(
     await authorizeAccess(route.access, target);
     await route.authorizePath?.(target);
     route.precheck?.(target);
+    // Plan limits: before an upload is read when the path says enough, after
+    // the body when the check needs it (is this config save a new song?).
+    const limitNeedsBody = route.body === 'json';
+    if (!limitNeedsBody) await route.limit?.(target);
     const req = { ...target, ...(await loadBody()) };
     await route.authorizeBody?.(req);
+    if (limitNeedsBody) await route.limit?.(req);
     if (route.writes === 'documents') {
       return await inRequestTransaction(route, req.params, req.actor, () => route.handler(req));
     }

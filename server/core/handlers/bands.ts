@@ -7,6 +7,7 @@ import { HttpError, json, ok } from '../http';
 import { isNoSuchKey, r2ListKeys, r2PublicUrl, r2PutFile, r2StorageBytes } from '../r2';
 import { deleteObject, readJson, writeJson } from '../store';
 import type { CoreRequest, CoreResponse } from '../types';
+import { addStorageByLegacyId, setStorageByLegacyId } from '../billing/entitlements';
 
 /** Slim per-band entry stored in `registry.json`. */
 interface RegistryEntry {
@@ -83,6 +84,7 @@ export async function uploadBandLogo(req: CoreRequest): Promise<CoreResponse> {
   // new content, so it can be cached for good. `putBand` deletes the old one.
   const key = `${bandId}/assets/logo-${randomBytes(6).toString('hex')}${ext}`;
   await r2PutFile(key, fs.readFileSync(file.path), contentType, 'public, max-age=31536000, immutable', disposition);
+  await addStorageByLegacyId(bandId, fs.statSync(file.path).size);
 
   return ok({ path: `${r2PublicUrl()}/${key}` });
 }
@@ -189,6 +191,8 @@ export async function deleteBand(req: CoreRequest): Promise<CoreResponse> {
 
 export async function bandStorage(req: CoreRequest): Promise<CoreResponse> {
   const { totalBytes, objectCount } = await r2StorageBytes(`${req.params.bandId}/`);
+  // A real listing: correct the counter plan limits use.
+  await setStorageByLegacyId(req.params.bandId, totalBytes);
   return json({ totalBytes, objectCount });
 }
 

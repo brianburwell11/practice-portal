@@ -23,6 +23,7 @@ import { ADMIN_FROM, emailEnabled, escapeHtml, htmlEmail, isBlocked, sendEmail }
 import { HttpError, json } from '../http';
 import { r2StorageBytes } from '../r2';
 import type { CoreRequest, CoreResponse } from '../types';
+import { setStorageByLegacyId } from '../billing/entitlements';
 
 const MEASURE_TTL_MS = 60_000;
 
@@ -30,6 +31,8 @@ const MEASURE_TTL_MS = 60_000;
 async function storageOf(legacyId: string): Promise<{ bytes: number; files: number } | null> {
   try {
     const { totalBytes, objectCount } = await r2StorageBytes(`${legacyId}/`);
+    // A real listing: correct the counter plan limits use.
+    await setStorageByLegacyId(legacyId, totalBytes);
     return { bytes: totalBytes, files: objectCount };
   } catch (err) {
     console.error(`[admin] storage for ${legacyId} failed:`, err);

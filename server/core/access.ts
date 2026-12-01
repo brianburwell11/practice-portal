@@ -14,13 +14,14 @@
  * `authorizeBody` needs the JSON body — a song config save that touches the
  * tapMap needs `song.timing.write` even though most of the save is content.
  */
-import { and, count, eq, isNull } from 'drizzle-orm';
+import { and, count, eq, gt, isNull } from 'drizzle-orm';
 import type { Capability } from '../db/capabilities';
 import { db } from '../db/client';
 import * as schema from '../db/schema';
 import { bandByLegacyId, can, type BandRef } from './auth/can';
 import { isSiteAdminEmail } from './auth/siteAdmins';
 import { HttpError } from './http';
+import { billingEnabled } from './billing/stripe';
 import type { Actor, CoreRequest } from './types';
 
 export type Access = 'public' | 'signedIn' | 'platformAdmin' | Capability;
@@ -108,7 +109,7 @@ export function configSaveCapabilities(before: Record<string, unknown> | null, a
   return [...needed];
 }
 
-async function storedConfig(band: BandRef, songId: string): Promise<Record<string, unknown> | null> {
+export async function storedConfig(band: BandRef, songId: string): Promise<Record<string, unknown> | null> {
   const [row] = await db().select({ config: schema.song.config }).from(schema.song).where(and(
     eq(schema.song.bandId, band.id),
     eq(schema.song.mediaPrefix, `${band.legacyId}/songs/${songId}`),
@@ -158,10 +159,15 @@ export async function authorizeLogo(req: Pick<CoreRequest, 'params' | 'actor'>):
 }
 
 /**
- * How many live bands one user may own. A cap until per-band storage quotas
- * exist, so one account can't fill R2. Site admins aren't capped.
+ * How many live bands one user may own while BILLING is off: a cap so one
+ * account can't fill R2. With billing on, plans do that job (one Free Band
+ * Portal per account, every other band needs a plan), so there's no cap,
+ * only MAX_NEW_BANDS_PER_DAY. Site admins aren't capped either way.
  */
 export const MAX_OWNED_BANDS = 3;
+
+/** With billing on: new bands one account may create in 24 hours, so a script can't fill the table. */
+export const MAX_NEW_BANDS_PER_DAY = 5;
 
 /** `band.settings` in an existing band; a band that doesn't exist yet, anyone signed in under the cap. */
 async function authorizeBandOrNew(req: Pick<CoreRequest, 'params' | 'actor'>): Promise<void> {
@@ -171,6 +177,16 @@ async function authorizeBandOrNew(req: Pick<CoreRequest, 'params' | 'actor'>): P
     .where(eq(schema.band.legacyId, req.params.bandId));
   if (!existing) {
     if (isSiteAdminEmail(actor.email)) return;
+    if (billingEnabled()) {
+      // Deleted bands count too: creating and deleting can't get around it.
+      const [{ recent }] = await db().select({ recent: count() }).from(schema.band).where(and(
+        eq(schema.band.ownerUserId, actor.userId), gt(schema.band.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
+      ));
+      if (recent >= MAX_NEW_BANDS_PER_DAY) {
+        throw new HttpError(429, `You can create up to ${MAX_NEW_BANDS_PER_DAY} bands a day. Try again tomorrow.`);
+      }
+      return;
+    }
     const [{ owned }] = await db().select({ owned: count() }).from(schema.band)
       .where(and(eq(schema.band.ownerUserId, actor.userId), isNull(schema.band.deletedAt)));
     if (owned >= MAX_OWNED_BANDS) {

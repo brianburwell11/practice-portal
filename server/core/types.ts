@@ -106,6 +106,12 @@ export interface RouteDef {
   /** A finer check that needs the parsed JSON body. */
   authorizeBody?: (req: CoreRequest) => Promise<void>;
   /**
+   * Plan limits (billing/limits.ts): throws 402 when the band has no room
+   * for what this request adds. Runs after every permission check, so it
+   * never tells a caller about a band they can't write to.
+   */
+  limit?: (req: CoreRequest) => Promise<void>;
+  /**
    * What a write route changes — required on every non-GET route:
    *   'documents'  JSON documents: one Postgres transaction with its audit
    *                row, R2 copied after commit (store.ts)

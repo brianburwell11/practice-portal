@@ -11,6 +11,13 @@ import { HttpError, json, ok } from '../http';
 import type { CoreRequest, CoreResponse } from '../types';
 import { TERMS_VERSION } from '../../../src/config/legal';
 import { billingEnabled as billingOn } from '../billing/stripe';
+import { entitlementFor } from '../billing/entitlements';
+import { TIERS } from '../billing/tiers';
+
+async function planView(band: { id: string; ownerUserId: string }) {
+  const ent = await entitlementFor(band);
+  return { tierId: ent.tierId, name: TIERS[ent.tierId].name, state: ent.state };
+}
 
 const PENDING_COOKIE = 'pp_oauth';
 const PENDING_PATH = '/api/auth/google';
@@ -200,7 +207,10 @@ export async function me(req: CoreRequest): Promise<CoreResponse> {
   }).from(schema.appUser).where(eq(schema.appUser.id, userId));
   if (!user) throw new HttpError(401, 'Unknown user');
 
-  const bandFields = { id: schema.band.legacyId, slug: schema.band.slug, name: schema.band.name };
+  const bandFields = {
+    id: schema.band.legacyId, slug: schema.band.slug, name: schema.band.name,
+    uuid: schema.band.id, ownerUserId: schema.band.ownerUserId,
+  };
   const owned = await db().select(bandFields).from(schema.band)
     .where(and(eq(schema.band.ownerUserId, userId), isNull(schema.band.deletedAt)));
   const joined = await db().select({ ...bandFields, role: schema.membership.role })
@@ -238,7 +248,12 @@ export async function me(req: CoreRequest): Promise<CoreResponse> {
     user,
     platformAdmin,
     supportCapabilities,
-    bands: bands.map((b) => ({ ...b, capabilities: (capsByRole.get(b.role) ?? []).sort() })),
+    bands: await Promise.all(bands.map(async ({ uuid, ownerUserId, ...b }) => ({
+      ...b,
+      capabilities: (capsByRole.get(b.role) ?? []).sort(),
+      // For display only (the server checks limits itself): the band's plan.
+      ...(billingEnabled ? { plan: await planView({ id: uuid, ownerUserId }) } : {}),
+    }))),
     guest,
   });
 }

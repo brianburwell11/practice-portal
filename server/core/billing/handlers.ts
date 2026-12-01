@@ -24,8 +24,9 @@ import { auditActorKind } from '../store';
 import type { CoreRequest, CoreResponse } from '../types';
 import { billingEnabled, stripe } from './stripe';
 import { syncSubscription } from './sync';
+import { entitlementFor, FREE_BAND_SWITCH_MS, makeFreeBand } from './entitlements';
 import {
-  FREE_TIER, isPaidTierId, lookupKey, paidTierIds, parseLookupKey, TIERS,
+  isPaidTierId, lookupKey, paidTierIds, parseLookupKey, TIERS,
   type BillingInterval, type TierId,
 } from './tiers';
 
@@ -148,8 +149,18 @@ function tierView(tierId: TierId) {
 
 async function billingView(band: BandRef, row: SubscriptionRow | undefined) {
   const prices = await loadCatalog();
-  const live = !!row && LIVE_STATUSES.has(row.status);
-  const tierId: TierId = live ? (row.tierId as TierId) : FREE_TIER;
+  const ent = await entitlementFor(band);
+  const tierId: TierId = ent.tierId;
+  // The Owner's Free Band Portal, when it's another band: named on this page.
+  let freeBand: { name: string; slug: string } | null = null;
+  if (ent.freeBandId && ent.freeBandId !== band.id) {
+    const [b] = await db().select({ name: schema.band.name, slug: schema.band.slug }).from(schema.band)
+      .where(eq(schema.band.id, ent.freeBandId));
+    freeBand = b ?? null;
+  }
+  const [owner] = await db().select({ changedAt: schema.appUser.freeBandChangedAt }).from(schema.appUser)
+    .where(eq(schema.appUser.id, band.ownerUserId));
+  const switchAt = freeBand && owner?.changedAt ? owner.changedAt.getTime() + FREE_BAND_SWITCH_MS : null;
   const plans = paidTierIds().map((id) => ({
     ...tierView(id),
     prices: (['month', 'year'] as const).flatMap((interval) => {
@@ -169,6 +180,13 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined) {
       discountEndsAt: row.discountEndsAt,
     } : null,
     canManage: !!row,
+    plan: {
+      state: ent.state,
+      graceEndsAt: ent.graceEndsAt,
+      freeBand,
+      // When an unpaid band may become the Free Band Portal (null: now).
+      freeBandSwitchAt: switchAt && switchAt > Date.now() ? new Date(switchAt) : null,
+    },
     usage: await usageOf(band.id),
     plans,
     adultConsentText: ADULT_CONSENT_TEXT,
@@ -274,6 +292,14 @@ export async function openPortal(req: CoreRequest): Promise<CoreResponse> {
   });
   await audit(req, band, 'billing.portal');
   return json({ url: session.url });
+}
+
+/** `POST …/billing/free-band`: make this band the Owner's Free Band Portal (at most once every 30 days). */
+export async function makeFreeBandPortal(req: CoreRequest): Promise<CoreResponse> {
+  const band = await bandByLegacyId(req.params.bandId);
+  await makeFreeBand(band);
+  await audit(req, band, 'billing.free_band');
+  return json(await billingView(band, await subscriptionRow(band.id)));
 }
 
 export async function syncBilling(req: CoreRequest): Promise<CoreResponse> {

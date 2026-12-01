@@ -36,6 +36,14 @@ interface Billing {
     discountEndsAt: string | null;
   } | null;
   canManage: boolean;
+  plan: {
+    state: 'paid' | 'grace' | 'free' | 'unpaid';
+    graceEndsAt: string | null;
+    /** The Owner's Free Band Portal, when it's another band. */
+    freeBand: { name: string; slug: string } | null;
+    /** When this band may become the Free Band Portal, if not yet. */
+    freeBandSwitchAt: string | null;
+  };
   usage: { songs: number; members: number; storageBytes: number };
   plans: Plan[];
   adultConsentText: string;
@@ -158,6 +166,18 @@ export function BillingPage() {
     }
   };
 
+  const makeFree = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setBilling(await post<Billing>(`${base}/free-band`));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const messages = (
     <>
       {notice && <p className="rounded-lg border border-gray-700 bg-gray-800/60 px-4 py-3 text-sm text-gray-200">{notice}</p>}
@@ -178,7 +198,7 @@ export function BillingPage() {
                 <span className="text-gray-300 tabular-nums">{usd(sub.amountCents)} a {per(sub.interval)}</span>
               )}
             </div>
-            <StatusLine sub={sub} />
+            <StatusLine sub={sub} graceEndsAt={billing.plan.graceEndsAt} />
           </div>
           <Usage billing={billing} />
           <div className="space-y-2 pt-2">
@@ -200,13 +220,38 @@ export function BillingPage() {
   return (
     <Shell bandRoute={band.route} bandName={band.name} bandLogo={band.logo}>
       {messages}
-      <section aria-label="Current plan" className="flex flex-col gap-4 rounded-xl border border-gray-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="font-medium text-gray-100">{billing.tier.name} plan</div>
-          <StatusLine sub={sub} />
-        </div>
-        <div className="sm:w-80"><Usage billing={billing} /></div>
-      </section>
+      {billing.plan.state === 'unpaid' ? (
+        <section aria-label="Current plan" className="space-y-3 rounded-xl border border-gray-700 bg-gray-800/40 px-5 py-4">
+          <div className="font-medium text-gray-100">This band needs a plan</div>
+          <p className="text-sm text-gray-300 max-w-prose">
+            {billing.plan.freeBand ? <>Your Free Band Portal is <span className="text-gray-100">{billing.plan.freeBand.name}</span>, so </> : 'So '}
+            nothing new can be added here until it has a plan. Everyone can still play everything, and nothing has been
+            deleted.
+          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <button
+              onClick={makeFree}
+              disabled={busy || !!billing.plan.freeBandSwitchAt}
+              className="rounded-lg border border-gray-600 px-4 py-2 text-sm font-medium text-gray-100 hover:border-gray-400 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Make this my Free Band Portal instead
+            </button>
+            <span className="text-xs text-gray-500">
+              {billing.plan.freeBandSwitchAt
+                ? `You can move it again on ${longDate(billing.plan.freeBandSwitchAt)}.`
+                : `${billing.plan.freeBand?.name ?? 'Your other band'} would then need a plan. You can move it once every 30 days.`}
+            </span>
+          </div>
+        </section>
+      ) : (
+        <section aria-label="Current plan" className="flex flex-col gap-4 rounded-xl border border-gray-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="font-medium text-gray-100">{billing.tier.name} plan</div>
+            <StatusLine sub={sub} />
+          </div>
+          <div className="sm:w-80"><Usage billing={billing} /></div>
+        </section>
+      )}
 
       <section className="space-y-6 pt-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -390,7 +435,7 @@ function Shell({ bandRoute, bandName, bandLogo, children }: {
   );
 }
 
-function StatusLine({ sub }: { sub: Billing['subscription'] }) {
+function StatusLine({ sub, graceEndsAt }: { sub: Billing['subscription']; graceEndsAt?: string | null }) {
   if (!sub || !LIVE.has(sub.status)) {
     return (
       <p className="text-sm text-gray-400">
@@ -399,7 +444,12 @@ function StatusLine({ sub }: { sub: Billing['subscription'] }) {
     );
   }
   if (sub.status === 'past_due' || sub.status === 'unpaid') {
-    return <p className="text-sm text-red-400">Your last payment didn’t go through. Update your card in Manage billing.</p>;
+    return (
+      <p className="text-sm text-red-400">
+        Your last payment didn’t go through. Update your card in Manage billing
+        {graceEndsAt ? `. Your plan stays on until ${longDate(graceEndsAt)}` : ''}.
+      </p>
+    );
   }
   if (sub.status === 'incomplete') {
     return <p className="text-sm text-gray-400">Waiting for your first payment to finish.</p>;

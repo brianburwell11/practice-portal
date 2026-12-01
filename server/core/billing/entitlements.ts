@@ -1,0 +1,245 @@
+/**
+ * What a band may hold, and the checks that stop it adding past that.
+ *
+ * A band's plan, best first:
+ *   paid    a subscription Stripe says is active (or trialing)
+ *   grace   a failed renewal (`past_due`): the paid tier's limits for 14 days
+ *           past the period end, while Stripe retries the card
+ *   free    the Owner's Free Band Portal, or no Free Band Portal yet (the
+ *           band claims the slot on its first write)
+ *   unpaid  anything else: everyone can still play everything, nothing new
+ *           can be added until it has a plan
+ *
+ * Nothing here ever deletes or hides content. Limits stop *adding*: songs,
+ * uploads and members. Everything is skipped while BILLING is off.
+ */
+import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import { db } from '../../db/client';
+import * as schema from '../../db/schema';
+import { can, type BandRef } from '../auth/can';
+import { HttpError } from '../http';
+import { r2StorageBytes } from '../r2';
+import type { Actor } from '../types';
+import { billingEnabled } from './stripe';
+import { FREE_TIER, TIERS, type TierId } from './tiers';
+
+export type PlanState = 'paid' | 'grace' | 'free' | 'unpaid';
+
+export const GRACE_MS = 14 * 24 * 60 * 60 * 1000;
+export const FREE_BAND_SWITCH_MS = 30 * 24 * 60 * 60 * 1000;
+
+const PAID_STATUSES = new Set(['active', 'trialing']);
+
+export interface Entitlement {
+  state: PlanState;
+  tierId: TierId;
+  /** When a failed renewal's grace ends (state 'grace'). */
+  graceEndsAt: Date | null;
+  /** The Owner's Free Band Portal, if it's a real, live, unpaid band they own. */
+  freeBandId: string | null;
+}
+
+type BandLike = Pick<BandRef, 'id' | 'ownerUserId'>;
+
+/** The paid tier a subscription row gives, now, or null. */
+function paidTier(row: typeof schema.bandSubscription.$inferSelect | undefined, now: number):
+  { tierId: TierId; state: 'paid' | 'grace'; graceEndsAt: Date | null } | null {
+  if (!row) return null;
+  const tierId = row.tierId as TierId;
+  if (!(tierId in TIERS) || tierId === FREE_TIER) return null;
+  if (PAID_STATUSES.has(row.status)) return { tierId, state: 'paid', graceEndsAt: null };
+  if (row.status === 'past_due' && row.currentPeriodEnd) {
+    const ends = new Date(row.currentPeriodEnd.getTime() + GRACE_MS);
+    if (now < ends.getTime()) return { tierId, state: 'grace', graceEndsAt: ends };
+  }
+  return null;
+}
+
+async function hasPaidPlan(bandId: string, now: number): Promise<boolean> {
+  const [row] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, bandId));
+  return paidTier(row, now) !== null;
+}
+
+/**
+ * The owner's Free Band Portal, if the slot really holds one: a live band
+ * they still own, with no paid plan. A slot pointing at a deleted band, one
+ * handed to someone else, or one that has since bought a plan counts as empty.
+ */
+export async function freeBandOf(ownerUserId: string, now = Date.now()): Promise<string | null> {
+  const [user] = await db().select({ freeBandId: schema.appUser.freeBandId }).from(schema.appUser)
+    .where(eq(schema.appUser.id, ownerUserId));
+  const id = user?.freeBandId;
+  if (!id) return null;
+  const [band] = await db().select({ id: schema.band.id }).from(schema.band).where(and(
+    eq(schema.band.id, id), eq(schema.band.ownerUserId, ownerUserId), isNull(schema.band.deletedAt),
+  ));
+  if (!band || (await hasPaidPlan(id, now))) return null;
+  return id;
+}
+
+export async function entitlementFor(band: BandLike, now = Date.now()): Promise<Entitlement> {
+  const [row] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, band.id));
+  const paid = paidTier(row, now);
+  const freeBandId = await freeBandOf(band.ownerUserId, now);
+  if (paid) return { ...paid, freeBandId };
+  const free = freeBandId === null || freeBandId === band.id;
+  return { state: free ? 'free' : 'unpaid', tierId: FREE_TIER, graceEndsAt: null, freeBandId };
+}
+
+/**
+ * Make this band the Owner's Free Band Portal if the slot is empty. Returns
+ * whether the band holds the slot afterwards. Compare-and-set, so two bands
+ * claiming at once can't both win.
+ */
+export async function claimFreeBand(band: BandLike, now = Date.now()): Promise<boolean> {
+  const current = await freeBandOf(band.ownerUserId, now);
+  if (current === band.id) return true;
+  if (current !== null) return false;
+  const [user] = await db().select({ freeBandId: schema.appUser.freeBandId }).from(schema.appUser)
+    .where(eq(schema.appUser.id, band.ownerUserId));
+  const stale = user?.freeBandId ?? null;
+  const updated = await db().update(schema.appUser)
+    .set({ freeBandId: band.id })
+    .where(and(
+      eq(schema.appUser.id, band.ownerUserId),
+      stale === null ? isNull(schema.appUser.freeBandId) : eq(schema.appUser.freeBandId, stale),
+    ))
+    .returning({ id: schema.appUser.id });
+  return updated.length > 0;
+}
+
+/**
+ * Move the Owner's Free Band Portal to this band. At most once every 30 days,
+ * so a Free plan's songs can't be rotated through a stack of bands. Taking an
+ * empty slot doesn't count as a move.
+ */
+export async function makeFreeBand(band: BandLike, now = Date.now()): Promise<void> {
+  if (await hasPaidPlan(band.id, now)) throw new HttpError(409, 'This band already has a paid plan');
+  const current = await freeBandOf(band.ownerUserId, now);
+  if (current === band.id) return;
+  if (current === null) {
+    await claimFreeBand(band, now);
+    return;
+  }
+  const [user] = await db().select({ changedAt: schema.appUser.freeBandChangedAt }).from(schema.appUser)
+    .where(eq(schema.appUser.id, band.ownerUserId));
+  const next = user?.changedAt ? user.changedAt.getTime() + FREE_BAND_SWITCH_MS : 0;
+  if (now < next) {
+    throw new HttpError(429, `You can move your Free Band Portal again on ${new Date(next).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.`);
+  }
+  await db().update(schema.appUser)
+    .set({ freeBandId: band.id, freeBandChangedAt: new Date(now) })
+    .where(eq(schema.appUser.id, band.ownerUserId));
+}
+
+// ------------------------------------------------------------------ usage
+
+export async function songCount(bandId: string): Promise<number> {
+  const [r] = await db().select({ n: count() }).from(schema.song)
+    .where(and(eq(schema.song.bandId, bandId), isNull(schema.song.deletedAt)));
+  return r.n;
+}
+
+/** The Owner plus every membership row. Guests never count. */
+export async function memberCount(bandId: string): Promise<number> {
+  const [r] = await db().select({ n: count() }).from(schema.membership).where(eq(schema.membership.bandId, bandId));
+  return r.n + 1;
+}
+
+async function pendingInviteCount(bandId: string, now: number): Promise<number> {
+  const rows = await db().select({ expiresAt: schema.invite.expiresAt, acceptedAt: schema.invite.acceptedAt, revokedAt: schema.invite.revokedAt })
+    .from(schema.invite).where(eq(schema.invite.bandId, bandId));
+  return rows.filter((i) => !i.acceptedAt && !i.revokedAt && i.expiresAt.getTime() > now).length;
+}
+
+async function storageBytes(bandId: string): Promise<number> {
+  const [r] = await db().select({ bytes: schema.band.storageBytes }).from(schema.band).where(eq(schema.band.id, bandId));
+  return r?.bytes ?? 0;
+}
+
+// ------------------------------------------------------------------ checks
+
+export type LimitKind = 'song' | 'storage' | 'member' | 'invite';
+
+/** 402: the band is at a limit. The message says what to do, to the Owner or to everyone else. */
+export class LimitReached extends HttpError {
+  constructor(message: string, extra: { code: string; limit?: number; used?: number }) {
+    super(402, message, extra);
+  }
+}
+
+const NOUN: Record<LimitKind, string> = { song: 'songs', storage: 'storage', member: 'members', invite: 'members' };
+
+/**
+ * Throw a 402 unless the band has room for one more of `kind`. Does nothing
+ * while BILLING is off. A Free band with no Free Band Portal claims it here.
+ */
+export async function requireRoom(band: BandRef, actor: Actor | undefined, kind: LimitKind, now = Date.now()): Promise<void> {
+  if (!billingEnabled()) return;
+  const ent = await entitlementFor(band, now);
+  const isOwner = !!actor && (await can(actor, 'band.billing', band));
+  const ask = 'Ask the band’s Owner to pick a plan.';
+
+  if (ent.state === 'unpaid' || (ent.state === 'free' && !(await claimFreeBand(band, now)))) {
+    throw new LimitReached(isOwner
+      ? 'This band needs a plan before anything new can be added. Your other band is your Free Band Portal. Open Plan & Billing to pick a plan, or make this band your Free Band Portal instead.'
+      : `This band needs a plan before anything new can be added. ${ask}`, { code: 'unpaid' });
+  }
+
+  const tier = TIERS[ent.tierId];
+  const planName = `${tier.name} plan`;
+  const fix = isOwner
+    ? (ent.tierId === FREE_TIER ? 'Pick a plan in Plan & Billing to add more.' : 'Choose a bigger plan in Plan & Billing to add more.')
+    : ask;
+
+  if (kind === 'song' && tier.songs !== null) {
+    const used = await songCount(band.id);
+    if (used >= tier.songs) {
+      const songFix = isOwner ? `Delete a song, or ${fix.charAt(0).toLowerCase()}${fix.slice(1)}` : fix;
+      throw new LimitReached(`This band has ${used} of the ${tier.songs} songs the ${planName} holds. ${songFix}`, { code: 'songs', limit: tier.songs, used });
+    }
+  }
+  if (kind === 'storage') {
+    const used = await storageBytes(band.id);
+    if (used >= tier.storageBytes) {
+      throw new LimitReached(`This band has used all the storage on the ${planName}. ${fix}`, { code: 'storage', limit: tier.storageBytes, used });
+    }
+  }
+  if (kind === 'member' || kind === 'invite') {
+    // An invite holds a seat until it's accepted, revoked or expires.
+    const used = (await memberCount(band.id)) + (kind === 'invite' ? await pendingInviteCount(band.id, now) : 0);
+    if (used >= tier.members) {
+      throw new LimitReached(`This band has room for ${tier.members} ${NOUN[kind]} on the ${planName}${kind === 'invite' ? ', counting open invites' : ''}. ${fix}`, { code: 'members', limit: tier.members, used });
+    }
+  }
+}
+
+/** Add bytes to a band's storage counter (an upload finished). */
+export async function addStorage(bandId: string, bytes: number): Promise<void> {
+  if (!(bytes > 0)) return;
+  await db().update(schema.band).set({ storageBytes: sql`${schema.band.storageBytes} + ${Math.round(bytes)}` })
+    .where(eq(schema.band.id, bandId));
+}
+
+/** Add bytes by the band's legacy id, the one R2 keys and most routes use. */
+export async function addStorageByLegacyId(legacyId: string, bytes: number): Promise<void> {
+  if (!(bytes > 0)) return;
+  await db().update(schema.band).set({ storageBytes: sql`${schema.band.storageBytes} + ${Math.round(bytes)}` })
+    .where(eq(schema.band.legacyId, legacyId));
+}
+
+/** Set a band's storage counter from a real R2 listing of its prefix. */
+export async function setStorageByLegacyId(legacyId: string, bytes: number): Promise<void> {
+  await db().update(schema.band).set({ storageBytes: Math.max(0, Math.round(bytes)) })
+    .where(eq(schema.band.legacyId, legacyId));
+}
+
+/** Recount a band's storage from R2. Best effort: a failure keeps the old count. */
+export async function recountStorage(legacyId: string): Promise<void> {
+  try {
+    const { totalBytes } = await r2StorageBytes(`${legacyId}/`);
+    await setStorageByLegacyId(legacyId, totalBytes);
+  } catch (err) {
+    console.error(`[billing] storage recount for ${legacyId} failed:`, err);
+  }
+}

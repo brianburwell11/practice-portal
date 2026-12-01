@@ -7,7 +7,7 @@ tags: ["server", "billing", "stripe", "security", "legal", "plan", "interactive"
 
 import { PricingSandbox } from '../../components/react/PricingSandbox';
 
-**Status: Phases 1 and 2 built (Dec 1 2026), behind `BILLING=off`.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
+**Status: Phases 1 to 3 built (Dec 1 2026), behind `BILLING=off`.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
 
 ## Goals
 
@@ -629,22 +629,25 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
 - [ ] **Before launch:** US-only sales. Billing address collection can't be limited to the US, so block non-US cards with a Radar rule (`Block if :card_country: != 'US'`) and say so in the Terms.
 
 ### Phase 3: Limits
-- [ ] `server/core/billing/entitlements.ts`: `limitsFor(band)` and `canWrite(band, kind)`, used in one place in `runRoute` for upload, song create, invite and approve routes.
-- [ ] Keep `storage_bytes` up to date on upload and delete; correct it from R2 listings.
-- [ ] Add `user.free_band_id`, set on band create and when a lapsed band takes the empty slot, cleared on plan, delete and transfer. Add "Make this my Free Band Portal" to the billing page with the 30-day limit.
-- [ ] Remove `MAX_OWNED_BANDS` and its check in `server/core/access.ts`, and add a per-account limit on creating bands (5 a day). Only once billing is on: while `BILLING=off` there's no Free slot, so the cap stays.
-- [ ] Return 402 with `{ error, limit, used }`. The client shows the Owner what to do and shows others "Ask your band's Owner".
-- [ ] Add tier and limit info to `/api/me` for display only.
-- [ ] A band with no `band_subscription` row gets Free limits, so nothing changes for bands while `BILLING=off`.
-- [ ] Tests:
-  - Each state in the limits table.
-  - Over storage blocks uploads but not playback.
-  - A Free band at 5 songs can't create a 6th; deleting one frees the slot.
-  - An Owner with a Free Band Portal creates a second band: it's Unpaid until it gets a plan; switching the Free Band Portal twice within 30 days is refused.
-  - A paid band that lapses takes the Free slot only if it's empty; transferring a band with no plan to someone who has a Free Band Portal makes it Unpaid.
-  - Over members blocks approve/accept but not existing members.
-  - `past_due` grace ends on day 15, and the band then has Free limits.
-  - A cancelled band over Free limits keeps every song playable.
+- [x] `server/core/billing/entitlements.ts`: `entitlementFor(band)` (paid, grace, free or unpaid) and `requireRoom(band, actor, kind)`. Each route's check is in `billing/limits.ts`, hung on a new `RouteDef.limit` that `runRoute` calls in one place: before an upload is read when the path is enough, after the body when the check needs it (is this config save a new song?).
+  - Limited routes: `song.config.write` and `song.discography.write` (new songs only), `song.stems.create`, `song.stems.queue`, `song.stems.upload`, `song.audio.presign`, `song.score.convert`, `band.logo.write`, `invite.create`, `invite.accept`, `access_request.decide` (approve only).
+- [x] `storage_bytes`: added when the worker writes a stem's Opus file (the raw upload never counts), and when a score or logo is uploaded. Recounted from R2 after a song or score is deleted, and whenever the storage panel or `/admin` lists the band.
+  - **Changed from the plan:** an upload is refused once the band is **at or over** its storage, not by adding the incoming size. A raw WAV is about 10× its Opus copy, so checking the raw size would refuse uploads that fit.
+- [x] `user.free_band_id` and `free_band_changed_at` (migration `0018`). **Changed from the plan:** nothing sets or clears it on create, delete, transfer or purchase. The slot counts as empty when it names a deleted band, a band the user no longer owns, or one with a paid plan, and a Free band claims an empty slot on its first write (compare-and-set). "Make this my Free Band Portal instead" is on the billing page of an Unpaid band, at most once every 30 days.
+- [x] With billing on, `MAX_OWNED_BANDS` doesn't apply; instead at most 5 new bands a day per account (`MAX_NEW_BANDS_PER_DAY`), deleted ones included. With billing off, the cap of 3 stays.
+- [x] 402 with `{ error, code, limit, used }`. The message tells the Owner what to do in Plan & Billing, and everyone else "Ask the band’s Owner to pick a plan." Existing screens show the server's message as is.
+- [x] `/api/me` gives each band its `plan` (`tierId`, `name`, `state`), for display only, while billing is on.
+- [x] Every check is a no-op while `BILLING=off`.
+- [x] `past_due` keeps the paid tier until 14 days past the period end; the billing page says until when.
+- [x] Tests (`server/core/billing/entitlements.db.test.ts`):
+  - Each state: paid, grace (ends on day 15), Free, Unpaid; canceled with an empty slot is Free.
+  - Over storage blocks uploads; reads have no limit.
+  - A Free band at 5 songs can't create a 6th; deleting one frees the slot; through the router a new song is a 402 and saving an existing one still works.
+  - A second band is Unpaid; moving the Free Band Portal twice within 30 days is refused; a paid band can't be made the Free Band Portal.
+  - A lapsed band takes the slot only when it's empty; a band handed to someone with a Free Band Portal is Unpaid for them, and frees the old owner's slot; a deleted Free Band Portal frees the slot.
+  - Members: 6 on Free including the Owner, and an open invite holds a seat.
+  - The Owner is told what to do; others are told to ask the Owner.
+  - Band creation: 5 a day with billing on, the cap of 3 with it off.
 
 ### Phase 4: Lifecycle
 - [ ] Ownership transfer: switch the Customer's email, detach payment methods, send both emails, add the dialog copy.

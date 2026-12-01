@@ -55,7 +55,10 @@ import {
 } from './handlers/requests';
 import { blockEmail, getEmailBlock } from './handlers/emailBlock';
 import { MAX_WEBHOOK_BYTES, stripeWebhook, webhookPrecheck } from './billing/webhook';
-import { billingPrecheck, getBilling, openPortal, startCheckout, syncBilling } from './billing/handlers';
+import {
+  limitApprove, limitInvite, limitInviteAccept, limitNewDiscographySong, limitNewSongConfig, limitPresign, limitStorage,
+} from './billing/limits';
+import { billingPrecheck, getBilling, makeFreeBandPortal, openPortal, startCheckout, syncBilling } from './billing/handlers';
 import { deleteMixerTemplate, listMixerTemplates, putMixerTemplate, setDefaultMixerTemplate } from './handlers/mixerTemplates';
 import { createNote, deleteNote, updateNote } from './handlers/notes';
 import { deleteSetlist, saveSetlist } from './handlers/setlists';
@@ -126,6 +129,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'invite.create',
+    limit: limitInvite,
     writes: 'self',
     access: 'member.invite',
     method: 'POST',
@@ -183,6 +187,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'invite.accept',
+    limit: limitInviteAccept,
     writes: 'self',
     access: 'signedIn',
     method: 'POST',
@@ -194,6 +199,7 @@ export const routes: RouteDef[] = [
   // to R2, the worker transcodes them, the browser polls.
   {
     name: 'song.stems.create',
+    limit: limitStorage,
     writes: 'self',
     access: 'song.audio.write',
     method: 'POST',
@@ -204,6 +210,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.stems.queue',
+    limit: limitStorage,
     writes: 'self',
     access: 'song.audio.write',
     method: 'POST',
@@ -221,6 +228,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.stems.upload',
+    limit: limitStorage,
     writes: 'self',
     access: 'song.audio.write',
     method: 'POST',
@@ -266,6 +274,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'access_request.decide',
+    limit: limitApprove,
     writes: 'self',
     access: 'member.invite',
     method: 'POST',
@@ -489,6 +498,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.config.write',
+    limit: limitNewSongConfig,
     writes: 'documents',
     access: 'signedIn',
     authorizeBody: authorizeConfigSave,
@@ -569,6 +579,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'band.logo.write',
+    limit: limitStorage,
     writes: 'media',
     access: 'signedIn',
     authorizePath: authorizeLogo,
@@ -582,6 +593,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.score.convert',
+    limit: limitStorage,
     writes: 'media',
     access: 'song.score.write',
     method: 'POST',
@@ -595,6 +607,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.audio.presign',
+    limit: limitPresign,
     writes: 'media',
     access: 'signedIn',
     authorizeBody: authorizePresign,
@@ -640,6 +653,16 @@ export const routes: RouteDef[] = [
     errorMessage: 'Couldn’t open billing',
   },
   {
+    name: 'billing.free_band',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/free-band$/,
+    precheck: billingPrecheck,
+    handler: makeFreeBandPortal,
+    errorMessage: 'Couldn’t change your Free Band Portal',
+  },
+  {
     name: 'billing.sync',
     writes: 'self',
     access: 'band.billing',
@@ -682,6 +705,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.discography.write',
+    limit: limitNewDiscographySong,
     writes: 'documents',
     access: 'signedIn',
     authorizeBody: authorizeDiscographyUpsert,

@@ -73,6 +73,16 @@ export const appUser = pgTable('app_user', {
   termsVersion: text('terms_version'),
   termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
   /**
+   * Their Free Band Portal: the one band they own that may run on the Free
+   * plan (docs: stripe-billing-plan). Any other band they own needs a plan.
+   * No foreign key (band already points here); `entitlements.ts` treats a
+   * slot naming a deleted band, a band they no longer own, or one with a
+   * paid plan as empty.
+   */
+  freeBandId: uuid('free_band_id'),
+  /** When they last moved their Free Band Portal to another band. At most once every 30 days. */
+  freeBandChangedAt: timestamp('free_band_changed_at', { withTimezone: true }),
+  /**
    * When they deleted the account. The row stays, emptied of anything that
    * identifies them, because the audit log and band content point at it.
    */
