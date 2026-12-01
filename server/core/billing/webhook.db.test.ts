@@ -34,13 +34,17 @@ let bandB = '';
 /** What the stub Stripe returns for `subscriptions.list`, per customer. */
 let remote: Record<string, Stripe.Subscription[]> = {};
 const list = vi.fn(async ({ customer }: { customer: string }) => ({ data: remote[customer] ?? [] }));
+const updateSub = vi.fn(async () => ({}));
+const updateCustomer = vi.fn(async () => ({}));
 
 function subscription(over: {
   id?: string; status?: Stripe.Subscription.Status; lookupKey?: string; bandId?: string;
   periodEnd?: number; cancelAtPeriodEnd?: boolean; created?: number; percentOff?: number; discountEnd?: number;
+  description?: string | null;
 } = {}): Stripe.Subscription {
   return {
     id: over.id ?? 'sub_1',
+    description: over.description === undefined ? 'A' : over.description,
     object: 'subscription',
     status: over.status ?? 'active',
     created: over.created ?? 1_700_000_000,
@@ -93,7 +97,7 @@ beforeAll(async () => {
     { slug: 'bill-b', name: 'B', colors: {} as never, ownerUserId: owner.id },
   ]).returning();
   [bandA, bandB] = bands.map((b) => b.id);
-  setStripeForTests({ subscriptions: { list } } as unknown as Stripe);
+  setStripeForTests({ subscriptions: { list, update: updateSub }, customers: { update: updateCustomer } } as unknown as Stripe);
   process.env.BILLING = 'on';
   process.env.STRIPE_WEBHOOK_SECRET = `${SECRET}, ${OLD_SECRET}`;
 });
@@ -107,6 +111,8 @@ afterAll(() => {
 beforeEach(async () => {
   resetRateLimits();
   list.mockClear();
+  updateSub.mockClear();
+  updateCustomer.mockClear();
   remote = {};
   await testDb.delete(schema.stripeEvent);
   await testDb.delete(schema.bandSubscription);
@@ -262,6 +268,32 @@ describe('processing', () => {
     const body = event('invoice.paid', 'cus_unknown');
     expect((await post(body, sign(body))).status).toBe(200);
     expect(list).not.toHaveBeenCalled();
+  });
+});
+
+describe('band name on Stripe', () => {
+  it('writes the band’s current name to the subscription and customer when it differs', async () => {
+    remote[CUSTOMER] = [subscription({ description: 'Old Name' })];
+    const body = event('customer.subscription.updated', CUSTOMER);
+    await post(body, sign(body));
+    expect(updateSub).toHaveBeenCalledWith('sub_1', { description: 'A', metadata: { band_slug: 'bill-a' } });
+    expect(updateCustomer).toHaveBeenCalledWith(CUSTOMER, { description: 'A', metadata: { band_slug: 'bill-a' } });
+  });
+
+  it('leaves them alone when the name already matches, so the update’s own event stops there', async () => {
+    remote[CUSTOMER] = [subscription({ description: 'A' })];
+    const body = event('customer.subscription.updated', CUSTOMER);
+    await post(body, sign(body));
+    expect(updateSub).not.toHaveBeenCalled();
+    expect(updateCustomer).not.toHaveBeenCalled();
+  });
+
+  it('a failed name update never fails the sync', async () => {
+    updateSub.mockRejectedValueOnce(new Error('no permission'));
+    remote[CUSTOMER] = [subscription({ description: null })];
+    const body = event('customer.subscription.updated', CUSTOMER);
+    expect((await post(body, sign(body))).status).toBe(200);
+    expect((await rowFor(bandA)).status).toBe('active');
   });
 });
 

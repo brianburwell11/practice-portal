@@ -231,13 +231,13 @@ export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
   if (!price) throw new HttpError(503, 'That plan isn’t available right now. Try again in a moment.');
 
   if (!row) {
-    // One Stripe Customer per band. It gets the Owner's email for receipts
-    // and the band's ID, nothing else. The idempotency key stops a double
-    // click from making two.
+    // One Stripe Customer per band: the Owner's email for receipts, and the
+    // band's name (description, Dashboard only) and IDs, nothing else. The
+    // idempotency key stops a double click from making two.
     const [owner] = await db().select({ email: schema.appUser.email }).from(schema.appUser)
       .where(eq(schema.appUser.id, band.ownerUserId));
     const customer = await stripe().customers.create(
-      { email: owner?.email, metadata: { band_id: band.id } },
+      { email: owner?.email, description: band.name, metadata: { band_id: band.id, band_slug: band.slug } },
       { idempotencyKey: `band-customer-${band.id}` },
     );
     await db().insert(schema.bandSubscription).values({ bandId: band.id, stripeCustomerId: customer.id })
@@ -263,10 +263,16 @@ export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
     customer: row.stripeCustomerId,
     client_reference_id: band.id,
     line_items: [{ price: price.priceId, quantity: 1 }],
-    subscription_data: { metadata: { band_id: band.id }, billing_mode: { type: 'flexible' } },
+    // The description shows on the Owner's invoices and receipts, so someone
+    // paying for two bands can tell them apart.
+    subscription_data: {
+      description: band.name,
+      metadata: { band_id: band.id, band_slug: band.slug },
+      billing_mode: { type: 'flexible' },
+    },
     allow_promotion_codes: true,
     success_url: billingUrl(req, band, '?checkout=done'),
-    cancel_url: billingUrl(req, band, '?checkout=cancelled'),
+    cancel_url: billingUrl(req, band, '?checkout=canceled'),
     integration_identifier: INTEGRATION_ID,
   };
   // Stripe Tax collects nothing without an active registration, and says

@@ -21,6 +21,8 @@ interface AdminBand {
   people: number;
   storageBytes: number | null;
   storageFiles: number | null;
+  /** Null: never had a subscription (on Free, or Unpaid). */
+  billing: { tier: string; status: string; mrrCents: number } | null;
 }
 
 interface AdminUser {
@@ -282,17 +284,18 @@ function BandsSection({ bands, costs, measuring, onRefresh }: {
         <p className="text-gray-500">Loading…</p>
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-3 max-w-xl">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-3xl">
             <Stat label="Bands" value={sorted.length} />
             <Stat label="Songs" value={total('songs')} />
             <Stat label="Storage" value={sorted.some((b) => b.storageBytes !== null) ? formatBytes(total('storageBytes')) : '?'} />
+            <Stat label="Revenue/mo" value={usd.format(sorted.reduce((sum, b) => sum + (b.billing?.mrrCents ?? 0), 0) / 100)} />
           </div>
           <div className="overflow-x-auto rounded-lg border border-gray-800">
             <table className="w-full text-sm">
               <thead className="bg-gray-900 text-left text-gray-300">
                 <tr>
-                  {['Band', 'Owner', 'Visibility', 'Songs', 'Setlists', 'People', 'Storage', 'Cost/mo', 'Created', ''].map((h, i) => (
-                    <th key={h || 'go'} scope="col" className={`px-3 py-2 font-semibold whitespace-nowrap ${i >= 3 && i <= 7 ? 'text-right' : ''}`}>{h}</th>
+                  {['Band', 'Owner', 'Visibility', 'Plan', 'Songs', 'Setlists', 'People', 'Storage', 'Cost/mo', 'Created', ''].map((h, i) => (
+                    <th key={h || 'go'} scope="col" className={`px-3 py-2 font-semibold whitespace-nowrap ${i >= 4 && i <= 8 ? 'text-right' : ''}`}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -308,6 +311,16 @@ function BandsSection({ bands, costs, measuring, onRefresh }: {
                       <div className="text-xs text-gray-500">{b.owner.email}</div>
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">{b.visibility === 'public' ? 'Public' : 'Members only'}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      {b.billing ? (
+                        <>
+                          <div className="text-gray-200">{b.billing.tier}</div>
+                          <div className={`text-xs ${b.billing.status === 'active' ? 'text-gray-500' : 'text-amber-400'}`}>
+                            {b.billing.status.replace(/_/g, ' ')}{b.billing.mrrCents ? ` · ${usd.format(b.billing.mrrCents / 100)}/mo` : ''}
+                          </div>
+                        </>
+                      ) : <span className="text-gray-500">Free</span>}
+                    </td>
                     <td className="px-3 py-2 text-right tabular-nums">{b.songs}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{b.setlists}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{b.people}</td>

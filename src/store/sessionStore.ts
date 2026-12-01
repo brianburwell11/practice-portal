@@ -22,6 +22,8 @@ export interface SessionBand {
   role: BandRole;
   /** What this role may do here — the server's `role_capability` rows. */
   capabilities: string[];
+  /** The band's plan, when paid plans exist on this server. Display only. */
+  plan?: { tierId: number; name: string; state: 'paid' | 'grace' | 'free' | 'unpaid' };
 }
 
 /** A band's guest link opened on this device (Phase 10): read access to that band. */

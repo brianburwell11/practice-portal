@@ -19,6 +19,7 @@ import { hit, isLimited } from '../rateLimit';
 import type { CoreRequest, CoreResponse } from '../types';
 import { billingEnabled, webhookSecrets } from './stripe';
 import { syncSubscription } from './sync';
+import { alertSiteAdmins } from './lifecycle';
 
 /** Stripe's events are a few KB; anything near this isn't from Stripe. */
 export const MAX_WEBHOOK_BYTES = 1024 * 1024;
@@ -50,7 +51,7 @@ export const HANDLED_EVENTS = new Set([
 
 /**
  * Money at risk: a chargeback, a refund, a fraud warning. Never acted on
- * automatically; logged as an alert (Phase 4 emails the site admin).
+ * automatically; logged, and emailed to every site admin.
  */
 export const ALERT_EVENTS = new Set([
   'charge.dispute.created',
@@ -110,6 +111,7 @@ export async function stripeWebhook(req: CoreRequest): Promise<CoreResponse> {
 
   if (ALERT_EVENTS.has(event.type)) {
     console.error(`[billing] ALERT: ${event.type} (${event.id})`);
+    alertSiteAdmins(event.type, event.id, event.livemode);
   } else if (HANDLED_EVENTS.has(event.type)) {
     const customer = customerOf(event);
     if (customer) {

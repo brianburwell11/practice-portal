@@ -24,6 +24,7 @@ import { HttpError, json } from '../http';
 import { r2StorageBytes } from '../r2';
 import type { CoreRequest, CoreResponse } from '../types';
 import { setStorageByLegacyId } from '../billing/entitlements';
+import { billingByBand } from '../billing/lifecycle';
 
 const MEASURE_TTL_MS = 60_000;
 
@@ -69,6 +70,7 @@ async function measureBands() {
       .groupBy(schema.membership.bandId).then((rows) => new Map(rows.map((r) => [r.bandId, r.n]))),
   ]);
   const storage = await Promise.all(bands.map((b) => (b.legacyId ? storageOf(b.legacyId) : null)));
+  const billing = await billingByBand();
 
   return bands.map((b, i) => ({
     id: b.id,
@@ -83,6 +85,8 @@ async function measureBands() {
     people: (members.get(b.id) ?? 0) + 1,
     storageBytes: storage[i]?.bytes ?? null,
     storageFiles: storage[i]?.files ?? null,
+    // Null: never had a subscription (Free, or Unpaid).
+    billing: billing.get(b.id) ?? null,
   }));
 }
 

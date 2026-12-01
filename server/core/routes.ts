@@ -58,6 +58,7 @@ import { MAX_WEBHOOK_BYTES, stripeWebhook, webhookPrecheck } from './billing/web
 import {
   limitApprove, limitInvite, limitInviteAccept, limitNewDiscographySong, limitNewSongConfig, limitPresign, limitStorage,
 } from './billing/limits';
+import { cancelBeforeBandDelete } from './billing/lifecycle';
 import { billingPrecheck, getBilling, makeFreeBandPortal, openPortal, startCheckout, syncBilling } from './billing/handlers';
 import { deleteMixerTemplate, listMixerTemplates, putMixerTemplate, setDefaultMixerTemplate } from './handlers/mixerTemplates';
 import { createNote, deleteNote, updateNote } from './handlers/notes';
@@ -695,6 +696,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'band.delete',
+    prepare: cancelBeforeBandDelete,
     writes: 'documents',
     access: 'band.delete',
     method: 'DELETE',

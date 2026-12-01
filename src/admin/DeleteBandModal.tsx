@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useBandStore } from '../store/bandStore';
 import { useSongStore } from '../store/songStore';
 import { useSetlistStore } from '../store/setlistStore';
+import { useSessionStore } from '../store/sessionStore';
 import type { BandConfig } from '../audio/types';
 import { Modal } from '../components/ui/Modal';
 
@@ -26,6 +27,8 @@ export function DeleteBandModal({ band, onClose }: Props) {
   const setIndex = useSetlistStore((s) => s.setIndex);
   const navigate = useNavigate();
 
+  const plan = useSessionStore((s) => s.bands.find((b) => b.id === band.id)?.plan);
+  const hasPlan = plan?.state === 'paid' || plan?.state === 'grace';
   const expected = `delete ${band.name}`;
   const canDelete = acknowledged && confirmation === expected && !deleting;
 
@@ -65,6 +68,11 @@ export function DeleteBandModal({ band, onClose }: Props) {
           <span className="font-semibold text-gray-100">{band.name}</span> and all of its data,
           including songs, setlists, audio stems, lyrics, and logo.
         </p>
+        {hasPlan && (
+          <p>
+            Its {plan.name} plan is canceled now, with no refund for the rest of the period you’ve paid for.
+          </p>
+        )}
         <p className="text-red-400 font-medium">This action is irreversible.</p>
       </div>
 

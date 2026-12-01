@@ -112,7 +112,7 @@ export function BillingPage() {
     returned.current = true;
     const checkout = params.get('checkout');
     const portal = params.get('portal');
-    if (checkout === 'cancelled') setNotice('Checkout was cancelled. Nothing was charged.');
+    if (checkout === 'canceled') setNotice('Checkout was canceled. Nothing was charged.');
     if (checkout === 'done') setNotice('Thanks! Your plan is being set up. It can take a few seconds to show here.');
     if (checkout || portal) {
       setParams({}, { replace: true });

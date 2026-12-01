@@ -140,6 +140,22 @@ export async function syncSubscription(customerId: string): Promise<SyncResult> 
     await tx.update(schema.bandSubscription)
       .set({ ...fields, updatedAt: new Date() })
       .where(eq(schema.bandSubscription.bandId, row.bandId));
+
+    // Keep the band's name on Stripe's side current (it shows on invoices),
+    // e.g. after a rename. The update fires one more event, whose sync finds
+    // the names matching and stops. Best effort: never fails the sync.
+    if (sub) {
+      const [band] = await tx.select({ name: schema.band.name, slug: schema.band.slug }).from(schema.band)
+        .where(eq(schema.band.id, row.bandId));
+      if (band && sub.description !== band.name) {
+        try {
+          await stripe().subscriptions.update(sub.id, { description: band.name, metadata: { band_slug: band.slug } });
+          await stripe().customers.update(customerId, { description: band.name, metadata: { band_slug: band.slug } });
+        } catch (err) {
+          console.error(`[billing] couldn't update the band name on ${sub.id}:`, err);
+        }
+      }
+    }
     return 'synced';
   });
 }

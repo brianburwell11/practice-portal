@@ -7,7 +7,7 @@ tags: ["server", "billing", "stripe", "security", "legal", "plan", "interactive"
 
 import { PricingSandbox } from '../../components/react/PricingSandbox';
 
-**Status: Phases 1 to 3 built (Dec 1 2026), behind `BILLING=off`.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
+**Status: Phases 1 to 4 built (Dec 1 2026), behind `BILLING=off`.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
 
 ## Goals
 
@@ -371,7 +371,7 @@ Owner clicks "Manage billing" → POST /billing/portal → 303 to Stripe Custome
 | `updated_at` | |
 
 - **We don't store** card brand, last 4, expiry, billing address, name, invoices, or event payloads. The Portal shows all of that from Stripe.
-- **The Stripe Customer gets only** the Owner's email (needed for receipts) and `metadata.band_id`. No band name.
+- **The Stripe Customer gets only** the Owner's email (needed for receipts), the band's name as its description (Dashboard only), and `metadata.band_id` / `band_slug`. **Decided Dec 1 2026:** the band name also goes on the subscription's description, which shows on the Owner's invoices and receipts, so someone paying for two bands can tell them apart. Every sync rewrites both if the band has been renamed.
 
 **`stripe_event`** (`id` PK, `type`, `received_at`) is only for dedupe. Rows are deleted after 30 days, which is how long Stripe keeps them too.
 
@@ -420,7 +420,7 @@ Stripe now recommends **thin events** for new endpoints. They're verified the sa
   - `success_url` / `cancel_url` built from `CANONICAL_HOST`, not the request's Host header.
   - `billing_mode: flexible`, and `automatic_tax` (if Decision 2 is Stripe Tax).
 - [ ] **Portal sessions** are created only for the requesting Owner's band customer, with a `return_url` from `CANONICAL_HOST`.
-- [ ] **Restricted API key (`rk_live_…`), not a secret key.** Write: Checkout Sessions, Customers, Customer Portal sessions. Read: Subscriptions, Prices, Products, Invoices, Events, Coupons, Promotion Codes. Everything else: None (see Discounts and deals for the one optional Write).
+- [ ] **Restricted API key (`rk_live_…`), not a secret key.** Write: Checkout Sessions, Customers, Customer Portal sessions, Subscriptions (cancel on band delete), PaymentMethods (detach on transfer). Read: Prices, Products, Invoices, Events, Coupons, Promotion Codes. Everything else: None.
   - Stored as a Fly secret.
   - Add an access policy limiting it to Fly's egress IPs if that works with Fly.
   - Separate sandbox keys in local `.env`.
@@ -650,11 +650,13 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
   - Band creation: 5 a day with billing on, the cap of 3 with it off.
 
 ### Phase 4: Lifecycle
-- [ ] Ownership transfer: switch the Customer's email, detach payment methods, send both emails, add the dialog copy.
-- [ ] Band delete cancels first and refuses on a Stripe outage.
-- [ ] The EU/UK withdrawal button and pro-rata refund within 14 days of purchase.
-- [ ] Account export includes consent rows.
-- [ ] `/admin`: tier, status and MRR. Email the site admin on disputes.
+- [x] Ownership transfer (`billing/lifecycle.ts`, `prepareOwnershipTransfer`): before the transfer's transaction, the band's Customer gets the new Owner's email, its default payment method is cleared and every saved card is detached. A Stripe failure refuses the transfer (503) and nothing moves. With a live plan, both people are emailed: the old Owner that they won't be charged again, the new one to add a card before the renewal date. The transfer dialog says the same before anyone confirms, and warns that a band with no plan needs one if the new Owner already has a Free Band Portal.
+- [x] Band delete cancels first (`cancelBeforeBandDelete`, no proration, no refund) and refuses on a Stripe outage (503). It runs in a new `RouteDef.prepare` step: before the request's transaction, so a slow Stripe call never holds one open. The delete dialog says the plan is canceled with no refund.
+- [ ] **Deferred until EU/UK sales:** the withdrawal button and pro-rata refund within 14 days of purchase. Launch is US-only (Decision 2), where it isn't required.
+- [x] Account export includes the user's `billing_consent` rows, word for word.
+- [x] `/admin`: a Plan column (tier, status, and revenue a month) and a Revenue/mo total; yearly plans count a twelfth. Disputes, refunds and early fraud warnings email every address in `ADMIN_EMAILS`, with a link to the event in Stripe.
+- [x] **Restricted key permissions this phase adds:** Subscriptions **Write** (cancel on delete) and PaymentMethods **Write** (list and detach on transfer). Update both the sandbox and the live key.
+- [x] Tests (`server/core/billing/lifecycle.db.test.ts`): transfer moves the customer, detaches cards and emails both; a Stripe outage refuses a transfer or delete and changes nothing; a band with no customer, or a lapsed plan, needs no emails; delete cancels with no proration; admins are emailed on a dispute; revenue counts yearly plans as a twelfth.
 
 ### Phase 4b: Discounts and deals
 - [ ] Migration: `band_comp`; `discount_ends_at`, `amount_cents` and `comp_notified` columns.
@@ -677,7 +679,7 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
   - The Free tier, refunds, withdrawal, what happens on lapse (Decision 4), price changes with 30 days' notice, and taxes.
   - Promotions and comps: they end on the date given, the normal price applies after, one code per subscription, and we can end a code early for new sign-ups (never for people already using it).
   - Bump `TERMS_VERSION`.
-- [ ] Privacy Policy: Stripe as a processor (and independent controller for fraud), what we keep (IDs, status, consent records) and for how long.
+- [ ] Privacy Policy: Stripe as a processor (and independent controller for fraud), what we send it (the Owner's email and the band's name), what we keep (IDs, status, consent records) and for how long.
 - [ ] Help guide: "Plans and billing" for Owners; update "Roles and permissions" (`RolesAndPermissions.tsx:78`, "when we add paid plans").
 - [ ] The notice email to existing Owners (Decision 1), sent at least 30 days before launch.
 

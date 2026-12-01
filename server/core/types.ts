@@ -112,6 +112,12 @@ export interface RouteDef {
    */
   limit?: (req: CoreRequest) => Promise<void>;
   /**
+   * Outside work that must succeed before the change is made, and outside
+   * the request's transaction (a Stripe call can take seconds): cancelling a
+   * band's plan before the band is deleted. Throw to refuse the request.
+   */
+  prepare?: (req: CoreRequest) => Promise<void>;
+  /**
    * What a write route changes — required on every non-GET route:
    *   'documents'  JSON documents: one Postgres transaction with its audit
    *                row, R2 copied after commit (store.ts)

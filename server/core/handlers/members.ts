@@ -17,6 +17,7 @@ import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { bandByLegacyId, effectiveRole, isAssignable, requireCan, roleIn, roleRank, type BandRef } from '../auth/can';
 import { hashToken, newToken } from '../auth/sessions';
+import { prepareOwnershipTransfer } from '../billing/lifecycle';
 import { emailLinkOrigin, emailText, escapeHtml, htmlEmail, isBlocked, sendEmailLater, type Email } from '../email';
 import { HttpError, json, ok } from '../http';
 import type { Actor, CoreRequest, CoreResponse } from '../types';
@@ -169,6 +170,10 @@ export async function transferOwnership(req: CoreRequest): Promise<CoreResponse>
   if (!newOwner) throw new HttpError(400, 'userId is required');
   if (newOwner === band.ownerUserId) throw new HttpError(400, 'They already own this band');
   if ((await roleIn(newOwner, band)) === null) throw new HttpError(400, 'Ownership can only go to a current member');
+
+  // The band's plan follows it, but the old Owner's card comes off first.
+  // If Stripe can't be reached, the transfer doesn't happen (503).
+  await prepareOwnershipTransfer(band, newOwner, req.origin);
 
   await db().transaction(async (tx) => {
     // Owner lives in band.owner_user_id, never in membership.

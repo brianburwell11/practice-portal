@@ -61,6 +61,7 @@ export async function runRoute(
     const req = { ...target, ...(await loadBody()) };
     await route.authorizeBody?.(req);
     if (limitNeedsBody) await route.limit?.(req);
+    await route.prepare?.(req);
     if (route.writes === 'documents') {
       return await inRequestTransaction(route, req.params, req.actor, () => route.handler(req));
     }

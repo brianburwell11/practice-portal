@@ -168,7 +168,7 @@ describe('checkout', () => {
     expect(res.body).toEqual({ url: 'https://checkout.stripe.com/c/pay/cs_test' });
 
     expect(stub.customers.create).toHaveBeenCalledWith(
-      { email: 'owner@example.com', metadata: { band_id: bandId } },
+      { email: 'owner@example.com', description: 'The Billers', metadata: { band_id: bandId, band_slug: 'the-billers' } },
       { idempotencyKey: `band-customer-${bandId}` },
     );
     const params = stub.checkout.sessions.create.mock.calls[0][0];
@@ -177,7 +177,7 @@ describe('checkout', () => {
       customer: 'cus_new',
       client_reference_id: bandId,
       line_items: [{ price: 'price_st_m', quantity: 1 }],
-      subscription_data: { metadata: { band_id: bandId } },
+      subscription_data: { description: 'The Billers', metadata: { band_id: bandId, band_slug: 'the-billers' } },
       allow_promotion_codes: true,
       success_url: 'https://localhost:5173/the-billers/billing?checkout=done',
     });
@@ -195,7 +195,7 @@ describe('checkout', () => {
     try {
       await call('POST', `/api/bands/${LEGACY}/billing/checkout`, { ...as('owner'), origin: 'https://evil.example' }, goodCheckout);
       expect(stub.checkout.sessions.create.mock.calls[0][0].cancel_url)
-        .toBe('https://practiceportal.app/the-billers/billing?checkout=cancelled');
+        .toBe('https://practiceportal.app/the-billers/billing?checkout=canceled');
     } finally {
       delete process.env.CANONICAL_HOST;
     }
