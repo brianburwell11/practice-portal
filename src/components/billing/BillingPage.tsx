@@ -41,6 +41,10 @@ interface Billing {
     amountCents: number | null;
     discountEndsAt: string | null;
     fullAmountCents: number | null;
+    /** A canceled yearly plan: what's refunded for the whole months after it ends. */
+    refund: { amountCents: number; months: number } | null;
+    /** A yearly plan, canceled on this page rather than in the Portal. */
+    cancelHere: boolean;
   } | null;
   /** A free plan a site admin granted, in effect. */
   comp: { name: string; endsAt: string } | null;
@@ -56,6 +60,8 @@ interface Billing {
     freeBandSwitchAt: string | null;
   };
   usage: { songs: number; members: number; storageBytes: number };
+  /** A lapsed band over the Free limits, within 60 days of being deleted. */
+  deletion: { deletesAt: string; lastActiveAt: string; over: ('songs' | 'members' | 'storage')[]; notified: number | null } | null;
   plans: Plan[];
   adultConsentText: string;
 }
@@ -69,6 +75,11 @@ const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 const longDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '';
 const per = (interval: Interval | null) => (interval === 'year' ? 'year' : 'month');
+/** "songs", "songs and members", "songs, members and storage". */
+const overList = (over: string[]) => {
+  const names = over.length ? over : ['songs'];
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+};
 
 async function post<T>(url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -105,6 +116,8 @@ export function BillingPage() {
   const returned = useRef(false);
   // A promotion link (`?code=GIGSEASON`): kept for the whole visit.
   const [promoCode, setPromoCode] = useState(() => params.get('code'));
+  // Canceling a yearly plan: what would happen, shown before the Owner confirms.
+  const [cancelPreview, setCancelPreview] = useState<{ endsAt: string; monthsLeft: number; refundCents: number } | null>(null);
 
   const base = band ? `/api/bands/${band.id}/billing` : null;
 
@@ -212,6 +225,31 @@ export function BillingPage() {
     if (res.ok) setBilling(await res.json());
   };
 
+  const previewCancel = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setCancelPreview(await post(`${base}/cancel`, { confirm: false }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmCancel = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setBilling(await post<Billing>(`${base}/cancel`, { confirm: true }));
+      setCancelPreview(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const makeFree = async () => {
     setBusy(true);
     setError(null);
@@ -255,20 +293,74 @@ export function BillingPage() {
               {busy ? 'Opening…' : 'Manage billing'}
             </button>
             <p className="text-sm text-gray-500 max-w-prose">
-              Change plans, switch between monthly and yearly, update your card, see invoices or cancel, on Stripe’s
-              secure page.
+              {sub.interval === 'year'
+                ? 'Change plans, update your card or see invoices on Stripe’s secure page.'
+                : 'Change plans, switch between monthly and yearly, update your card, see invoices or cancel, on Stripe’s secure page.'}
             </p>
           </div>
+          {sub.cancelHere && (
+            <div className="space-y-3 border-t border-gray-800 pt-5">
+              {cancelPreview ? (
+                <>
+                  <p className="text-sm text-gray-300 max-w-prose">
+                    {cancelPreview.monthsLeft > 0
+                      ? `If you cancel now, the plan ends on ${longDate(cancelPreview.endsAt)}, at the end of the current month. ${
+                        usd(cancelPreview.refundCents)} for the ${cancelPreview.monthsLeft} whole ${
+                        cancelPreview.monthsLeft === 1 ? 'month' : 'months'} left goes back to your card right away.`
+                      : `If you cancel now, the plan ends on ${longDate(cancelPreview.endsAt)}, at the end of the year you paid for. There are no whole months left to refund.`}
+                    {' '}After that the band moves to Free and keeps everything it has.
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      onClick={confirmCancel}
+                      disabled={busy}
+                      className="rounded-lg border border-red-900/70 px-4 py-2 text-sm font-medium text-red-300 hover:border-red-700 disabled:opacity-40"
+                    >
+                      {busy ? 'Canceling…' : 'Cancel plan'}
+                    </button>
+                    <button
+                      onClick={() => setCancelPreview(null)}
+                      disabled={busy}
+                      className="rounded-lg border border-gray-700 px-4 py-2 text-sm font-medium text-gray-200 hover:border-gray-500 disabled:opacity-40"
+                    >
+                      Keep my plan
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <button onClick={previewCancel} disabled={busy} className="text-sm text-gray-400 underline underline-offset-4 hover:text-gray-200 disabled:opacity-40">
+                    Cancel plan
+                  </button>
+                  <p className="text-xs text-gray-500 max-w-prose">
+                    Canceling a yearly plan ends it at the end of the current month, and the whole months left are refunded.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
         </section>
       </Shell>
     );
   }
+
+  const deletion = billing.deletion && (
+    <section role="alert" className="space-y-2 rounded-xl border border-red-900/60 bg-red-950/20 px-5 py-4">
+      <div className="font-medium text-red-300">This band will be deleted on {longDate(billing.deletion.deletesAt)}</div>
+      <p className="text-sm text-gray-300 max-w-prose">
+        It holds more {overList(billing.deletion.over)} than the Free plan allows, and nobody has opened it
+        since {longDate(billing.deletion.lastActiveAt)}. Pick a plan, get back within the Free limits, or just use it
+        to keep it.
+      </p>
+    </section>
+  );
 
   // Free (or lapsed): picking a plan is the task. What the band uses now sits
   // above, small; the plans lead; checkout is always in view under them.
   return (
     <Shell bandRoute={band.route} bandName={band.name} bandLogo={band.logo}>
       {messages}
+      {deletion}
       {billing.plan.state === 'unpaid' ? (
         <section aria-label="Current plan" className="space-y-3 rounded-xl border border-gray-700 bg-gray-800/40 px-5 py-4">
           <div className="font-medium text-gray-100">This band needs a plan</div>
@@ -458,6 +550,7 @@ export function BillingPage() {
             <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-1.5 border-t border-gray-800 pt-4 text-xs text-gray-500">
               <li className="flex items-center gap-1.5"><LockIcon />Secure checkout by Stripe. We never see your card.</li>
               <li>Cancel any time</li>
+              <li>By continuing you agree to the <Link to="/legal/terms" className="underline underline-offset-2 hover:text-gray-300">Terms of Service</Link>.</li>
               {/* With a link's code applied, Stripe takes no other code. */}
               {!billing.deal && <li>Promotion codes go in at checkout</li>}
             </ul>
@@ -652,9 +745,17 @@ function StatusLine({ sub, graceEndsAt }: { sub: Billing['subscription']; graceE
   }
   if (sub.cancelAtPeriodEnd) {
     return (
-      <p className="text-sm text-gray-400">
-        Ends on {longDate(sub.currentPeriodEnd)}. After that the band moves to Free and keeps everything it has.
-      </p>
+      <>
+        <p className="text-sm text-gray-400">
+          Ends on {longDate(sub.currentPeriodEnd)}. After that the band moves to Free and keeps everything it has.
+        </p>
+        {sub.refund && (
+          <p className="text-sm text-gray-400">
+            {usd(sub.refund.amountCents)} for the {sub.refund.months} whole {sub.refund.months === 1 ? 'month' : 'months'} left
+            has been refunded to your card. It can take 5 to 10 days to show up.
+          </p>
+        )}
+      </>
     );
   }
   return (

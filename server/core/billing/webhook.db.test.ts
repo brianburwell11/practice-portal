@@ -35,6 +35,14 @@ let bandB = '';
 let remote: Record<string, Stripe.Subscription[]> = {};
 const list = vi.fn(async ({ customer }: { customer: string }) => ({ data: remote[customer] ?? [] }));
 const updateSub = vi.fn(async () => ({}));
+/** `subscriptions.retrieve`, for the refund rules: the subscription from `remote`, with its customer. */
+const retrieve = vi.fn(async (id: string) => {
+  for (const [customer, subs] of Object.entries(remote)) {
+    const found = subs.find((x) => x.id === id);
+    if (found) return { ...found, customer };
+  }
+  throw new Error(`No such subscription: ${id}`);
+});
 const updateCustomer = vi.fn(async () => ({}));
 
 function subscription(over: {
@@ -97,7 +105,7 @@ beforeAll(async () => {
     { slug: 'bill-b', name: 'B', colors: {} as never, ownerUserId: owner.id },
   ]).returning();
   [bandA, bandB] = bands.map((b) => b.id);
-  setStripeForTests({ subscriptions: { list, update: updateSub }, customers: { update: updateCustomer } } as unknown as Stripe);
+  setStripeForTests({ subscriptions: { list, retrieve, update: updateSub }, customers: { update: updateCustomer } } as unknown as Stripe);
   process.env.BILLING = 'on';
   process.env.STRIPE_WEBHOOK_SECRET = `${SECRET}, ${OLD_SECRET}`;
 });

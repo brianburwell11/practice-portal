@@ -7,7 +7,7 @@ tags: ["server", "billing", "stripe", "security", "legal", "plan", "interactive"
 
 import { PricingSandbox } from '../../components/react/PricingSandbox';
 
-**Status: Phases 1 to 4b built (Dec 1 2026), behind `BILLING=off`.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
+**Status: Phases 1 to 4b built (Dec 1 2026), behind `BILLING=off`. Phase 5 built, with sandbox checks and a few launch tasks open.** Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
 
 ## Goals
 
@@ -494,7 +494,7 @@ Founding bands, partners and testers shouldn't need a card, so comps live in our
 | Unpaid (the Owner already has a Free Band Portal, and this one has no plan or comp) | ✓ | ✗ nothing new: no songs, uploads or members | Owner: "Your Free Band Portal is The Regulars. Pick a plan for this band, or make it your Free Band Portal instead"; others: "Ask your band's Owner" |
 | Over a limit (e.g. back on Free after cancelling, or after a downgrade) | ✓ | ✗ for what's over: no new members if over members, no new songs if over the song limit (Free), no uploads if over storage. Everything else still works | Owner: what's over and how to fix it; others: "Ask your band's Owner" |
 
-- **We never delete a band's content because of billing.** A band that cancels keeps everything it uploaded and can still play all of it. It just can't add more until it's under the Free limits or picks a plan again. (Decision 4.)
+- **Billing never deletes content right away.** A band that cancels keeps everything it uploaded and can still play all of it. It just can't add more until it's under the Free limits or picks a plan again. Only a band with no plan, over the Free limits and inactive for 12 months is deleted, after emails at 60, 30 and 7 days. (Decision 4.)
 - **Playback is never blocked**, even offline. The service worker caches `/api/me`, so entitlement data there can be stale; the server always re-checks writes.
 - **Downgrades** happen at period end (a Portal setting). The billing page warns before sending the Owner to the Portal if the band is over the lower tier's limits.
 - **Upgrades** take effect immediately, prorated (`always_invoice`), so a band that hits a limit can fix it on the spot.
@@ -516,7 +516,7 @@ Founding bands, partners and testers shouldn't need a card, so comps live in our
   - The transfer dialog tells both sides this before they confirm.
 - **Creating a second band** while you already have a Free Band Portal: the band is created, then the next screen asks you to pick a plan for it (Checkout), or to make it your Free Band Portal instead (the 30-day switch rule applies). Leaving without choosing leaves it Unpaid.
 - **Free Band Portals and ownership transfer:** handing over your Free Band Portal frees your slot. If the new Owner already has a Free Band Portal, a band arriving with no plan becomes Unpaid for them. The transfer dialog says so before either side confirms: "Sam already has a Free Band Portal, so this band will need a plan to add songs."
-- **Deleting a band** cancels its subscription immediately (`subscriptions.cancel`, no proration refund unless Decision 3 says otherwise) before the soft delete.
+- **Deleting a band** cancels its subscription immediately (`subscriptions.cancel`, no proration) before the soft delete. A yearly plan's whole months left are refunded (Decision 3); a monthly plan's aren't.
   - If Stripe can't be reached, refuse with 503 rather than leave a band billing after it's gone.
 - **Deleting an account:** already refused while you own a band (`account.ts:90`). No change needed.
 - **Data export** (`/api/me/export`): add the user's `billing_consent` rows. Invoices stay in the Portal.
@@ -544,7 +544,7 @@ Not legal advice. This is what the research says each rule needs, and how the de
 
 ## Decisions to make first
 
-- [ ] **1. Existing bands.** The Terms promise notice. Proposal:
+- [x] **1. Existing bands.** Decided Dec 1 2026: the proposal below, 6 months on Standard. The Terms promise notice.
   - Email every Owner **at least 30 days** before billing starts.
   - Give bands that exist on launch day **6 months free** on the Standard tier ("founding bands"), as a comp (see Discounts and deals). No card needed.
   - After that they move to Free. Nothing is lost; if they're over Free limits they can't add more until they pick a plan.
@@ -555,11 +555,15 @@ Not legal advice. This is what the research says each rule needs, and how the de
   - **Why:** for a solo developer selling worldwide, the alternative is registering for EU non-Union OSS and UK VAT before the first European sale and filing quarterly.
   - **Downside:** the checkout shows "Sold through Link", and Stripe sends its own renewal reminders.
   - **Alternative:** Stripe Tax (+0.5%) with **US-only** sales at launch.
-- [ ] **3. Refunds.** Proposal:
-  - No refunds for partial months on cancel; access continues to period end.
-  - Pro-rata refund on EU/UK withdrawal within 14 days, or when deleting a band within 14 days of a charge.
+- [x] **3. Refunds.** Decided Dec 1 2026:
+  - **Monthly plans are never refunded.** Canceling runs to the end of the month already paid.
+  - **Yearly plans get the whole months left back.** Canceling runs to the end of the current month of the year (the month in progress counts as used), then ends; the remaining whole months are refunded at once, pro rata on what was actually paid (after any discount, tax included). Canceling in month 4 of 12 refunds 8 months.
+  - **Deleting a band on a yearly plan** refunds the same way: the plan ends now and the whole months left come back.
   - Anything else by email, case by case.
-- [ ] **4. What happens to a lapsed band.** Proposal: it drops to Free and keeps everything forever, which costs us about 2¢ a GB-month. Alternative: delete bands that have been over Free limits and inactive for 12 months, with emails at 60, 30 and 7 days, written into the Terms.
+  - No EU/UK withdrawal flow: sales are US-only at launch (see Decision 2), and Checkout refuses other billing countries.
+  - Original proposal: no refunds on cancel; pro-rata only on EU/UK withdrawal or a band deleted within 14 days of a charge.
+- [x] **4. What happens to a lapsed band.** Decided Dec 1 2026: **delete bands with no plan or comp that are over the Free limits and inactive for 12 months**, with emails to the Owner at 60, 30 and 7 days before, written into the Terms. Picking a plan, getting back under the Free limits, or any activity stops the clock. Until then a lapsed band drops to Free and keeps everything, playable.
+  - Original proposal: keep everything forever, about 2¢ a GB-month.
 - [ ] **5. Tier limits.** Are 6 members and 5 songs on Free, a 50-member fair-use cap on paid tiers, and 550 MB / 2 GB / 6 GB (1.5 h × 12 / 4 h × 16 / 6 h × 32 stems) on the paid tiers right? Check songs-per-GB on `/admin` against the estimate above before fixing them.
 - [x] **6. Annual plans at launch.** Decided Dec 1 2026: yes, at 10× monthly. Annual cuts Stripe's fixed 30¢ by about 11× and is standard in this market.
 - [x] **7. Free bands per person.** Decided Nov 30 2026: **one Free Band Portal per account**, and **no limit** on how many bands someone owns (`MAX_OWNED_BANDS` is removed). The others need a plan or a comp (see Tiers).
@@ -578,7 +582,7 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
   - Products: Starter `prod_VjN8fpd9BtpOjg`, Standard `prod_VjN8UaFJuJIYo8`, Pro `prod_VjN8cMYvqF2QR7`. Each has `metadata.tier_id` and tax code `txcd_10103000` (SaaS, personal use).
   - Prices (USD, `tax_behavior: exclusive`): `tier1_monthly` \$8.99, `tier1_annual` \$89.90, `tier2_monthly` \$14.99, `tier2_annual` \$149.90, `tier3_monthly` \$26.99, `tier3_annual` \$269.90. This settles Decision 6: annual plans at launch.
 - [x] Configure the Customer Portal (`bpc_1UhuOkQVzmp7k1DRS6JUkgtw`, the sandbox default):
-  - Update payment method, email and address; invoices; switch tiers and monthly/annual, with promotion codes (upgrades immediate with `always_invoice`, downgrades and annual-to-monthly at period end); cancel at period end with no retention offer and no reason survey.
+  - Update payment method, email and address; invoices; switch tiers and monthly/annual, with promotion codes (upgrades immediate with `always_invoice`, downgrades and annual-to-monthly at period end); cancel at period end with no retention offer and no reason survey. **Yearly plans are canceled on our own billing page instead** (Decision 3): optionally a second Portal configuration with cancel turned off, set as `STRIPE_PORTAL_CONFIG_YEARLY`. A yearly cancel made in the Portal anyway is converted by the webhook.
   - Links to `/legal/terms` and `/legal/privacy`.
 - [ ] Settings > Emails: receipts, failed-payment emails, renewal reminders (at least yearly; also before annual renewals).
 - [ ] Smart Retries for failed payments, ending in **`canceled`** after the retry window.
@@ -626,7 +630,7 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
   - The client can't pick a price, an amount, Free or an unknown tier, and must tick both boxes.
   - A second checkout while a plan is live is refused, even when only Stripe knows about it.
   - Return links come from `CANONICAL_HOST`, not the request; Stripe Tax only with `STRIPE_TAX=on`.
-- [ ] **Before launch:** US-only sales. Billing address collection can't be limited to the US, so block non-US cards with a Radar rule (`Block if :card_country: != 'US'`) and say so in the Terms.
+- [ ] **Before launch:** US-only sales. Checkout can't limit billing countries (`allowed_countries` is shipping-only), so add the Radar rule `Block if :billing_address_country: != 'US'` (custom rules need **Radar Plus**). Without it, the server's backstop refunds a non-US purchase in full and cancels it (Phase 5a). The Terms already say US only.
 
 ### Phase 3: Limits
 - [x] `server/core/billing/entitlements.ts`: `entitlementFor(band)` (paid, grace, free or unpaid) and `requireRoom(band, actor, kind)`. Each route's check is in `billing/limits.ts`, hung on a new `RouteDef.limit` that `runRoute` calls in one place: before an upload is read when the path is enough, after the body when the check needs it (is this config save a new song?).
@@ -678,15 +682,42 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
   - Reminders at 14 and 3 days, once each; the deal-ending email, and silence while a deal still runs or a plan is ending anyway.
 - [ ] **Phase 6, with test clocks:** a 3-month coupon ends and the 4th invoice is full price, with the email sent before it. That needs Stripe's own clock, so it's a manual check in the sandbox.
 
-### Phase 5: Terms, privacy, notice
-- [ ] Terms: a new "Paid plans" section covering:
-  - Who pays (the Owner, who must be 18+), auto-renewal and cancelling.
-  - The Free tier, refunds, withdrawal, what happens on lapse (Decision 4), price changes with 30 days' notice, and taxes.
-  - Promotions and comps: they end on the date given, the normal price applies after, one code per subscription, and we can end a code early for new sign-ups (never for people already using it).
-  - Bump `TERMS_VERSION`.
-- [ ] Privacy Policy: Stripe as a processor (and independent controller for fraud), what we send it (the Owner's email and the band's name), what we keep (IDs, status, consent records) and for how long.
-- [ ] Help guide: "Plans and billing" for Owners; update "Roles and permissions" (`RolesAndPermissions.tsx:78`, "when we add paid plans").
-- [ ] The notice email to existing Owners (Decision 1), sent at least 30 days before launch.
+### Phase 5: Terms, refunds, notice
+
+Decisions 1, 3 and 4 settled Dec 1 2026 (see Decisions). Built Dec 1 2026 in three parts.
+
+**5a. Refunds and US-only checkout** (`billing/refunds.ts`, route `billing.cancel`)
+- [x] Checkout always collects a billing address (`billing_address_collection: 'required'`) and says "Plans are available with a US billing address only." Stripe can't restrict billing countries in Checkout, so:
+  - Backstop: on `checkout.session.completed` / `async_payment_succeeded` the server re-reads the session; a non-US billing country cancels the subscription, refunds it in full by credit note, and emails the Owner once.
+  - The Radar rule (Phase 2's launch item) stops the charge happening at all.
+- [x] Canceling a yearly plan, on our billing page: a preview ("ends on X; $Y for N whole months goes back to your card"), then one confirm, no save offer. It sets `cancel_at` to the end of the month in progress with `proration_behavior: 'none'` and refunds the whole months left by **credit note with `refund_amount`** (our API version has no invoice-to-charge link, and a credit note splits tax correctly).
+  - Months are calendar months from the period start in UTC, day clamped (Jan 31 → Feb 28). Amount is `round(amount_paid × left / 12)`: after discounts, tax included.
+  - The webhook converts a yearly cancel made in the Portal or Dashboard the same way, issues any refund not yet made, and puts a resumed, refunded plan back to its end date. Resuming after a refund is prevented, never charged.
+  - Once only: our credit note is looked up by `metadata.kind` and created with idempotency key `unused_months-{invoiceId}`. No new columns.
+- [x] Deleting a band on a yearly plan refunds the whole months left; monthly plans don't. The delete dialog says which applies.
+- [x] The billing page shows when a canceled yearly plan ends and the refund, a Terms of Service line by "Continue to payment", and the lapse notice from 5b. The consent sentence says how each interval cancels (`cancelTerms()` in `promotions.ts`).
+- [x] **Bug fixed:** in flexible billing mode a Portal cancel sets `cancel_at`, not `cancel_at_period_end`; `sync.ts` now reads both, so "Ends on…" shows after a Portal cancel.
+- [x] Tests (`refunds.db.test.ts`, 23).
+- [ ] **Restricted key permissions this phase adds:** Credit notes **Write**, Checkout Sessions **Read**. Update both the sandbox and the live key.
+- [ ] **Sandbox checks with test clocks (Phase 6):** what the Portal shows for a subscription we set `cancel_at` on (and whether it offers Renew or a plan switch); the credit note's tax split on a taxed invoice; month boundaries against Stripe's billing anchor (cancel in month 4, advance to the end date); `custom_text.submit` showing in subscription mode; the non-US backstop end to end.
+
+**5b. Deleting lapsed bands** (`billing/lapse.ts`, `billing/activity.ts`, migration `0020`)
+- [x] "Used" means: one of the band's own members, its Owner or a guest-link holder read its data or media (`band.last_active_at`, written at most hourly per person), a person's change in `audit_log`, or its guest link opened. Public visitors, strangers, site admins and system actions don't count. Playback served only from the offline cache is seen when the app is next online.
+  - `last_active_at` defaults to the migration time, so nothing can be deleted for a year after this ships.
+- [x] The hourly sweep: no live subscription, no comp (even a future one), on Free or Unpaid, over the Free limits (storage rechecked from R2), 12 months unused. Emails at 60, 30 and 7 days, once each (`lapse_notified`); the date (`lapse_deletes_at`) is never sooner than the email said. Then the real `band.delete`, audited as `system` with `{reason:'lapsed'}`. At most 5 per sweep. Runs only with `BILLING=on`; `LAPSED_BAND_DELETION=off` stops it. Any reset clears both columns.
+- [x] `/admin` lists bands scheduled for deletion; the billing page shows the Owner a notice in the 60-day window.
+- [x] **Bug fixed:** `band_subscription`, `band_comp` and `billing_consent` had `ON DELETE no action`, so deleting any band with billing history failed (and its after-commit R2 deletes could still run). Now cascade for the first two; `billing_consent.band_id` is nullable with `set null`, so consent records outlive the band.
+- [x] Comp-ending emails say what will actually happen: the paid plan carries on, the band moves to Free with room, it's over the limits, or the Owner's Free Band Portal is another band.
+- [x] Tests (`lapse.db.test.ts`, 20).
+
+**5c. Terms, privacy, help, notice**
+- [x] Terms: "The service" no longer says it's free; 18+ to buy; a "Paid plans" section (Free plan, tiers, who can buy, renewal and canceling, refunds, failed payments, when a plan ends and lapse deletion, handing a band over, price changes, taxes, promotions and free periods). `TERMS_VERSION` `2026-12-01`. Bumping it doesn't make anyone re-accept: it's stamped at sign-up and on every `billing_consent` row at checkout.
+- [x] Privacy Policy: Stripe (processor, and independent controller for fraud and AML), what we send it and what we keep; consent records outlive account deletion, unlinked.
+- [x] Help: "Plans and billing" guide (prices hard-coded; update with the Stripe Prices); "Roles and permissions" updated; a FAQ entry for "the band needs a plan".
+- [x] Notice email script: `scripts/founding-notice.ts --launch YYYY-MM-DD`. Dry run by default; refuses a Neon `DATABASE_URL` without `--production`, `--send` within 30 days of launch, or without `RESEND_API_KEY`; skips blocked addresses; logs sends to `founding-notice-sent.log` so reruns skip them.
+- [ ] Send the notice at least 30 days before launch, and set `TERMS_EFFECTIVE` to the date it goes out if that's later than Dec 1.
+- [ ] **Decision 1 isn't fully built:** "the 14-day email asks which band stays Free; otherwise the most recently active one keeps the slot". Today, when comps end, the first band to write takes the slot and the Owner can move it with "Make this my Free Band Portal instead". The notice email describes what's built.
+- [ ] **For a lawyer:** whether "continued use" binds existing free users; the yearly renewal reminder the Terms promise (Stripe's reminder setting, Phase 0); refunding tax; lapse notice to Owners whose email bounces or is on the do-not-email list; Stripe processing outside the US; consent-record retention (proposed: 3 years after the plan ends, then a sweep deletes them); price-change notice on yearly plans; the $50 liability cap and Florida law now that people pay.
 
 ### Phase 6: Launch
 - [ ] Full flow on the scratch Docker Postgres (see the testing rules below) with the sandbox and `stripe listen`, using **test clocks** for:

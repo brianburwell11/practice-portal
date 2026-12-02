@@ -93,8 +93,19 @@ export function dealConsentText(tierId: TierId, interval: BillingInterval, amoun
     ? ''
     : `, then ${usd(amountCents)} a ${every}`;
   return `I agree that the ${TIERS[tierId].name} plan costs ${usd(now)} a ${every} ${dealSpan(deal, interval)}${after}, `
-    + 'plus any sales tax, and renews until I cancel. I can cancel any time from Manage billing, and the plan stays on '
-    + 'until the end of the period I paid for.';
+    + `plus any sales tax, and renews until I cancel. ${cancelTerms(interval)}`;
+}
+
+/**
+ * What canceling does, in the consent sentence (Decision 3): a monthly plan
+ * runs to the end of the month paid for; a yearly plan ends at the end of the
+ * current month and the whole months left are refunded.
+ */
+export function cancelTerms(interval: BillingInterval): string {
+  return interval === 'year'
+    ? 'I can cancel any time on the Plan and billing page. The plan then ends at the end of the current month, '
+      + 'and the whole months left in the year are refunded.'
+    : 'I can cancel any time from Manage billing, and the plan stays on until the end of the month I paid for.';
 }
 
 /** The deal in a few words, for the page: "25% off for the first 3 months". */

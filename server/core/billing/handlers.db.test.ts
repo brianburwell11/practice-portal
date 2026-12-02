@@ -95,6 +95,7 @@ const ROUTES: Array<[string, string, unknown?]> = [
   ['POST', `/api/bands/${LEGACY}/billing/checkout`, goodCheckout],
   ['POST', `/api/bands/${LEGACY}/billing/portal`],
   ['POST', `/api/bands/${LEGACY}/billing/sync`],
+  ['POST', `/api/bands/${LEGACY}/billing/cancel`, { confirm: false }],
 ];
 
 describe('who can reach billing', () => {

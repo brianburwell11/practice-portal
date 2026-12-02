@@ -28,6 +28,11 @@ const { setStripeForTests } = await import('./stripe');
 const { alertSiteAdmins, billingByBand } = await import('./lifecycle');
 
 let down = false;
+/** A monthly plan as Stripe returns it: deleting the band never refunds one. */
+const monthly = (id: string, status: string) => ({
+  id, status, metadata: {}, canceled_at: null,
+  items: { data: [{ current_period_start: 1_798_761_600, current_period_end: 1_801_440_000, price: { lookup_key: 'tier2_monthly' } }] },
+});
 const fail = () => { if (down) throw new Error('Stripe is down'); };
 const stub = {
   customers: { update: vi.fn(async () => { fail(); return {}; }) },
@@ -35,7 +40,10 @@ const stub = {
     list: vi.fn(async () => { fail(); return { data: [{ id: 'pm_1' }, { id: 'pm_2' }] }; }),
     detach: vi.fn(async () => ({})),
   },
-  subscriptions: { cancel: vi.fn(async () => { fail(); return {}; }) },
+  subscriptions: {
+    retrieve: vi.fn(async (id: string) => { fail(); return monthly(id, 'active'); }),
+    cancel: vi.fn(async (id: string) => { fail(); return monthly(id, 'canceled'); }),
+  },
 };
 
 const people: Record<string, Actor> = {};

@@ -1,7 +1,8 @@
 /**
  * Comps (free plans a site admin grants) and the emails about deals ending.
  *
- *   GET  /api/admin/billing                 comps in effect or upcoming, bands on a discount, revenue
+ *   GET  /api/admin/billing                 comps in effect or upcoming, bands on a discount, revenue,
+ *                                           lapsed bands scheduled for deletion
  *   POST /api/admin/comps                   { bandId, tierId, months, reason }
  *   POST /api/admin/comps/:compId/extend    { months }
  *   POST /api/admin/comps/:compId/end
@@ -17,7 +18,9 @@ import { emailLinkOrigin, escapeHtml, htmlEmail, sendEmailLater } from '../email
 import { HttpError, json } from '../http';
 import type { CoreRequest, CoreResponse } from '../types';
 import { loadCatalog } from './handlers';
-import { isPaidTierId, TIERS, type TierId } from './tiers';
+import { freeBandOf } from './entitlements';
+import { overFree, scheduledDeletions } from './lapse';
+import { FREE_TIER, isPaidTierId, TIERS, type TierId } from './tiers';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const MAX_COMP_MONTHS = 12;
@@ -74,6 +77,9 @@ export async function adminBilling(): Promise<CoreResponse> {
     discounts: subs.filter((s) => s.discountEndsAt && s.discountEndsAt > now && s.status !== 'canceled')
       .map((s) => ({ band: s.band, slug: s.slug, tier: TIERS[s.tierId as TierId]?.name, amountCents: s.amountCents, interval: s.interval, discountEndsAt: s.discountEndsAt })),
     revenue: { beforeDiscountsCents: before, afterDiscountsCents: after },
+    deletions: (await scheduledDeletions()).map((d) => ({
+      bandId: d.bandId, band: d.band, slug: d.slug, deletesAt: d.deletesAt, lastActiveAt: d.lastActiveAt, over: d.over, notified: d.notified,
+    })),
     tiers: Object.entries(TIERS).filter(([id]) => isPaidTierId(Number(id))).map(([id, t]) => ({ tierId: Number(id), name: t.name })),
   });
 }
@@ -132,6 +138,59 @@ export async function endComp(req: CoreRequest): Promise<CoreResponse> {
 // ------------------------------------------------------------------ reminders
 
 /**
+ * What happens to a band when its comp ends, in a sentence or two for the
+ * reminder: its paid plan carries on, it moves to Free with room to add, or
+ * it keeps everything but needs a plan to add more (over the Free limits, or
+ * the Owner's Free Band Portal is another band).
+ */
+export async function afterCompEnds(band: { id: string; ownerUserId: string; storageBytes: number }, now = Date.now()):
+  Promise<{ outcome: 'paid' | 'free' | 'over' | 'slotTaken'; lines: string[]; button: string }> {
+  const [sub] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, band.id));
+  if (sub && ['active', 'trialing'].includes(sub.status) && isPaidTierId(sub.tierId)) {
+    const tier = TIERS[sub.tierId as TierId].name;
+    return { outcome: 'paid', lines: [`After that, its paid ${tier} plan carries on, so nothing changes.`], button: 'Open Plan & Billing' };
+  }
+  const free = TIERS[FREE_TIER];
+  const freeMb = Math.round(free.storageBytes / (1024 * 1024));
+  const { over, songs, members } = await overFree(band);
+  if (over.length) {
+    const holds = [
+      over.includes('songs') ? `${songs} songs, and the Free plan holds ${free.songs}` : null,
+      over.includes('members') ? `${members} members, and the Free plan holds ${free.members}` : null,
+      over.includes('storage') ? `more audio than the Free plan’s ${freeMb} MB` : null,
+    ].filter(Boolean).join('; it has ');
+    return {
+      outcome: 'over',
+      lines: [
+        `After that, the band keeps everything it has and can still play all of it. It has ${holds}, so adding more needs a plan.`,
+        'Pick one in Plan & Billing, or bring the band back within the Free limits.',
+      ],
+      button: 'Pick a plan',
+    };
+  }
+  const slot = await freeBandOf(band.ownerUserId, now);
+  if (slot && slot !== band.id) {
+    const [other] = await db().select({ name: schema.band.name }).from(schema.band).where(eq(schema.band.id, slot));
+    return {
+      outcome: 'slotTaken',
+      lines: [
+        `After that, the band keeps everything it has and can still play all of it, but adding more needs a plan, because your Free Band Portal is ${other?.name ?? 'another band'}.`,
+        'Pick a plan in Plan & Billing, or make this band your Free Band Portal instead.',
+      ],
+      button: 'Pick a plan',
+    };
+  }
+  return {
+    outcome: 'free',
+    lines: [
+      `After that, it moves to the Free plan as your Free Band Portal. It keeps everything, and can keep adding up to ${free.songs} songs, ${free.members} members and ${freeMb} MB of audio.`,
+      'For more room, pick a plan in Plan & Billing.',
+    ],
+    button: 'Open Plan & Billing',
+  };
+}
+
+/**
  * For the hourly sweep: email the Owner 14 days and 3 days before a comp
  * ends. `comp_notified` records the last one sent, so each goes once.
  */
@@ -139,12 +198,13 @@ export async function sendCompReminders(now = Date.now()): Promise<number> {
   const soon = new Date(now + 14 * DAY);
   const rows = await db().select({
     comp: schema.bandComp, band: schema.band.name, slug: schema.band.slug, ownerEmail: schema.appUser.email,
+    ownerUserId: schema.band.ownerUserId, storageBytes: schema.band.storageBytes,
   }).from(schema.bandComp)
     .innerJoin(schema.band, eq(schema.band.id, schema.bandComp.bandId))
     .innerJoin(schema.appUser, eq(schema.appUser.id, schema.band.ownerUserId))
     .where(and(isNull(schema.bandComp.endedAt), gt(schema.bandComp.endsAt, new Date(now)), isNull(schema.band.deletedAt)));
   let sent = 0;
-  for (const { comp, band, slug, ownerEmail } of rows) {
+  for (const { comp, band, slug, ownerEmail, ownerUserId, storageBytes } of rows) {
     if (comp.endsAt > soon) continue;
     const days = (comp.endsAt.getTime() - now) / DAY;
     const due = days <= 3 ? 3 : 14;
@@ -152,14 +212,15 @@ export async function sendCompReminders(now = Date.now()): Promise<number> {
     const tier = TIERS[comp.tierId as TierId]?.name ?? 'paid';
     const link = `${emailLinkOrigin('https://practiceportal.app')}/${slug}/billing`;
     const ends = longDate(comp.endsAt);
+    const after = await afterCompEnds({ id: comp.bandId, ownerUserId, storageBytes }, now);
     sendEmailLater({
       to: ownerEmail,
       subject: `${band}’s free ${tier} plan ends on ${ends}`,
-      text: `${band}’s free ${tier} plan ends on ${ends}. After that, the band keeps everything it has and can still play all of it, but adding more needs a plan. Pick one in Plan & Billing: ${link}`,
+      text: `${band}’s free ${tier} plan ends on ${ends}. ${after.lines.join(' ')} ${link}`,
       html: htmlEmail([
         `<strong>${escapeHtml(band)}</strong>’s free ${escapeHtml(tier)} plan ends on ${escapeHtml(ends)}.`,
-        'After that, the band keeps everything it has and can still play all of it, but adding more needs a plan.',
-      ], { label: 'Pick a plan', url: link }),
+        ...after.lines.map(escapeHtml),
+      ], { label: after.button, url: link }),
     });
     await db().update(schema.bandComp).set({ compNotified: due }).where(eq(schema.bandComp.id, comp.id));
     sent++;

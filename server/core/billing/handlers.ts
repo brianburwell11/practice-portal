@@ -6,6 +6,7 @@
  *   POST /api/bands/:bandId/billing/checkout  { tierId, interval, agreeRenewal, confirmAdult } → { url }
  *   POST /api/bands/:bandId/billing/portal    → { url } (Stripe's Customer Portal)
  *   POST /api/bands/:bandId/billing/sync      re-fetch from Stripe, after Checkout or the Portal
+ *   POST /api/bands/:bandId/billing/cancel    { confirm } a yearly plan: ends this month, the rest refunded
  *
  * The client never names a price, an amount or a Stripe ID: it sends a tier
  * and an interval, and the server looks up the Price by its `lookup_key`.
@@ -24,7 +25,9 @@ import { auditActorKind } from '../store';
 import type { CoreRequest, CoreResponse } from '../types';
 import { billingEnabled, stripe } from './stripe';
 import { syncSubscription } from './sync';
-import { dealApplies, dealConsentText, dealPrice, dealSummary, lookupDeal, type Deal } from './promotions';
+import { cancelYearly, planRefund, recordedRefund } from './refunds';
+import { deletionScheduleFor } from './lapse';
+import { cancelTerms, dealApplies, dealConsentText, dealPrice, dealSummary, lookupDeal, type Deal } from './promotions';
 import { entitlementFor, FREE_BAND_SWITCH_MS, makeFreeBand } from './entitlements';
 import {
   isPaidTierId, lookupKey, paidTierIds, parseLookupKey, TIERS,
@@ -99,7 +102,7 @@ export function formatUsd(cents: number): string {
 export function renewalConsentText(tierId: TierId, interval: BillingInterval, amountCents: number): string {
   const every = interval === 'month' ? 'every month' : 'every year';
   return `I agree that the ${TIERS[tierId].name} plan renews ${every} at ${formatUsd(amountCents)}, plus any sales tax, `
-    + 'until I cancel. I can cancel any time from Manage billing, and the plan stays on until the end of the period I paid for.';
+    + `until I cancel. ${cancelTerms(interval)}`;
 }
 
 export const ADULT_CONSENT_TEXT = 'I’m 18 or older.';
@@ -159,6 +162,21 @@ function consentFor(price: PriceInfo, deal: Deal | null): string {
     : renewalConsentText(price.tierId, price.interval, price.amountCents);
 }
 
+/**
+ * A canceled yearly plan's refund, as the subscription records it in Stripe.
+ * Only fetched for a yearly plan that's ending; the page still loads without it.
+ */
+async function endingRefund(row: SubscriptionRow | undefined) {
+  if (!row?.stripeSubscriptionId || row.interval !== 'year' || !row.cancelAtPeriodEnd || !LIVE_STATUSES.has(row.status)) return null;
+  try {
+    const r = await recordedRefund(row.stripeSubscriptionId);
+    return r && r.cents > 0 ? { amountCents: r.cents, months: r.months } : null;
+  } catch (err) {
+    console.error(`[billing] couldn't read the refund on ${row.stripeSubscriptionId}:`, err);
+    return null;
+  }
+}
+
 async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal: Deal | null = null) {
   const prices = await loadCatalog();
   const ent = await entitlementFor(band);
@@ -200,6 +218,10 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal
       discountEndsAt: row.discountEndsAt,
       // The plan's full price, for "…until March 3, then $14.99 a month".
       fullAmountCents: prices.find((p) => p.tierId === row.tierId && p.interval === row.interval)?.amountCents ?? null,
+      // A canceled yearly plan: what's coming back for the months after it ends.
+      refund: await endingRefund(row),
+      // A yearly plan is canceled here, so the Owner sees the end date and refund before confirming.
+      cancelHere: row.interval === 'year' && !row.cancelAtPeriodEnd && (row.status === 'active' || row.status === 'trialing'),
     } : null,
     // A comp in effect, even when a better subscription wins.
     comp: ent.comp ? { name: TIERS[ent.comp.tierId].name, endsAt: ent.comp.endsAt } : null,
@@ -216,6 +238,8 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal
       freeBandSwitchAt: switchAt && switchAt > Date.now() ? new Date(switchAt) : null,
     },
     usage: await usageOf(band.id),
+    // A lapsed band over the Free limits, inside the 60 days before it's deleted.
+    deletion: await deletionScheduleFor(band.id),
     plans,
     adultConsentText: ADULT_CONSENT_TEXT,
   };
@@ -309,6 +333,11 @@ export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
     success_url: billingUrl(req, band, '?checkout=done'),
     cancel_url: billingUrl(req, band, '?checkout=canceled'),
     integration_identifier: INTEGRATION_ID,
+    // Sales are US-only (Decision 2). Checkout can't limit billing countries,
+    // so: always ask for the address, say so by the pay button, block other
+    // countries with a Radar rule, and refund any that get through (webhook).
+    billing_address_collection: 'required',
+    custom_text: { submit: { message: 'Plans are available with a US billing address only.' } },
   };
   // Stripe Tax collects nothing without an active registration, and says
   // nothing either. STRIPE_TAX=on only once one exists (docs: Decision 2).
@@ -327,9 +356,15 @@ export async function openPortal(req: CoreRequest): Promise<CoreResponse> {
   const band = await bandByLegacyId(req.params.bandId);
   const row = await subscriptionRow(band.id);
   if (!row) throw new HttpError(409, 'This band doesn’t have a plan to manage yet');
+  // A yearly plan is canceled on our billing page (ends this month, the rest
+  // refunded), so its Portal can use a configuration without Stripe's cancel,
+  // whose screen would show the end of the year. Without one, a Portal cancel
+  // is converted by the webhook instead.
+  const yearlyConfig = process.env.STRIPE_PORTAL_CONFIG_YEARLY?.trim();
   const session = await stripe().billingPortal.sessions.create({
     customer: row.stripeCustomerId,
     return_url: billingUrl(req, band, '?portal=done'),
+    ...(yearlyConfig && row.interval === 'year' && LIVE_STATUSES.has(row.status) ? { configuration: yearlyConfig } : {}),
   });
   await audit(req, band, 'billing.portal');
   return json({ url: session.url });
@@ -351,4 +386,49 @@ export async function syncBilling(req: CoreRequest): Promise<CoreResponse> {
     row = await subscriptionRow(band.id);
   }
   return json(await billingView(band, row));
+}
+
+const CancelBody = z.object({ confirm: z.boolean() }).strict();
+
+/**
+ * `POST …/billing/cancel`: cancel a yearly plan. With `confirm: false` it only
+ * says what would happen (when the plan ends, and what comes back); with
+ * `confirm: true` it does it. Monthly plans are canceled in the Portal.
+ */
+export async function cancelPlan(req: CoreRequest): Promise<CoreResponse> {
+  const body = CancelBody.parse(req.body ?? {});
+  const band = await bandByLegacyId(req.params.bandId);
+  let row = await subscriptionRow(band.id);
+  if (row) {
+    await syncSubscription(row.stripeCustomerId);
+    row = await subscriptionRow(band.id);
+  }
+  if (!row?.stripeSubscriptionId || !LIVE_STATUSES.has(row.status)) throw new HttpError(409, 'This band doesn’t have a plan to cancel');
+  if (row.interval !== 'year') throw new HttpError(409, 'Monthly plans are canceled in Manage billing');
+
+  if (!body.confirm) {
+    let preview;
+    try {
+      const sub = await stripe().subscriptions.retrieve(row.stripeSubscriptionId);
+      preview = await planRefund(sub, new Date());
+    } catch (err) {
+      console.error(`[billing] cancel preview for ${band.id} failed:`, err);
+      throw new HttpError(503, 'Can’t reach our payment provider right now. Try again in a few minutes.');
+    }
+    if (!preview) throw new HttpError(409, 'Monthly plans are canceled in Manage billing');
+    return json({ endsAt: preview.split.endsAt, monthsLeft: preview.split.monthsLeft, refundCents: preview.totalCents });
+  }
+
+  let outcome;
+  try {
+    outcome = await cancelYearly(row.stripeSubscriptionId);
+  } catch (err) {
+    console.error(`[billing] cancel for ${band.id} failed:`, err);
+    throw new HttpError(503, 'Can’t reach our payment provider right now, so nothing was changed. Try again in a few minutes.');
+  }
+  await audit(req, band, 'billing.cancel', outcome
+    ? { endsAt: outcome.endsAt.toISOString(), monthsLeft: outcome.monthsLeft, refundCents: outcome.refundCents }
+    : undefined);
+  await syncSubscription(row.stripeCustomerId);
+  return json(await billingView(band, await subscriptionRow(band.id)));
 }

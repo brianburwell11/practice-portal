@@ -139,6 +139,22 @@ export const band = pgTable('band', {
    * and delete, and corrected whenever something lists the band's R2 objects.
    */
   storageBytes: bigint('storage_bytes', { mode: 'number' }).notNull().default(0),
+  /**
+   * Roughly when someone in the band (a member or a guest-link holder) last
+   * opened it: read its songs, setlists or audio. Written at most hourly by
+   * `server/core/billing/activity.ts`. Writes are in `audit_log`; together
+   * they're the band's activity for deleting lapsed bands (Decision 4).
+   * Existing bands start at the migration, so no band's year began earlier.
+   */
+  lastActiveAt: timestamp('last_active_at', { withTimezone: true }).notNull().defaultNow(),
+  /**
+   * When a lapsed band (no plan, over the Free limits, a year unused) will be
+   * deleted, set with the first warning email. Null when it isn't scheduled;
+   * activity, a plan, a comp or getting under the limits clear it.
+   */
+  lapseDeletesAt: timestamp('lapse_deletes_at', { withTimezone: true }),
+  /** The days-before-deletion warning last emailed (60, 30, then 7), so the hourly sweep sends each once. */
+  lapseNotified: smallint('lapse_notified'),
   createdAt: createdAt(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
 }, (t) => [
@@ -436,7 +452,8 @@ export const machineUptime = pgTable('machine_uptime', {
  * Free (tier 0). Written only by `server/core/billing/sync.ts`.
  */
 export const bandSubscription = pgTable('band_subscription', {
-  bandId: uuid('band_id').primaryKey().references(() => band.id),
+  // Goes with the band: a band is only deleted once its plan is canceled (`lifecycle.ts`).
+  bandId: uuid('band_id').primaryKey().references(() => band.id, { onDelete: 'cascade' }),
   /** One Stripe Customer per band, so the plan stays with the band when ownership moves. */
   stripeCustomerId: text('stripe_customer_id').notNull().unique(),
   stripeSubscriptionId: text('stripe_subscription_id').unique(),
@@ -469,7 +486,8 @@ export const stripeEvent = pgTable('stripe_event', {
  */
 export const billingConsent = pgTable('billing_consent', {
   id: uuid('id').primaryKey().defaultRandom(),
-  bandId: uuid('band_id').notNull().references(() => band.id),
+  /** Null once the band is deleted: the record of what was agreed stays. */
+  bandId: uuid('band_id').references(() => band.id, { onDelete: 'set null' }),
   userId: uuid('user_id').references(() => appUser.id, { onDelete: 'set null' }),
   tierId: smallint('tier_id').notNull(),
   /** The tier's name as shown then, in case it's renamed later. */
@@ -492,7 +510,7 @@ export const billingConsent = pgTable('billing_consent', {
  */
 export const bandComp = pgTable('band_comp', {
   id: uuid('id').primaryKey().defaultRandom(),
-  bandId: uuid('band_id').notNull().references(() => band.id),
+  bandId: uuid('band_id').notNull().references(() => band.id, { onDelete: 'cascade' }),
   /** A key of TIERS, never a name. */
   tierId: smallint('tier_id').notNull(),
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull().defaultNow(),

@@ -12,6 +12,7 @@ import type { CoreRequest } from '../types';
 import { emailLinkOrigin, escapeHtml, htmlEmail, sendEmailLater } from '../email';
 import { HttpError } from '../http';
 import { LIVE_STATUSES } from './handlers';
+import { cancelNowWithRefund } from './refunds';
 import { billingEnabled, stripe } from './stripe';
 import { TIERS, type TierId } from './tiers';
 
@@ -84,15 +85,19 @@ export async function prepareOwnershipTransfer(band: BandRef, newOwnerId: string
 }
 
 /**
- * Before a band is deleted: cancel its subscription now, with no refund for
- * the rest of the period (Decision 3). A canceled or missing one needs nothing.
+ * Before a band is deleted: end its subscription now. A yearly plan gets its
+ * whole months left back (the month in progress counts as used); a monthly
+ * plan isn't refunded (Decision 3). A canceled or missing one needs nothing.
+ * Safe to retry after a failure part way: Stripe is only asked to cancel a
+ * live subscription, and a refund is never made twice (see refunds.ts).
  */
 export async function cancelForDeletion(band: Pick<BandRef, 'id'>): Promise<void> {
   if (!billingEnabled()) return;
   const row = await subscriptionRow(band.id);
   if (!row?.stripeSubscriptionId || !LIVE_STATUSES.has(row.status)) return;
   try {
-    await stripe().subscriptions.cancel(row.stripeSubscriptionId, { prorate: false });
+    const outcome = await cancelNowWithRefund(row.stripeSubscriptionId);
+    if (outcome?.refundCents) console.log(`[billing] band ${band.id} deleted: refunded ${outcome.refundCents} cents for ${outcome.monthsLeft} months`);
   } catch (err) {
     stripeDown(`cancel for deletion of ${band.id}`, err);
   }
@@ -107,6 +112,31 @@ export async function cancelForDeletion(band: Pick<BandRef, 'id'>): Promise<void
 export async function cancelBeforeBandDelete(req: Pick<CoreRequest, 'params'>): Promise<void> {
   if (!billingEnabled()) return;
   await cancelForDeletion(await bandByLegacyId(req.params.bandId));
+}
+
+/**
+ * A purchase with a billing address outside the US was canceled and refunded
+ * (sales are US-only at launch): tell the band's Owner why.
+ */
+export async function emailNonUsRefusal(customerId: string): Promise<void> {
+  const [row] = await db().select({ bandId: schema.bandSubscription.bandId }).from(schema.bandSubscription)
+    .where(eq(schema.bandSubscription.stripeCustomerId, customerId));
+  if (!row) return;
+  const [band] = await db().select({ name: schema.band.name, email: schema.appUser.email }).from(schema.band)
+    .innerJoin(schema.appUser, eq(schema.appUser.id, schema.band.ownerUserId))
+    .where(eq(schema.band.id, row.bandId));
+  if (!band) return;
+  const text = `We couldn’t start a plan for ${band.name}. Paid plans are only available with a US billing address for now, so the plan was canceled and your payment was refunded in full. Refunds can take 5 to 10 days to show on your statement. Nothing in the band has changed.`;
+  sendEmailLater({
+    to: band.email,
+    subject: `Your plan for ${band.name} was refunded`,
+    text,
+    html: htmlEmail([
+      `We couldn’t start a plan for <strong>${escapeHtml(band.name)}</strong>.`,
+      'Paid plans are only available with a US billing address for now, so the plan was canceled and your payment was refunded in full. Refunds can take 5 to 10 days to show on your statement.',
+      'Nothing in the band has changed.',
+    ]),
+  });
 }
 
 /** Money at risk (a dispute, a refund, a fraud warning): email every site admin. Never acted on automatically. */

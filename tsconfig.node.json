@@ -43,6 +43,7 @@
     "scripts/measure-transcode.ts",
     "scripts/verify-guests.ts",
     "scripts/verify-requests.ts",
-    "scripts/verify-jobs.ts"
+    "scripts/verify-jobs.ts",
+    "scripts/founding-notice.ts"
   ]
 }

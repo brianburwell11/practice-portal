@@ -253,11 +253,66 @@ describe('comps', () => {
     await sendCompReminders(now);
     await sendCompReminders(now + 60 * 60 * 1000);
     expect(mine()).toHaveLength(1);
-    expect(mine()[0].text).toMatch(/keeps everything it has/);
+    expect(mine()[0].text).toMatch(/keeps everything/);
     await sendCompReminders(now + 11 * DAY);
     await sendCompReminders(now + 11 * DAY + 60 * 60 * 1000);
     expect(mine()).toHaveLength(2);
     for (const e of mine()) expect(e.text).not.toMatch(/—/);
+  });
+});
+
+describe('what the comp reminder says happens next', () => {
+  /** A comped band ending in 10 days, for an Owner of its own; returns the reminder's text. */
+  async function reminder(setup: (band: typeof schema.band.$inferSelect, ownerId: string) => Promise<void>) {
+    const [o] = await testDb.insert(schema.appUser).values({ email: `next${++seq}@example.com` }).returning();
+    const [b] = await testDb.insert(schema.band).values({
+      slug: `n${seq}`, legacyId: `n${seq}`, name: `Next ${seq}`, colors: {} as never, ownerUserId: o.id,
+    }).returning();
+    const now = Date.now();
+    await testDb.insert(schema.bandComp).values({
+      bandId: b.id, tierId: 2, startsAt: new Date(now - 30 * DAY), endsAt: new Date(now + 10 * DAY), reason: 'founding',
+    });
+    await setup(b, o.id);
+    sent.length = 0;
+    await sendCompReminders(now);
+    const mine = sent.filter((e) => e.to === o.email);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].text).not.toMatch(/—/);
+    return mine[0].text;
+  }
+
+  it('within the Free limits with the Free slot open: moves to Free with room, no plan needed', async () => {
+    const text = await reminder(async () => {});
+    expect(text).toMatch(/moves to the Free plan as your Free Band Portal/);
+    expect(text).toMatch(/can keep adding up to 5 songs, 6 members and 250 MB/);
+    expect(text).not.toMatch(/needs a plan/);
+  });
+
+  it('over the Free limits: keeps everything, adding more needs a plan, and says what’s over', async () => {
+    const text = await reminder(async (b) => {
+      for (let i = 0; i < 7; i++) {
+        await testDb.insert(schema.song).values({ bandId: b.id, slug: `x${i}`, title: 'x', artist: 'X', config: {}, mediaPrefix: `${b.legacyId}/songs/x${i}` });
+      }
+    });
+    expect(text).toMatch(/It has 7 songs, and the Free plan holds 5, so adding more needs a plan/);
+    expect(text).not.toMatch(/delete/i);
+  });
+
+  it('the Owner’s Free Band Portal is another band: adding more needs a plan, and names it', async () => {
+    const text = await reminder(async (_b, ownerId) => {
+      const [other] = await testDb.insert(schema.band).values({
+        slug: `o${++seq}`, legacyId: `o${seq}`, name: 'The Regulars', colors: {} as never, ownerUserId: ownerId,
+      }).returning();
+      await testDb.update(schema.appUser).set({ freeBandId: other.id }).where(eq(schema.appUser.id, ownerId));
+    });
+    expect(text).toMatch(/adding more needs a plan, because your Free Band Portal is The Regulars/);
+  });
+
+  it('with a paid plan underneath: it carries on', async () => {
+    const text = await reminder(async (b) => {
+      await testDb.insert(schema.bandSubscription).values({ bandId: b.id, stripeCustomerId: `cus_under${seq}`, status: 'active', tierId: 1 });
+    });
+    expect(text).toMatch(/its paid Starter plan carries on, so nothing changes/);
   });
 });
 

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { TERMS_EFFECTIVE } from '../../config/legal';
-import { LegalPage, Mail, Section } from './LegalPage';
+import { LegalPage, Mail, Section, SubSection } from './LegalPage';
 
 const CONTACT = 'legal@practiceportal.app';
 
@@ -11,6 +11,7 @@ const CONTACT = 'legal@practiceportal.app';
 export function TermsOfService() {
   const mail = <Mail to={CONTACT} />;
   const privacy = <Link to="/legal/privacy" className="text-blue-400 hover:text-blue-300">Privacy Policy</Link>;
+  const plansGuide = <Link to="/help/plans-and-billing" className="text-blue-400 hover:text-blue-300">Plans and billing</Link>;
 
   return (
     <LegalPage title="Terms of Service" effective={TERMS_EFFECTIVE}>
@@ -21,11 +22,13 @@ export function TermsOfService() {
       </p>
 
       <Section title="The service">
-        <p>Practice Portal lets bands keep stems, sheet music, lyrics, notes and setlists in one place and practice along with them. It’s free to use today. We may add, change or remove features, and we may introduce paid plans. If we do, we’ll say so clearly before anything costs you money.</p>
+        <p>Practice Portal lets bands keep stems, sheet music, lyrics, notes and setlists in one place and practice along with them.</p>
+        <p>Every band can use the Free plan at no cost. Paid plans give a band room for more songs and members (see “Paid plans” below). Nothing costs you money unless you choose a paid plan, and only a band’s Owner can do that.</p>
+        <p>We may add, change or remove features.</p>
       </Section>
 
       <Section title="Who can use it">
-        <p>You must be at least 13 to use Practice Portal. If you’re using it on behalf of a band, school or other group, you’re confirming you’re allowed to accept these terms for them.</p>
+        <p>You must be at least 13 to use Practice Portal. You must be 18 or older to buy a paid plan. If you’re using it on behalf of a band, school or other group, you’re confirming you’re allowed to accept these terms for them.</p>
       </Section>
 
       <Section title="Your account">
@@ -42,6 +45,72 @@ export function TermsOfService() {
         <p>You keep ownership of everything you upload or write: audio, sheet music, lyrics, notes, setlists, images and the rest.</p>
         <p>So that we can run the site, you give us permission to store, copy, convert and display your content, and to make it available to the people your band shares it with. Converting includes things like transcoding audio and turning MuseScore files into MusicXML. This permission is worldwide and free of charge, and lasts only as long as we need it to provide the service. It ends when the content is deleted, apart from copies that briefly remain in backups and logs.</p>
         <p>Content added to a band is the band’s to manage: if you leave a band, what you added stays with it unless its Owner or Managers remove it.</p>
+      </Section>
+
+      <Section title="Paid plans">
+        <p>Every band is on a plan. The plan belongs to the band, not to a person, and only the band’s Owner can choose, change or cancel it. Managers, Editors, Members and guests never pay. The help guide {plansGuide} explains all of this step by step.</p>
+
+        <SubSection title="The Free plan">
+          <p>A band on the Free plan can have up to 6 members, counting the Owner, and 5 songs. It needs no card and has no end date. It never turns into a paid plan on its own.</p>
+          <p>Each account can have one band on the Free plan, called its Free Band Portal. Any other band you own needs a paid plan, or a free period from us, before anything new can be added to it: songs, uploads or members. Everyone in it can still play everything that’s already there. You can choose which of your bands is your Free Band Portal on its Plan &amp; Billing page, at most once every 30 days.</p>
+        </SubSection>
+
+        <SubSection title="Starter, Standard and Pro">
+          <p>Our paid plans are Starter, Standard and Pro. They differ in how much audio a band can keep. Every paid plan includes the whole band, up to 50 members as a fair-use limit; if your band needs more, email us. Guests never count as members.</p>
+          <p>Each band’s Plan &amp; Billing page shows the plans, what each one holds, and their current prices, monthly or yearly. Prices are in US dollars.</p>
+        </SubSection>
+
+        <SubSection title="Who can buy one">
+          <p>Only the band’s Owner can buy a plan, and you must be 18 or older to do it. For now, we only sell plans to customers with a billing address in the United States.</p>
+          <p>Payments are handled by Stripe. You enter your card on Stripe’s own pages, and we never see or store your card details.</p>
+        </SubSection>
+
+        <SubSection title="Renewal and canceling">
+          <p>A paid plan renews automatically, every month or every year, whichever you chose, until you cancel. Each renewal is charged to the card on file at the start of the new period. Before you pay, Plan &amp; Billing shows the price, how often the plan renews and how to cancel, and asks you to agree to it.</p>
+          <p>We’ll email you a reminder before a yearly plan renews.</p>
+          <p>You can cancel online at any time, without contacting us: open Plan &amp; Billing and choose Manage billing. Canceling stops the next renewal. The plan stays on until the end of the time you’ve paid for (see “Refunds” for yearly plans), and then the band moves to the Free plan.</p>
+          <p>Moving to a bigger plan takes effect right away, and you pay the difference for the rest of the current period. Moving to a smaller plan, or from yearly to monthly, takes effect at the end of the current period.</p>
+        </SubSection>
+
+        <SubSection title="Refunds">
+          <ul className="list-disc pl-5 space-y-1">
+            <li><span className="text-gray-100">Monthly plans</span> aren’t refunded. When you cancel, the plan runs to the end of the month you’ve paid for.</li>
+            <li><span className="text-gray-100">Yearly plans.</span> When you cancel, the plan runs to the end of the current month of your plan year, then ends. We refund the whole months left, as a share of what you actually paid for the year, after any discount and including any tax you paid. For example, if you cancel during the 4th month, we refund 8 of the 12 months.</li>
+            <li><span className="text-gray-100">Deleting a band.</span> Deleting a band ends its plan straight away. On a yearly plan, we refund its whole months left in the same way. On a monthly plan, there’s no refund.</li>
+          </ul>
+          <p>For anything else, such as a charge you think is a mistake, email {mail} and we’ll look at it case by case.</p>
+        </SubSection>
+
+        <SubSection title="If a payment fails">
+          <p>If a renewal payment fails, the band keeps its plan for 14 days while you update your card in Manage billing. If it still hasn’t been paid by then, the plan ends and the band moves to the Free plan.</p>
+        </SubSection>
+
+        <SubSection title="When a plan ends">
+          <p>When a paid plan or a free period ends, the band moves to the Free plan, or, if you already have a Free Band Portal, it can’t add anything new until it has a plan. Nothing is deleted, and everyone can still play everything. If the band holds more than the Free plan allows, it can’t add more until it’s back under the Free limits or has a plan.</p>
+          <p>A band with no plan that holds more than the Free plan allows, and that nobody in the band has used for 12 months, may be deleted, with everything in it. We’ll email its Owner 60, 30 and 7 days before. Choosing a plan, getting the band under the Free limits, or anyone in the band using it stops this.</p>
+        </SubSection>
+
+        <SubSection title="Handing a band over">
+          <p>If you hand a band to someone else, its plan stays with the band, but your card comes off it, and you won’t be charged for it again. The new Owner adds their own card in Manage billing before the next renewal.</p>
+        </SubSection>
+
+        <SubSection title="Price changes">
+          <p>We may change our prices. If a change affects your plan, we’ll email the band’s Owner at least 30 days before it applies, and the new price starts from your first renewal after that. If you don’t want to pay it, you can cancel before then.</p>
+        </SubSection>
+
+        <SubSection title="Taxes">
+          <p>Prices don’t include sales tax. Where sales tax applies, Stripe works it out from your billing address and adds it at checkout and to each renewal.</p>
+        </SubSection>
+
+        <SubSection title="Promotions and free periods">
+          <p>We sometimes offer promotion codes and discounts, or give a band a paid plan free for a while, for example bands that were here before paid plans started. Each one ends on the date we give, or after the number of months we give.</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>After a discount ends, your plan renews at its normal price unless you cancel. We show that price before you agree, and email you before the first charge at the normal price.</li>
+            <li>A free period needs no card and never turns into a paid plan by itself. When it ends, the band moves to the Free plan unless you’ve chosen a paid one.</li>
+            <li>Only one promotion code can be used on a plan at a time.</li>
+            <li>We can stop offering a code to new sign-ups at any time. If you’re already using it, it lasts as long as we said it would.</li>
+          </ul>
+        </SubSection>
       </Section>
 
       <Section title="Only upload what you have the rights to">
@@ -82,7 +151,7 @@ export function TermsOfService() {
       </Section>
 
       <Section title="Ending your use">
-        <p>You can stop using Practice Portal at any time, leave any band (unless you’re its Owner, in which case hand ownership on first), or ask us to delete your account at {mail}.</p>
+        <p>You can stop using Practice Portal at any time, leave any band (unless you’re its Owner, in which case hand ownership on first), or ask us to delete your account at {mail}. Deleting a band on a paid plan ends the plan (see “Refunds”).</p>
         <p>We may suspend or end your access, or remove content, if you break these terms, if we’re required to by law, or to protect the site or the people using it. Where it’s reasonable, we’ll tell you first and give you a chance to put things right.</p>
       </Section>
 
@@ -103,7 +172,7 @@ export function TermsOfService() {
       </Section>
 
       <Section title="Changes to these terms">
-        <p>We may update these terms. When we do, we’ll change the date at the top, and for significant changes we’ll also say so on the site. If you keep using Practice Portal after a change takes effect, you’re agreeing to the updated terms.</p>
+        <p>We may update these terms. When we do, we’ll change the date at the top, and for significant changes we’ll also say so on the site. If a change affects a paid plan you’re paying for, we’ll also email the band’s Owner before it takes effect. If you keep using Practice Portal after a change takes effect, you’re agreeing to the updated terms.</p>
       </Section>
 
       <Section title="Privacy">

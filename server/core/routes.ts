@@ -60,7 +60,7 @@ import {
 } from './billing/limits';
 import { cancelBeforeBandDelete } from './billing/lifecycle';
 import { adminBilling, endComp, extendComp, grantComp } from './billing/comps';
-import { billingPrecheck, getBilling, makeFreeBandPortal, openPortal, startCheckout, syncBilling } from './billing/handlers';
+import { billingPrecheck, cancelPlan, getBilling, makeFreeBandPortal, openPortal, startCheckout, syncBilling } from './billing/handlers';
 import { deleteMixerTemplate, listMixerTemplates, putMixerTemplate, setDefaultMixerTemplate } from './handlers/mixerTemplates';
 import { createNote, deleteNote, updateNote } from './handlers/notes';
 import { deleteSetlist, saveSetlist } from './handlers/setlists';
@@ -710,6 +710,18 @@ export const routes: RouteDef[] = [
     precheck: billingPrecheck,
     handler: syncBilling,
     errorMessage: 'Couldn’t refresh billing',
+  },
+  {
+    name: 'billing.cancel',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/cancel$/,
+    body: 'json',
+    maxBodyBytes: 1024,
+    precheck: billingPrecheck,
+    handler: cancelPlan,
+    errorMessage: 'Couldn’t cancel the plan',
   },
   {
     name: 'band.storage.read',

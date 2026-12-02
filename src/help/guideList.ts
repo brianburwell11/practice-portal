@@ -70,6 +70,12 @@ export const GUIDES: GuideInfo[] = [
     section: 'Managing your band',
   },
   {
+    slug: 'plans-and-billing',
+    title: 'Plans and billing',
+    summary: 'For Owners: the plans and prices, choosing, changing and canceling one, and refunds.',
+    section: 'Managing your band',
+  },
+  {
     slug: 'faq',
     title: 'Troubleshooting and FAQ',
     summary: 'No sound, can’t add a note, can’t see a band, and other common questions.',

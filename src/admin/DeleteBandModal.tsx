@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBandStore } from '../store/bandStore';
 import { useSongStore } from '../store/songStore';
@@ -29,6 +29,18 @@ export function DeleteBandModal({ band, onClose }: Props) {
 
   const plan = useSessionStore((s) => s.bands.find((b) => b.id === band.id)?.plan);
   const hasPlan = plan?.state === 'paid' || plan?.state === 'grace';
+  // Whether the plan is yearly decides the refund: only the Owner can read
+  // billing, so anyone else (a site admin) sees the sentence for both.
+  const [interval, setPlanInterval] = useState<'month' | 'year' | null>(null);
+  useEffect(() => {
+    if (!hasPlan) return;
+    let live = true;
+    fetch(`/api/bands/${band.id}/billing`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => { if (live && b?.subscription?.interval) setPlanInterval(b.subscription.interval); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [band.id, hasPlan]);
   const expected = `delete ${band.name}`;
   const canDelete = acknowledged && confirmation === expected && !deleting;
 
@@ -54,8 +66,8 @@ export function DeleteBandModal({ band, onClose }: Props) {
 
       onClose();
       navigate('/');
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError((err as Error).message);
       setDeleting(false);
     }
   };
@@ -70,7 +82,11 @@ export function DeleteBandModal({ band, onClose }: Props) {
         </p>
         {hasPlan && (
           <p>
-            Its {plan.name} plan is canceled now, with no refund for the rest of the period you’ve paid for.
+            {interval === 'year'
+              ? `Its yearly ${plan.name} plan ends now, and the whole months left after the current one are refunded to your card.`
+              : interval === 'month'
+                ? `Its monthly ${plan.name} plan ends now, with no refund for the rest of the month.`
+                : `Its ${plan.name} plan ends now. A yearly plan gets the whole months left after the current one refunded. A monthly plan isn’t refunded for the rest of the month.`}
           </p>
         )}
         <p className="text-red-400 font-medium">This action is irreversible.</p>

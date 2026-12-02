@@ -22,6 +22,7 @@ import { clearCache } from '../cache';
 import { sweepStripeEvents } from '../billing/webhook';
 import { addStorage } from '../billing/entitlements';
 import { sendCompReminders } from '../billing/comps';
+import { sweepLapsedBands } from '../billing/lapse';
 
 type Job = typeof schema.job.$inferSelect;
 
@@ -225,6 +226,11 @@ async function sweep(): Promise<void> {
     }
     const reminders = await sendCompReminders().catch((err) => { console.error('[worker] comp reminders failed:', err); return 0; });
     if (reminders) console.log(`[worker] sweep: ${reminders} comp reminder email(s)`);
+    const lapsed = await sweepLapsedBands().catch((err) => { console.error('[worker] lapsed bands failed:', err); return null; });
+    if (lapsed?.deleted) clearCache();
+    if (lapsed && (lapsed.emailed || lapsed.deleted || lapsed.reset)) {
+      console.log(`[worker] sweep: lapsed bands, ${lapsed.emailed} warning email(s), ${lapsed.deleted} deleted, ${lapsed.reset} back in use`);
+    }
     const events = await sweepStripeEvents();
     if (events) console.log(`[worker] sweep: ${events} Stripe event id(s) past 30 days`);
     const live = new Set((await db().select({ id: schema.job.id }).from(schema.job)).map((j) => j.id));

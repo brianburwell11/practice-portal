@@ -21,6 +21,8 @@ import { billingEnabled, webhookSecrets } from './stripe';
 import { syncSubscription } from './sync';
 import { alertSiteAdmins } from './lifecycle';
 import { sendDealEndingEmail } from './comps';
+import { applyYearlyRules, refuseNonUsCheckout } from './refunds';
+import { emailNonUsRefusal } from './lifecycle';
 
 /** Stripe's events are a few KB; anything near this isn't from Stripe. */
 export const MAX_WEBHOOK_BYTES = 1024 * 1024;
@@ -92,6 +94,36 @@ export function customerOf(event: Stripe.Event): string | null {
 
 const refuse = (status: number): CoreResponse => ({ status, body: {} });
 
+/** The ID of the event's object (a subscription, a Checkout Session). The only other field trusted. */
+function objectId(event: Stripe.Event): string | null {
+  const id = (event.data.object as { id?: unknown }).id;
+  return typeof id === 'string' ? id : null;
+}
+
+/**
+ * Refund rules, before the sync so the row shows their result. Each step
+ * re-fetches from Stripe and is safe to repeat (see refunds.ts); a Stripe
+ * error throws, the delivery fails, and Stripe sends it again.
+ *
+ *   checkout finished      a billing address outside the US: canceled, refunded in full
+ *   subscription changed   a yearly plan's cancel: ends this month, rest refunded;
+ *                          a refunded plan that was resumed ends again
+ */
+async function applyRefundRules(event: Stripe.Event, customer: string): Promise<void> {
+  const id = objectId(event);
+  if (!id) return;
+  if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+    const out = await refuseNonUsCheckout(id);
+    if (out.result === 'refused') {
+      console.warn(`[billing] ${event.id}: checkout from ${out.country} refused and refunded`);
+      await emailNonUsRefusal(customer);
+    }
+  } else if (event.type === 'customer.subscription.created' || event.type === 'customer.subscription.updated') {
+    const result = await applyYearlyRules(id, customer);
+    if (result === 'converted') console.log(`[billing] ${event.id}: yearly cancel set to month end and refunded`);
+  }
+}
+
 export async function stripeWebhook(req: CoreRequest): Promise<CoreResponse> {
   const ip = req.ip ?? 'unknown';
   if (isLimited('webhookBad', 'webhookBad', ip)) return refuse(429);
@@ -116,6 +148,7 @@ export async function stripeWebhook(req: CoreRequest): Promise<CoreResponse> {
   } else if (HANDLED_EVENTS.has(event.type)) {
     const customer = customerOf(event);
     if (customer) {
+      await applyRefundRules(event, customer);
       const result = await syncSubscription(customer);
       console.log(`[billing] ${event.type} ${event.id}: ${result}`);
       // The first full-price renewal after a deal: say so before it's charged.

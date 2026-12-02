@@ -88,8 +88,13 @@ export function fieldsFromSubscription(sub: Stripe.Subscription): SubscriptionFi
     stripeSubscriptionId: sub.id,
     tierId: parsed.tierId,
     status: sub.status,
-    currentPeriodEnd: toDate(item.current_period_end),
-    cancelAtPeriodEnd: sub.cancel_at_period_end,
+    // A plan set to end early (a yearly plan canceled mid-year ends at the
+    // end of that month) ends at cancel_at, before the period does.
+    currentPeriodEnd: sub.cancel_at && sub.cancel_at < item.current_period_end
+      ? toDate(sub.cancel_at) : toDate(item.current_period_end),
+    // In flexible billing mode the Portal's cancel sets cancel_at, not
+    // cancel_at_period_end, so either one means the plan is ending.
+    cancelAtPeriodEnd: sub.cancel_at_period_end || !!sub.cancel_at,
     discountEndsAt,
     amountCents: amount,
     interval: parsed.interval,

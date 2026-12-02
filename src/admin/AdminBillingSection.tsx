@@ -22,9 +22,22 @@ interface Discount {
   discountEndsAt: string;
 }
 
+/** A lapsed band (no plan, over the Free limits, unused a year) on its way to deletion. */
+interface Deletion {
+  bandId: string;
+  band: string;
+  slug: string;
+  deletesAt: string;
+  lastActiveAt: string;
+  over: ('songs' | 'members' | 'storage')[];
+  /** The last warning emailed (60, 30, 7 days), or null before the first goes out. */
+  notified: number | null;
+}
+
 interface AdminBilling {
   comps: Comp[];
   discounts: Discount[];
+  deletions?: Deletion[];
   revenue: { beforeDiscountsCents: number; afterDiscountsCents: number };
   tiers: { tierId: number; name: string }[];
 }
@@ -186,6 +199,26 @@ export function AdminBillingSection({ bands, onChanged }: {
               </ul>
             )}
             <p className="text-xs text-gray-500">Coupons and promotion codes are made in the Stripe Dashboard, never here.</p>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="font-semibold text-gray-200">Scheduled for deletion</h3>
+            {!data.deletions?.length ? <p className="text-sm text-gray-500">No lapsed bands scheduled for deletion.</p> : (
+              <ul className="divide-y divide-gray-800 rounded-lg border border-gray-800 text-sm">
+                {data.deletions.map((d) => (
+                  <li key={d.bandId} className="flex flex-wrap justify-between gap-2 px-3 py-2">
+                    <Link to={`/${d.slug}`} className="text-gray-100 hover:text-blue-300">{d.band}</Link>
+                    <span className="text-gray-400 tabular-nums">
+                      Deleted {date(d.deletesAt)}, over on {d.over.join(', ')}, unused since {date(d.lastActiveAt)}
+                      {d.notified === null ? ', first email within the hour' : `, ${d.notified}-day email sent`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-xs text-gray-500">
+              Bands with no plan or comp, over the Free limits and unused for a year. A comp, a plan, getting under the limits or any use takes a band off this list.
+            </p>
           </div>
         </>
       )}
