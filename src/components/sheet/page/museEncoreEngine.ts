@@ -23,6 +23,7 @@ import type { MasterScore } from 'muse-encore';
 import { zipSync } from 'fflate';
 import { extractEntries, isZip, scoreBytesToXml, UnsafeArchiveError } from '../../../utils/safeUnzip';
 import { splitMultiMeasureRests } from './multiMeasureRests';
+import { clampTranspose, MAX_TRANSPOSE, transposedKey } from '../transpose';
 
 export type ScoreSource =
   | { kind: 'musicxml'; xml: string }
@@ -77,10 +78,21 @@ interface InternalItem {
   visible(): boolean;
   pageBoundingRect(): { left(): number };
 }
+/** muse-encore internals used for the score's key (not part of its public API). */
+interface InternalStaff {
+  isPitchedStaff(tick: unknown): boolean;
+  /** Key signature at `tick`, in fifths, at concert pitch. */
+  concertKey(tick: unknown): number;
+}
 interface InternalScore {
   nstaves(): number;
+  staff(i: number): InternalStaff | null;
+  /** While locked, a command skips its own layout. */
+  lockUpdates(locked: boolean): void;
   style(): { spatium(): number };
   firstMeasure(): {
+    /** A Fraction; only passed back to the staff. */
+    tick(): unknown;
     system(): {
       pagePos(): { x(): number };
       leftMargin(): number;
@@ -91,6 +103,66 @@ interface InternalScore {
 }
 /** muse-encore's layout units per inch. */
 const UNITS_PER_INCH = 1200;
+/** MuseScore's interval table index of a perfect octave. */
+const PERFECT_OCTAVE = 25;
+
+/** What `loadScore` or `importScore` reads, already checked and unzipped. */
+type ScoreInput =
+  | { kind: 'mscz'; bytes: Uint8Array }
+  | { kind: 'musicxml'; bytes: Uint8Array };
+
+function toInput(source: ScoreSource): ScoreInput {
+  return source.kind === 'mscz'
+    ? { kind: 'mscz', bytes: sanitizeMscz(source.bytes, source.modified) }
+    : { kind: 'musicxml', bytes: new TextEncoder().encode(source.xml) };
+}
+
+function readScore(me: MuseEncore, input: ScoreInput): MasterScore | Promise<MasterScore> {
+  return input.kind === 'mscz' ? me.loadScore(input.bytes) : me.importScore(input.bytes, 'score.musicxml');
+}
+
+/** The key of the first pitched staff at the start, in fifths (C when there is none). */
+function startKey(score: MasterScore): number {
+  const s = score as unknown as InternalScore;
+  const tick = s.firstMeasure()?.tick();
+  if (tick === undefined) return 0;
+  for (let i = 0; i < s.nstaves(); i++) {
+    const staff = s.staff(i);
+    if (staff?.isPitchedStaff(tick)) return staff.concertKey(tick);
+  }
+  return 0;
+}
+
+/**
+ * Transposes the whole score by half steps with MuseScore's Transpose
+ * command: to the key, so notes are spelled for the new key, with key
+ * signatures and chord symbols; an octave by interval. Drum staves stay.
+ *
+ * The score must be laid out first (the command needs its systems), and
+ * again after: the command's own layout is skipped (updates locked), which
+ * saves a whole layout. Checked to draw exactly the same pages.
+ */
+function transposeScore(me: MuseEncore, score: MasterScore, semitones: number): void {
+  if (semitones === 0) return;
+  const octave = Math.abs(semitones) === MAX_TRANSPOSE;
+  const internal = score as unknown as InternalScore;
+  internal.lockUpdates(true);
+  try {
+    const { allSelected } = me.prepareTransposeSelection(score);
+    me.transposeSelection(score, {
+      mode: octave ? me.TransposeMode.BY_INTERVAL : me.TransposeMode.TO_KEY,
+      direction: semitones > 0 ? me.TransposeDirection.UP : me.TransposeDirection.DOWN,
+      key: transposedKey(startKey(score), semitones),
+      interval: PERFECT_OCTAVE,
+      needTransposeKeys: true,
+      needTransposeChordNames: true,
+      // Easier to read at sight: F, not E sharp.
+      needTransposeDoubleSharpsFlats: false,
+    }, allSelected);
+  } finally {
+    internal.lockUpdates(false);
+  }
+}
 
 /** Rectangle of one written measure, in inches from the top left of its page. */
 export interface MeasureRect {
@@ -153,29 +225,83 @@ export class ScoreEngine {
   private rects: (MeasureRect | null)[] | null = null;
 
   private readonly me: MuseEncore;
-  private readonly score: MasterScore;
+  private readonly input: ScoreInput;
+  private score: MasterScore;
+  private layout: ScoreLayout;
+  private hidden: ReadonlySet<number> = new Set();
+  /** Half steps the score is transposed by, and the latest asked for. */
+  private semitones = 0;
+  private wantedSemitones = 0;
   readonly timings: EngineTimings;
 
-  private constructor(me: MuseEncore, score: MasterScore, timings: EngineTimings) {
+  private constructor(me: MuseEncore, input: ScoreInput, score: MasterScore, layout: ScoreLayout, timings: EngineTimings) {
     this.me = me;
+    this.input = input;
     this.score = score;
+    this.layout = layout;
     this.timings = timings;
   }
 
-  /** Opens a score and lays it out. */
-  static async open(source: ScoreSource, layout: ScoreLayout): Promise<ScoreEngine> {
+  /** Opens a score, transposed by `semitones` half steps, and lays it out. */
+  static async open(source: ScoreSource, layout: ScoreLayout, semitones = 0): Promise<ScoreEngine> {
     const { me, fontsMs } = await loadEngine();
     const t0 = performance.now();
-    const score = source.kind === 'mscz'
-      ? me.loadScore(sanitizeMscz(source.bytes, source.modified))
-      : await me.importScore(new TextEncoder().encode(source.xml), 'score.musicxml');
+    const input = toInput(source);
+    const score = await readScore(me, input);
     const t1 = performance.now();
+    const n = clampTranspose(semitones);
+    ScoreEngine.layOut(me, score, layout, n, new Set());
+    const t2 = performance.now();
+    const engine = new ScoreEngine(me, input, score, layout, { fontsMs, importMs: t1 - t0, layoutMs: t2 - t1 });
+    engine.layoutKey = ScoreEngine.keyOf(layout);
+    engine.semitones = n;
+    engine.wantedSemitones = n;
+    return engine;
+  }
+
+  /** Lays out a freshly read score: transposed, then with the hidden parts hidden. */
+  private static layOut(me: MuseEncore, score: MasterScore, layout: ScoreLayout, semitones: number, hidden: ReadonlySet<number>): void {
     ScoreEngine.applyLayoutMode(me, score, layout);
     me.layoutScore(score);
-    const t2 = performance.now();
-    const engine = new ScoreEngine(me, score, { fontsMs, importMs: t1 - t0, layoutMs: t2 - t1 });
-    engine.layoutKey = ScoreEngine.keyOf(layout);
-    return engine;
+    if (semitones === 0 && hidden.size === 0) return;
+    // Transposed with every part shown: hiding first changes how hidden parts are spelled.
+    transposeScore(me, score, semitones);
+    score.parts().forEach((p, i) => p.setShow(!hidden.has(i)));
+    me.layoutScore(score);
+  }
+
+  /** Half steps the score is shown transposed by. */
+  get transposition(): number {
+    return this.semitones;
+  }
+
+  /** The latest transposition asked for: the same, or one still being read in. */
+  get wantedTransposition(): number {
+    return this.wantedSemitones;
+  }
+
+  /**
+   * Transposes the score by `semitones` half steps from as written (0 puts
+   * it back), keeping the hidden parts and the layout. Reads the score again
+   * from the file rather than undoing the last transposition, because
+   * MuseScore's undo can respell chord symbols (C sharp comes back D flat).
+   *
+   * Resolves true when the score changed and needs drawing again; false when
+   * nothing changed, or a later call took over while this one was reading.
+   */
+  async setTransposition(semitones: number): Promise<boolean> {
+    const n = clampTranspose(semitones);
+    if (n === this.wantedSemitones) return false;
+    this.wantedSemitones = n;
+    const t0 = performance.now();
+    const score = await readScore(this.me, this.input);
+    if (this.wantedSemitones !== n) return false;
+    ScoreEngine.layOut(this.me, score, this.layout, n, this.hidden);
+    this.score = score;
+    this.semitones = n;
+    this.timings.layoutMs = performance.now() - t0;
+    this.invalidate();
+    return true;
   }
 
   private static applyLayoutMode(me: MuseEncore, score: MasterScore, layout: ScoreLayout): boolean {
@@ -194,6 +320,7 @@ export class ScoreEngine {
     const t0 = performance.now();
     ScoreEngine.applyLayoutMode(this.me, this.score, layout);
     this.timings.layoutMs = performance.now() - t0;
+    this.layout = layout;
     this.layoutKey = key;
     this.invalidate();
     return true;
@@ -394,6 +521,7 @@ export class ScoreEngine {
 
   /** Hides the parts at these indices (instrument order), shows the rest, and lays out again. */
   setHiddenParts(hiddenIndices: ReadonlySet<number>): boolean {
+    this.hidden = new Set(hiddenIndices);
     let changed = false;
     this.score.parts().forEach((p, i) => {
       const show = !hiddenIndices.has(i);

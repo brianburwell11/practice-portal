@@ -121,6 +121,11 @@ export default function PracticingASong() {
           <li>
             The gear button sets how it scrolls, the spacing, whether the playhead shows, and the zoom (60% to 150%).
           </li>
+          <li>
+            <Ui>Transpose</Ui>, in the gear menu and in full screen, moves all the parts up or down by half steps, up
+            to an octave. Click the number to go back to as written. Only the sheet music changes, not the audio, and
+            each song opens as written.
+          </li>
           <li>If you scroll the music yourself, it stops following until the song catches up.</li>
         </Bullets>
         <p>Your choice of parts and these settings are remembered on this device.</p>

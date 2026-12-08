@@ -20,6 +20,7 @@ import { useLoopSpans } from './useLoopSpans';
 import type { ContinuousPanel, PartInfo } from './EngravedStripRenderer';
 import { placePanel, type PanelBox } from './continuousPanelPlacement';
 import { PartsMenu } from './PartsMenu';
+import { TransposeControl } from './TransposeControl';
 
 // Drawn by MuseScore's own engraving engine, loaded on demand.
 const EngravedStripRenderer = lazy(() => import('./EngravedStripRenderer').then((m) => ({ default: m.EngravedStripRenderer })));
@@ -126,6 +127,8 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
   const [parts, setParts] = useState<PartInfo[]>([]);
   /** Subset of part ids the user has hidden. Empty = show all. */
   const [hiddenPartIds, setHiddenPartIds] = useState<Set<string>>(new Set());
+  /** Half steps the sheet music is transposed by (not the audio). Not saved: each song opens as written. */
+  const [transpose, setTranspose] = useState(0);
   // Full screen open state is shared: on phones the transport's sheet music button opens it.
   const fullViewOpen = useSheetMusicStore((s) => s.fullViewOpen);
   const setFullViewOpen = useSheetMusicStore((s) => s.setFullViewOpen);
@@ -138,6 +141,10 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
    *  the strip loading behind the overlay. Mouse-driven screens keep it, so
    *  closing full screen there is instant. */
   const touchScreen = useMediaQuery('(pointer: coarse)');
+  // The strip under an open full screen view isn't seen, so it waits and
+  // catches up on close, rather than transposing a second score each click.
+  const [stripTranspose, setStripTranspose] = useState(transpose);
+  if (!fullViewOpen && stripTranspose !== transpose) setStripTranspose(transpose);
   // Close it if the panel goes away (an editor opened), so it doesn't pop up again later.
   useEffect(() => () => setFullViewOpen(false), [setFullViewOpen]);
   const fullViewOpenRef = useRef(false);
@@ -285,6 +292,7 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
   useEffect(() => {
     setParts([]);
     setHiddenPartIds(new Set());
+    setTranspose(0);
     setUnfolded([]);
     const songId = song?.id;
     const saved = songId ? loadSheetMusicSongState(songId) : null;
@@ -696,6 +704,8 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
         parts={parts}
         hiddenPartIds={hiddenPartIds}
         onHiddenPartIdsChange={setHiddenPartIds}
+        transpose={transpose}
+        onTransposeChange={setTranspose}
         onParts={handleParts}
         repeatAfterDcDs={song.repeatAfterDcDs ?? false}
         onClose={closeFullView}
@@ -869,6 +879,18 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
                   </div>
                 </div>
 
+                {/* Transpose */}
+                <div className="mb-2">
+                  <div className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">Transpose</div>
+                  <TransposeControl
+                    value={transpose}
+                    onChange={setTranspose}
+                    buttonClass="px-2 py-0.5 rounded bg-gray-800 text-gray-300 hover:bg-gray-700"
+                    stretch
+                  />
+                  <div className="mt-1 text-[10px] text-gray-500">Sheet music only. The audio stays in its key.</div>
+                </div>
+
                 {/* Zoom */}
                 <div>
                   <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide text-gray-500">
@@ -923,6 +945,7 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
               onBeatXs={handleBeatXs}
               visiblePartIds={visiblePartIds}
               repeatAfterDcDs={song?.repeatAfterDcDs ?? false}
+              transpose={stripTranspose}
               loopSpans={loopSpans}
             />
           </Suspense>
