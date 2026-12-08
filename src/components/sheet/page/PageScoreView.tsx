@@ -10,6 +10,7 @@ import { LOOP_SHADE, spanEdges } from '../loopSpans';
 import { scoreCanvasDpr } from '../canvasScale';
 import type { PartInfo } from '../EngravedStripRenderer';
 import { fetchSongScore, preloadScoreEngine, ScoreEngine, scorePartIds, type MeasureRect, type SongScoreFiles } from './museEncoreEngine';
+import { useEngineTransposition } from '../useEngineTransposition';
 
 const CSS_DPI = 96;
 /** Canvas tiles are at most this tall (CSS px), so a long page never needs one huge bitmap. */
@@ -41,6 +42,8 @@ interface Props {
   /** The score's parts, once it has loaded. */
   onParts?: (parts: PartInfo[]) => void;
   repeatAfterDcDs?: boolean;
+  /** Half steps to transpose the sheet music by (the audio doesn't change). */
+  transpose?: number;
   /** 'page': MuseScore's own pages. 'fit-width': re-wrapped to the screen. 'auto': pages unless narrow. */
   layoutMode?: PageLayoutMode;
 }
@@ -89,7 +92,7 @@ interface Anchor {
  * The cursor comes from the same `useScorePosition` as the scrolling strip,
  * so the two always agree.
  */
-export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs = false, layoutMode = 'auto' }: Props) {
+export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs = false, transpose = 0, layoutMode = 'auto' }: Props) {
   const audio = useAudioEngine();
   const playing = useTransportStore((s) => s.playing);
   const zoom = useSheetMusicStore((s) => s.pageZoom);
@@ -104,8 +107,10 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
   const partIdsRef = useRef<string[]>([]);
   const onPartsRef = useRef(onParts);
   useEffect(() => { onPartsRef.current = onParts; }, [onParts]);
-  /** Bumped when hidden parts change the layout. */
-  const [partsLayout, setPartsLayout] = useState(0);
+  /** Bumped when hidden parts or a transposition change the layout. */
+  const [scoreLayout, setScoreLayout] = useState(0);
+  const transposeRef = useRef(transpose);
+  useEffect(() => { transposeRef.current = transpose; }, [transpose]);
 
   const [engine, setEngine] = useState<ScoreEngine | null>(null);
   const [unfolded, setUnfolded] = useState<UnfoldedStep[]>([]);
@@ -163,7 +168,8 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
           structureRef.current = null;
           setUnfolded([]);
         }
-        const e = await ScoreEngine.open(source, { mode: 'page' });
+        // Already transposed (in the strip): drawn that way from the start.
+        const e = await ScoreEngine.open(source, { mode: 'page' }, transposeRef.current);
         if (cancelled) return;
         const ids = scorePartIds(xml);
         partIdsRef.current = ids;
@@ -197,9 +203,12 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
       if (hiddenPartIds?.has(id)) hidden.add(i);
     }
     if (hidden.size >= count) hidden.clear();
-    if (engine.setHiddenParts(hidden)) setPartsLayout((n) => n + 1);
+    if (engine.setHiddenParts(hidden)) setScoreLayout((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, hiddenKey]);
+
+  // Transpose (reads the score again, so it's laid out and drawn again).
+  useEngineTransposition(engine, transpose, () => setScoreLayout((n) => n + 1));
 
   // Re-run the unfold when the per-song repeat setting flips.
   useEffect(() => {
@@ -257,7 +266,7 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
       if (old && !anchorRef.current) anchorRef.current = anchorAt(old, viewport.scrollTop, viewport.scrollTop);
       return { mode, scale, pages, width: contentWidth, height: y, measures };
     });
-  }, [engine, width, zoom, layoutMode, partsLayout]);
+  }, [engine, width, zoom, layoutMode, scoreLayout]);
 
   // After a re-layout, put the measure that was in view back where it was.
   useLayoutEffect(() => {

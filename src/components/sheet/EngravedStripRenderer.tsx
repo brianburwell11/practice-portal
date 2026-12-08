@@ -3,6 +3,7 @@ import { parseMusicXML, unfold, type MusicXMLStructure, type UnfoldedStep } from
 import { scoreCanvasDpr } from './canvasScale';
 import { LOOP_SHADE, spanEdges, type LoopSpan } from './loopSpans';
 import { fetchSongScore, preloadScoreEngine, ScoreEngine, scorePartIds, type SongScoreFiles } from './page/museEncoreEngine';
+import { useEngineTransposition } from './useEngineTransposition';
 
 /** Canvas tiles: the continuous line is far wider than one canvas may be. */
 const TILE_CSS_PX = 1024;
@@ -60,6 +61,8 @@ interface Props {
   onUnfoldedOrder?: (steps: UnfoldedStep[]) => void;
   visiblePartIds?: Set<string>;
   repeatAfterDcDs?: boolean;
+  /** Half steps to transpose the sheet music by (the audio doesn't change). */
+  transpose?: number;
   /** The A/B loop's measures, shaded gold. */
   loopSpans?: readonly LoopSpan[];
   /** Where a written measure's `beats` even parts start, in scroll-host content px (null where unknown). */
@@ -103,6 +106,7 @@ export function EngravedStripRenderer({
   onBeatXs,
   visiblePartIds,
   repeatAfterDcDs = false,
+  transpose = 0,
   loopSpans,
 }: Props) {
   const scrollHostRef = useRef<HTMLDivElement | null>(null);
@@ -115,6 +119,10 @@ export function EngravedStripRenderer({
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
   const [hostWidth, setHostWidth] = useState(0);
+  /** Bumped when a transposition re-reads the score, so it's laid out and drawn again. */
+  const [transposeRev, setTransposeRev] = useState(0);
+  const transposeRef = useRef(transpose);
+  useLayoutEffect(() => { transposeRef.current = transpose; });
 
   // Keep the latest callbacks without re-running effects when they change.
   const cb = useRef({ onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder, onBeatXs });
@@ -160,7 +168,8 @@ export function EngravedStripRenderer({
           structureRef.current = null;
           cb.current.onUnfoldedOrder?.([]);
         }
-        const e = await ScoreEngine.open(source, { mode: 'line' });
+        // Already transposed (in full screen): drawn that way from the start.
+        const e = await ScoreEngine.open(source, { mode: 'line' }, transposeRef.current);
         if (cancelled) return;
         const ids = scorePartIds(xml);
         const parts = e.parts().map((p, i) => ({
@@ -193,7 +202,10 @@ export function EngravedStripRenderer({
     }
   }, [repeatAfterDcDs, status]);
 
-  // Lay out (zoom, hidden parts) and publish the geometry.
+  // Transpose (reads the score again, so it's laid out and drawn again).
+  useEngineTransposition(engine, transpose, () => setTransposeRev((n) => n + 1));
+
+  // Lay out (zoom, hidden parts, transposition) and publish the geometry.
   const visibleKey = visiblePartIds ? Array.from(visiblePartIds).sort().join('|') : '';
   useEffect(() => {
     if (!engine) return;
@@ -235,7 +247,7 @@ export function EngravedStripRenderer({
 
     setLayout({ scale, dpr, top: bounds.top, widthPx: Math.ceil(page.width * scale), heightPx, xs });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, zoom, visibleKey, leadingPadPx]);
+  }, [engine, zoom, visibleKey, leadingPadPx, transposeRev]);
 
   useEffect(() => {
     const callbacks = cb.current;

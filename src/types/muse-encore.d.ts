@@ -114,6 +114,37 @@ declare module 'muse-encore' {
     tick: number,
   ): { page: number; x: number; y: number; width: number; height: number } | null;
 
+  /** MuseScore's TransposeMode and TransposeDirection (runtime enums in muse-encore). */
+  export const TransposeMode: { readonly TO_KEY: 0; readonly BY_INTERVAL: 1; readonly DIATONICALLY: 2 };
+  export type TransposeMode = 0 | 1 | 2 | 3;
+  export const TransposeDirection: { readonly UP: 0; readonly DOWN: 1; readonly CLOSEST: 2 };
+  export type TransposeDirection = 0 | 1 | 2 | 3;
+
+  /** MuseScore's Transpose dialog settings. */
+  export interface TransposeOptions {
+    mode: TransposeMode;
+    direction: TransposeDirection;
+    /** Target key in fifths (-7 = C flat … 7 = C sharp), for TO_KEY. */
+    key: number;
+    /** Index into MuseScore's interval table (25 = perfect octave), for BY_INTERVAL. */
+    interval: number;
+    needTransposeKeys: boolean;
+    needTransposeChordNames: boolean;
+    needTransposeDoubleSharpsFlats: boolean;
+  }
+
+  export interface TransposeSelectionInfo {
+    /** Nothing was selected, so the whole score was; pass to `transposeSelection` to clear it after. */
+    allSelected: boolean;
+    rangeSelection: boolean;
+    hasChordNames: boolean;
+  }
+
+  /** Selects the whole score when nothing is selected, like MuseScore's Transpose dialog. */
+  export function prepareTransposeSelection(score: MasterScore): TransposeSelectionInfo;
+  /** Transposes the selection (an undoable command). False if a note went out of range. */
+  export function transposeSelection(score: MasterScore, options: TransposeOptions, allSelected?: boolean): boolean;
+
   /** The measure's rectangle (inches from its page's top left; the height of its system). */
   export function playalongMeasureBounds(
     score: MasterScore,

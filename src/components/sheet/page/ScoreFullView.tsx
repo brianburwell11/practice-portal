@@ -7,6 +7,7 @@ import { NotesLayer } from '../../notes/NotesLayer';
 import { CompactTransport } from '../../transport/CompactTransport';
 import type { PartInfo } from '../EngravedStripRenderer';
 import { PartsMenu } from '../PartsMenu';
+import { TransposeControl } from '../TransposeControl';
 import { PageScoreView, type PageLayoutMode } from './PageScoreView';
 import type { SongScoreFiles } from './museEncoreEngine';
 
@@ -16,6 +17,9 @@ interface Props {
   parts: PartInfo[];
   hiddenPartIds: ReadonlySet<string>;
   onHiddenPartIdsChange: (hidden: Set<string>) => void;
+  /** Half steps the sheet music is transposed by (shared with the strip). */
+  transpose: number;
+  onTransposeChange: (semitones: number) => void;
   /** The score's parts as the page view finds them (on phones the strip isn't there to). */
   onParts?: (parts: PartInfo[]) => void;
   repeatAfterDcDs: boolean;
@@ -37,7 +41,7 @@ const isTouchScreen = () => typeof window !== 'undefined' && window.matchMedia('
  * Key presses aren't swallowed, so the player's shortcuts (space, loop keys)
  * still work while it's open; Escape closes it.
  */
-export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPartIdsChange, onParts, repeatAfterDcDs, onClose }: Props) {
+export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPartIdsChange, transpose, onTransposeChange, onParts, repeatAfterDcDs, onClose }: Props) {
   const [layout, setLayout] = useState<PageLayoutMode>('auto');
   const [touch] = useState(isTouchScreen);
   const zoom = useSheetMusicStore((s) => s.pageZoom);
@@ -105,6 +109,10 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
           <button className={`${btn} w-14 tabular-nums`} onClick={() => setZoom(1)} title="Fit" data-help="Fit to the screen">{Math.round(zoom * 100)}%</button>
           <button className={btn} onClick={() => setZoom(zoom * 1.15)} aria-label="Zoom in" data-help="Zoom in">+</button>
         </div>
+        <div className="flex items-center gap-1 text-xs text-gray-400" title="Transpose the sheet music (the audio stays in its key)">
+          <span className="hidden sm:inline" aria-hidden="true">Transpose</span>
+          <TransposeControl value={transpose} onChange={onTransposeChange} buttonClass={btn} />
+        </div>
         <button
           className={`${btn} ${invert ? 'bg-blue-600 text-accent-ink hover:bg-blue-500' : ''}`}
           onClick={() => setInvert(!invert)}
@@ -129,7 +137,7 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
       </div>
 
       <div className="relative min-h-0 flex-1">
-        <PageScoreView files={files} hiddenPartIds={hiddenPartIds} onParts={onParts} repeatAfterDcDs={repeatAfterDcDs} layoutMode={layout} />
+        <PageScoreView files={files} hiddenPartIds={hiddenPartIds} onParts={onParts} repeatAfterDcDs={repeatAfterDcDs} transpose={transpose} layoutMode={layout} />
         <NotesLayer overlay />
       </div>
 
