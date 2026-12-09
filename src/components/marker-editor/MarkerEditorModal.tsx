@@ -51,6 +51,15 @@ export function MarkerEditorModal() {
   const hasScore = !!songScoreFiles(currentBand?.id, selectedSong)?.mxlUrl;
   const canShowScore = hasScore && wide && !coarse && !onComplete;
   const showScore = canShowScore && showScorePref;
+  // Link (in a measure badge's popover) waits for a click on a score measure.
+  const linkingScore = useMarkerEditorStore((s) => s.linkingScore);
+  const setLinkingScore = useMarkerEditorStore((s) => s.setLinkingScore);
+  useEffect(() => {
+    if (!linkingScore) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setLinkingScore(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [linkingScore, setLinkingScore]);
   // Bumped when S/M/B fire from the keyboard so the matching pad lights up.
   const [pulses, setPulses] = useState({ section: 0, measure: 0, beat: 0 });
 
@@ -431,7 +440,15 @@ export function MarkerEditorModal() {
           when rows exceed that space; `min-h-0` keeps the flex child
           from growing past its parent and pushing the page taller. */}
       {showScore && (
-        <div className="mt-1">
+        <div className={`mt-1 ${linkingScore ? 'rounded-lg ring-2 ring-red-500 [&_*]:!cursor-crosshair' : ''}`}>
+          {linkingScore && (
+            <div className="flex items-center gap-2 px-3 py-1 text-xs text-red-200" aria-live="polite">
+              <span className="flex-1">Click the measure to show here.</span>
+              <button className="px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200" onClick={() => setLinkingScore(false)}>
+                Cancel
+              </button>
+            </div>
+          )}
           <ScrollingScore inEditor />
         </div>
       )}

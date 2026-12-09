@@ -15,6 +15,8 @@ import { markersToSeconds } from '../../audio/tempoUtils';
 import { autoLabelSection, findEnclosingSectionIndex, getSectionRange } from '../../audio/tapMapUtils';
 import { useNotesStore, NOTE_COLOR } from '../../store/notesStore';
 import { useNotePermissions } from '../../hooks/useNotePermissions';
+import { tapScoreMeasures } from '../sheet/scoreJumps';
+import { ScoreLinkFields } from '../marker-editor/ScoreLinkFields';
 
 /** Detect coarse pointer (touch device) */
 const isCoarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
@@ -113,6 +115,12 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
   const displayTapMap: TapMapEntry[] | undefined = markerEditorOpen
     ? editorTapMap
     : selectedSong?.tapMap;
+  // Beat map editor: each measure marker is numbered by the score measure it shows.
+  const editorScoreOrder = useMarkerEditorStore((s) => s.scoreOrder);
+  const tapNumbers = useMemo(
+    () => (markerEditorOpen ? tapScoreMeasures(editorTapMap, editorScoreOrder) : null),
+    [markerEditorOpen, editorTapMap, editorScoreOrder],
+  );
 
   // What a screen reader hears for the position slider: whole seconds, so
   // playback doesn't change it many times a second, and the section.
@@ -421,6 +429,53 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
 
   const [cursorStyle, setCursorStyle] = useState<string>('pointer');
 
+  // Measure badges as last drawn (canvas px), for clicks: one opens the
+  // score link popover for its tap.
+  const badgesRef = useRef<{ index: number; left: number; right: number; top: number; bottom: number }[]>([]);
+  const badgeClickRef = useRef(false);
+  const [linkPopover, setLinkPopover] = useState<{ entryIndex: number; x: number; y: number } | null>(null);
+  const hitTestBadge = useCallback(
+    (x: number, y: number): { index: number; x: number; y: number } | null => {
+      if (!markerEditorOpen) return null;
+      const slop = isCoarse ? 8 : 2;
+      const b = badgesRef.current.find((b) => x >= b.left - slop && x <= b.right + slop && y >= b.top - slop && y <= b.bottom + slop);
+      return b ? { index: b.index, x: (b.left + b.right) / 2, y: b.bottom + 4 } : null;
+    },
+    [markerEditorOpen],
+  );
+
+  // Close the link popover if the editor closes or its tap goes, and on
+  // outside click (keeping a typed number) or Escape (dropping it).
+  useEffect(() => {
+    if (!linkPopover) return;
+    const entry = markerEditorOpen ? editorTapMap[linkPopover.entryIndex] : undefined;
+    if (!entry || entry.type === 'beat') {
+      setLinkPopover(null);
+      return;
+    }
+    const onDown = (ev: PointerEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (target && target.closest('[data-score-link-popover]')) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.closest('[data-score-link-popover]')) active.blur();
+      setLinkPopover(null);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setLinkPopover(null);
+    };
+    // Listen from the next tick: the pointerdown that opened the popover is
+    // still on its way up to window when this effect runs.
+    const timer = window.setTimeout(() => {
+      window.addEventListener('pointerdown', onDown);
+      window.addEventListener('keydown', onKey);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [linkPopover, markerEditorOpen, editorTapMap]);
+
   // Right-click context menu for changing a tapMap entry's type. Only
   // active while the marker editor is open. Position is in container-
   // relative pixels so the popup stays pinned to the waveform.
@@ -582,6 +637,18 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
       // tapMap editor is open. Entry hits supersede the generic
       // click-to-seek so markers can be selected/dragged without
       // the playhead jumping.
+      // A measure badge (mid-height on its line) opens the link popover
+      // rather than picking up the marker.
+      const badgeHit = hitTestBadge(x, y);
+      if (badgeHit) {
+        e.preventDefault();
+        setMarkerSelectedIndex(badgeHit.index);
+        engine.seek(editorTapMap[badgeHit.index].time);
+        setLinkPopover({ entryIndex: badgeHit.index, x: badgeHit.x, y: badgeHit.y });
+        badgeClickRef.current = true;
+        return;
+      }
+
       const editorHit = hitTestEditorEntry(x);
       if (editorHit !== null) {
         e.preventDefault();
@@ -653,7 +720,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
         setLoopSelectTick((n) => n + 1);
       }, LONG_PRESS_MS);
     },
-    [hitTestEditorEntry, hitTestLoopMarker, hitTestLyricMarker, hitTestChordMarker, hitTestNote, editorTapMap, lyricsLines, editorChords, notes, canEditNote, setMarkerSelectedIndex, effectiveViewDuration, viewStart, duration, snapLoopEdge, cancelLoopSelect, markerEditorOpen],
+    [engine, hitTestBadge, hitTestEditorEntry, hitTestLoopMarker, hitTestLyricMarker, hitTestChordMarker, hitTestNote, editorTapMap, lyricsLines, editorChords, notes, canEditNote, setMarkerSelectedIndex, effectiveViewDuration, viewStart, duration, snapLoopEdge, cancelLoopSelect, markerEditorOpen],
   );
 
   const handlePointerMove = useCallback(
@@ -792,6 +859,8 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
         setHoveredNote(noteHit);
         if (noteHit) {
           setCursorStyle('grab');
+        } else if (hitTestBadge(x, e.clientY - rect.top)) {
+          setCursorStyle('pointer');
         } else if (editorIdx !== null || lyricIdx !== null || chordIdx !== null || hit) {
           setCursorStyle('col-resize');
         } else {
@@ -800,12 +869,18 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
         setHoveredTime(findSnapMarker(x));
       }
     },
-    [draggingMarker, findSnapMarker, hitTestEditorEntry, hitTestLoopMarker, hitTestLyricMarker, hitTestChordMarker, hitTestNote, pixelToSeconds, duration, engine, loopA, loopB, clampViewStart, isZoomed, effectiveViewDuration, setFollowPlayhead, chordGrid, chordSnap, cancelLoopSelect, snapLoopEdge],
+    [draggingMarker, findSnapMarker, hitTestBadge, hitTestEditorEntry, hitTestLoopMarker, hitTestLyricMarker, hitTestChordMarker, hitTestNote, pixelToSeconds, duration, engine, loopA, loopB, clampViewStart, isZoomed, effectiveViewDuration, setFollowPlayhead, chordGrid, chordSnap, cancelLoopSelect, snapLoopEdge],
   );
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       pointersRef.current.delete(e.pointerId);
+
+      // A badge click doesn't seek.
+      if (badgeClickRef.current) {
+        badgeClickRef.current = false;
+        return;
+      }
 
       // End pinch
       if (pinchStartRef.current) {
@@ -1111,6 +1186,18 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
           ? { start: Math.min(sel.anchor, sel.current), end: Math.max(sel.anchor, sel.current) }
           : markerEditorOpen ? markerRange : null;
 
+        // The selected measure, from its marker to the next one, shaded.
+        const sel0 = markerEditorOpen && markerSelectedIndex !== null ? tapMap[markerSelectedIndex] : undefined;
+        if (sel0 && sel0.type !== 'beat' && markerSelectedIndex !== null) {
+          const end = tapMap.slice(markerSelectedIndex + 1).find((e) => e.type !== 'beat')?.time ?? duration;
+          const x0 = toPixel(sel0.time);
+          const x1 = toPixel(end);
+          if (x1 > 0 && x0 < width) {
+            ctx.fillStyle = 'rgba(96, 165, 250, 0.18)';
+            ctx.fillRect(x0, 0, x1 - x0, height);
+          }
+        }
+
         for (let i = 0; i < tapMap.length; i++) {
           const entry = tapMap[i];
           // Substitute the live drag time for whichever entry is
@@ -1169,6 +1256,47 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
             ctx.fillStyle = '#f59e0b';
             ctx.fillText(label, labelX + 1, 3);
           }
+        }
+
+        // Beat map editor: the score measure number on each measure marker,
+        // in a badge across its line at mid-height. Badges that would
+        // overlap the one before are left out when zoomed out, except
+        // selected and linked ones.
+        if (tapNumbers) {
+          ctx.font = '600 11px ui-monospace, monospace';
+          ctx.textBaseline = 'middle';
+          ctx.textAlign = 'center';
+          const BADGE_H = 24;
+          const cy = height / 2;
+          let lastRight = -Infinity;
+          badgesRef.current = [];
+          for (let i = 0; i < tapMap.length; i++) {
+            const entry = tapMap[i];
+            const n = tapNumbers[i];
+            if (n === null || n === undefined) continue;
+            const t = dragEditorEntryRef.current?.index === i ? dragEditorEntryRef.current.time : entry.time;
+            const x = toPixel(t);
+            const text = String(n);
+            const w = Math.max(BADGE_H, ctx.measureText(text).width + 6);
+            if (x + w / 2 < 0 || x - w / 2 > width) continue;
+            const selected = markerSelectedIndex === i;
+            const linked = entry.scoreMeasure !== undefined;
+            if (x - w / 2 < lastRight + 1 && !selected && !linked) continue;
+            lastRight = x + w / 2;
+            badgesRef.current.push({ index: i, left: x - w / 2, right: x + w / 2, top: cy - w / 2, bottom: cy + w / 2 });
+            ctx.beginPath();
+            ctx.arc(x, cy, w / 2, 0, Math.PI * 2);
+            // Linked to a score measure by hand: solid red, unlike any automatic badge.
+            ctx.fillStyle = linked ? '#dc2626' : 'rgba(17, 24, 39, 0.92)';
+            ctx.fill();
+            ctx.lineWidth = selected ? 2 : 1;
+            ctx.strokeStyle = selected ? '#60a5fa' : linked ? '#fca5a5' : entry.type === 'section' ? '#f59e0b' : 'rgba(229, 231, 235, 0.6)';
+            ctx.stroke();
+            ctx.fillStyle = linked ? '#ffffff' : entry.type === 'section' ? '#fbbf24' : '#e5e7eb';
+            ctx.fillText(text, x, cy + 0.5);
+          }
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
         }
       } else if (selectedSong) {
         const markers = markersToSeconds(selectedSong.markers, selectedSong.tempoMap, selectedSong.beatOffset);
@@ -1275,7 +1403,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
         }
       }
     },
-    [selectedSong, displayTapMap, markerEditorOpen, markerSelectedIndex, markerRange, lyricsEditorOpen, lyricsLines, chordsEditorOpen, editorChords, chordDragTick, notes, noteDragTick, editorDragTick],
+    [selectedSong, duration, displayTapMap, tapNumbers, markerEditorOpen, markerSelectedIndex, markerRange, lyricsEditorOpen, lyricsLines, chordsEditorOpen, editorChords, chordDragTick, notes, noteDragTick, editorDragTick],
   );
 
   // Draw main canvas (viewport-relative)
@@ -1654,6 +1782,31 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
             </div>
           );
         })()}
+        {linkPopover && createPortal(
+          <div
+            data-score-link-popover
+            ref={(el) => {
+              const canvas = canvasRef.current;
+              if (!el || !canvas) return;
+              const r = canvas.getBoundingClientRect();
+              const pad = 8;
+              const left = Math.min(r.left + linkPopover.x - el.offsetWidth / 2, window.innerWidth - el.offsetWidth - pad);
+              const top = Math.min(r.top + linkPopover.y, window.innerHeight - el.offsetHeight - pad);
+              el.style.left = `${Math.max(pad, left)}px`;
+              el.style.top = `${Math.max(pad, top)}px`;
+              el.style.visibility = 'visible';
+            }}
+            className="fixed z-[100] rounded border border-gray-600 bg-gray-800 shadow-lg"
+            style={{ visibility: 'hidden' }}
+          >
+            <ScoreLinkFields
+              entryIndex={linkPopover.entryIndex}
+              canPick={editorScoreOrder !== null}
+              onClose={() => setLinkPopover(null)}
+            />
+          </div>,
+          document.body,
+        )}
         {/* Rendered on document.body so the waveform's overflow-hidden
             box can't crop it; placed at the click and kept on screen. */}
         {markerContextMenu && contextMenuEntry && createPortal(

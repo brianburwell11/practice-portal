@@ -11,6 +11,8 @@ import { scoreCanvasDpr } from '../canvasScale';
 import type { PartInfo } from '../EngravedStripRenderer';
 import { fetchSongScore, preloadScoreEngine, ScoreEngine, scorePartIds, type MeasureRect, type SongScoreFiles } from './museEncoreEngine';
 import { useEngineTransposition } from '../useEngineTransposition';
+import { applyScoreJumps } from '../scoreJumps';
+import { useSongStore } from '../../../store/songStore';
 
 const CSS_DPI = 96;
 /** Canvas tiles are at most this tall (CSS px), so a long page never needs one huge bitmap. */
@@ -113,7 +115,8 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
   useEffect(() => { transposeRef.current = transpose; }, [transpose]);
 
   const [engine, setEngine] = useState<ScoreEngine | null>(null);
-  const [unfolded, setUnfolded] = useState<UnfoldedStep[]>([]);
+  /** The score's own playing order, repeats unfolded (empty without repeats). */
+  const [scoreOrder, setUnfolded] = useState<UnfoldedStep[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
@@ -129,6 +132,9 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
   const anchorRef = useRef<Anchor | null>(null);
 
   const writtenCount = geometry?.measures.length ?? 0;
+  // The order the recording goes through the score: the beat map's links applied.
+  const tapMap = useSongStore((s) => s.selectedSong?.tapMap);
+  const unfolded = useMemo(() => applyScoreJumps(scoreOrder, writtenCount, tapMap), [scoreOrder, writtenCount, tapMap]);
   const { beatTimes, scorePosition } = useScorePosition(unfolded, writtenCount);
   const spans = useLoopSpans(unfolded, writtenCount);
 

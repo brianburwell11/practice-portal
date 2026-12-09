@@ -45,6 +45,10 @@ export interface TapMapEntry {
   time: number;                              // seconds into the audio
   type: 'section' | 'measure' | 'beat';      // hierarchy: section > measure > beat
   label?: string;                            // only for sections
+  /** Measure and section taps: the score shows this written measure (0-based)
+   *  here, then carries on in the score's order. For vamps, cuts and jumps
+   *  the chart doesn't show. */
+  scoreMeasure?: number;
 }
 
 export interface NavLinkConfig {

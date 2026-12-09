@@ -39,12 +39,18 @@ export function SectionList() {
   // this section (inclusive) up to the next section (exclusive). The section
   // marker itself counts as a measure, so the minimum is 1.
   const measureCountByIndex = new Map<number, number>();
+  // Score measures the section's taps are linked to (1-based), in order.
+  const linksByIndex = new Map<number, number[]>();
   for (let s = 0; s < sectionIndices.length; s++) {
     const start = sectionIndices[s];
     const end = s + 1 < sectionIndices.length ? sectionIndices[s + 1] : tapMap.length;
     let count = 0;
     for (let i = start; i < end; i++) {
-      if (tapMap[i].type === 'section' || tapMap[i].type === 'measure') count++;
+      if (tapMap[i].type === 'section' || tapMap[i].type === 'measure') {
+        count++;
+        const link = tapMap[i].scoreMeasure;
+        if (link !== undefined) linksByIndex.set(start, [...(linksByIndex.get(start) ?? []), link + 1]);
+      }
     }
     measureCountByIndex.set(start, count);
   }
@@ -176,6 +182,14 @@ export function SectionList() {
                         }}
                       >
                         {entry.label || '(unnamed)'}
+                      </span>
+                    )}
+                    {linksByIndex.has(tapMapIdx) && (
+                      <span
+                        className="ml-2 font-mono text-xs text-red-300"
+                        title="Taps in this section that jump to these score measures"
+                      >
+                        {'\u2192'} m. {linksByIndex.get(tapMapIdx)!.join(', ')}
                       </span>
                     )}
                   </td>
