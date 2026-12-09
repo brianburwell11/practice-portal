@@ -17,6 +17,7 @@ import type { UnfoldedStep } from '../../audio/unfoldRepeats';
 import { beatAtX, beatLoop, beatPointAt, beatStart, firstPlayedIndex, PAST_END, playedNear, type BeatPoint } from './scorePosition';
 import { useScorePosition } from './useScorePosition';
 import { useLoopSpans } from './useLoopSpans';
+import { applyScoreJumps, tapScoreMeasures } from './scoreJumps';
 import type { ContinuousPanel, PartInfo } from './EngravedStripRenderer';
 import { placePanel, type PanelBox } from './continuousPanelPlacement';
 import { PartsMenu } from './PartsMenu';
@@ -92,7 +93,28 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
    *  measure `srcIndex` we should use to look up an x-pixel in `measureXs`.
    *  Empty array when the score has no repeats (or the parser failed) —
    *  in that case callers fall back to `srcIdx = u`. */
-  const [unfolded, setUnfolded] = useState<UnfoldedStep[]>([]);
+  const [scoreOrder, setUnfolded] = useState<UnfoldedStep[]>([]);
+  /** The order the recording goes through the score: `scoreOrder` with the
+   *  beat map's links (vamps, cuts) applied. What everything below follows. */
+  const unfolded = useMemo(
+    () => applyScoreJumps(scoreOrder, Math.max(0, measureXs.length - 1), tapMapOverride ?? song?.tapMap),
+    [scoreOrder, measureXs.length, tapMapOverride, song?.tapMap],
+  );
+  // In the beat map editor the timeline numbers its measure markers by the score's order.
+  const setEditorScoreOrder = useMarkerEditorStore((s) => s.setScoreOrder);
+  const writtenCount = Math.max(0, measureXs.length - 1);
+  useEffect(() => {
+    if (!inEditor || writtenCount === 0) return;
+    setEditorScoreOrder({ steps: scoreOrder, writtenCount });
+    return () => setEditorScoreOrder(null);
+  }, [inEditor, scoreOrder, writtenCount, setEditorScoreOrder]);
+  // ...and highlights the score measure the selected marker shows.
+  const editorSelected = useMarkerEditorStore((s) => s.selectedIndex);
+  const highlightMeasure = useMemo(() => {
+    if (!inEditor || editorSelected === null || writtenCount === 0) return null;
+    const n = tapScoreMeasures(draftTapMap, { steps: scoreOrder, writtenCount })[editorSelected];
+    return n == null ? null : n - 1;
+  }, [inEditor, editorSelected, draftTapMap, scoreOrder, writtenCount]);
   const { measureTimes, beatTimes, scorePosition } = useScorePosition(unfolded, Math.max(0, measureXs.length - 1), tapMapOverride);
   const loopSpans = useLoopSpans(unfolded, Math.max(0, measureXs.length - 1), tapMapOverride);
   const [scrollHost, setScrollHost] = useState<HTMLDivElement | null>(null);
@@ -646,6 +668,13 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
       const hostRect = scrollHost.getBoundingClientRect();
       const contentX = (e.clientX - hostRect.left) + scrollHost.scrollLeft;
       const writtenIdx = findMeasureAtX(contentX, xs);
+      // Beat map editor, linking: the click picks the score measure the
+      // selected tap shows, instead of seeking.
+      const editor = useMarkerEditorStore.getState();
+      if (inEditor && editor.linkingScore && editor.selectedIndex !== null) {
+        editor.setScoreMeasure(editor.selectedIndex, writtenIdx);
+        return;
+      }
       const eng = engineRef.current;
       const bt = beatTimesRef.current;
       if (!eng || bt.length === 0) return;
@@ -692,7 +721,7 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
       scrollHost.removeEventListener('pointercancel', onPointerUp);
       scrollHost.removeEventListener('click', onClick);
     };
-  }, [scrollHost]);
+  }, [scrollHost, inEditor]);
 
   if (!sheetMusicUrl) return null;
 
@@ -947,6 +976,8 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
               repeatAfterDcDs={song?.repeatAfterDcDs ?? false}
               transpose={stripTranspose}
               loopSpans={loopSpans}
+              measureNumbers={inEditor}
+              highlightMeasure={highlightMeasure}
             />
           </Suspense>
         )}

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { TapMapEntry } from '../audio/types';
 import { editorSwap } from '../utils/editorSwap';
+import type { ScoreOrder } from '../components/sheet/scoreJumps';
 
 const MAX_UNDO = 50;
 
@@ -16,6 +17,10 @@ interface TapMapEditorState {
   rangeSelection: { start: number; end: number } | null;
   undoStack: TapMapEntry[][];
   onComplete: ((tapMap: TapMapEntry[]) => void) | null;
+  /** The next click on a measure in the score preview links the selected tap to it */
+  linkingScore: boolean;
+  /** The score's own order, from the sheet music preview: numbers the timeline's measure markers */
+  scoreOrder: ScoreOrder | null;
 
   open: (tapMap: TapMapEntry[], onComplete?: (tapMap: TapMapEntry[]) => void) => void;
   close: () => void;
@@ -24,6 +29,10 @@ interface TapMapEditorState {
   moveEntry: (index: number, newTime: number) => void;
   updateSectionLabel: (index: number, label: string) => void;
   updateEntryType: (index: number, type: TapMapEntry['type'], label?: string) => void;
+  /** Show this written measure (0-based) at a measure or section tap; undefined goes back to automatic */
+  setScoreMeasure: (index: number, measure: number | undefined) => void;
+  setLinkingScore: (linking: boolean) => void;
+  setScoreOrder: (order: ScoreOrder | null) => void;
   deleteEntriesWhere: (predicate: (entry: TapMapEntry) => boolean) => void;
   setSelectedIndex: (index: number | null) => void;
   setRangeSelection: (range: { start: number; end: number } | null) => void;
@@ -41,6 +50,8 @@ const initialState = {
   rangeSelection: null as { start: number; end: number } | null,
   undoStack: [] as TapMapEntry[][],
   onComplete: null as ((tapMap: TapMapEntry[]) => void) | null,
+  linkingScore: false,
+  scoreOrder: null as ScoreOrder | null,
 };
 
 const pushUndo = (stack: TapMapEntry[][], snapshot: TapMapEntry[]): TapMapEntry[][] => {
@@ -62,6 +73,7 @@ export const useMarkerEditorStore = create<TapMapEditorState>((set, get) => ({
         rangeSelection: null,
         undoStack: [],
         onComplete: onComplete ?? null,
+        linkingScore: false,
       }),
     ),
 
@@ -114,12 +126,33 @@ export const useMarkerEditorStore = create<TapMapEditorState>((set, get) => ({
         type === 'section'
           ? { time: current.time, type, label: label ?? current.label ?? '' }
           : { time: current.time, type };
+      // A beat can't move the score; a measure or section keeps its link.
+      if (type !== 'beat' && current.scoreMeasure !== undefined) next.scoreMeasure = current.scoreMeasure;
       return {
         undoStack: pushUndo(state.undoStack, state.tapMap),
         tapMap: state.tapMap.map((e, i) => (i === index ? next : e)),
         dirty: true,
       };
     }),
+
+  setScoreMeasure: (index, measure) =>
+    set((state) => {
+      const current = state.tapMap[index];
+      if (!current || current.type === 'beat' || current.scoreMeasure === measure) return { linkingScore: false };
+      const next: TapMapEntry = { ...current };
+      if (measure === undefined) delete next.scoreMeasure;
+      else next.scoreMeasure = Math.max(0, Math.round(measure));
+      return {
+        undoStack: pushUndo(state.undoStack, state.tapMap),
+        tapMap: state.tapMap.map((e, i) => (i === index ? next : e)),
+        linkingScore: false,
+        dirty: true,
+      };
+    }),
+
+  setLinkingScore: (linking) => set({ linkingScore: linking }),
+
+  setScoreOrder: (order) => set({ scoreOrder: order }),
 
   deleteEntriesWhere: (predicate) =>
     set((state) => {
@@ -137,9 +170,9 @@ export const useMarkerEditorStore = create<TapMapEditorState>((set, get) => ({
       };
     }),
 
-  setSelectedIndex: (index) => set({ selectedIndex: index, rangeSelection: null }),
+  setSelectedIndex: (index) => set({ selectedIndex: index, rangeSelection: null, linkingScore: false }),
 
-  setRangeSelection: (range) => set({ rangeSelection: range, selectedIndex: null }),
+  setRangeSelection: (range) => set({ rangeSelection: range, selectedIndex: null, linkingScore: false }),
 
   deleteRangeSelection: () =>
     set((state) => {

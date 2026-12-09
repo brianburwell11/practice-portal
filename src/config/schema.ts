@@ -69,6 +69,7 @@ export const tapMapEntrySchema = z.object({
   time: z.number().min(0),
   type: z.enum(['section', 'measure', 'beat']),
   label: z.string().optional(),
+  scoreMeasure: z.number().int().min(0).optional(),
 });
 
 export const lyricsLineSchema = z.object({

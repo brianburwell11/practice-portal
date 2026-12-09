@@ -40,3 +40,35 @@ describe('range selection', () => {
     expect(store().undoStack).toHaveLength(0);
   });
 });
+
+describe('score links', () => {
+  beforeEach(() => store().open(MAP));
+
+  it('links a measure tap to a score measure and undoes it', () => {
+    store().setLinkingScore(true);
+    store().setScoreMeasure(2, 7);
+    expect(store().tapMap[2]).toEqual({ time: 2, type: 'measure', scoreMeasure: 7 });
+    expect(store().linkingScore).toBe(false);
+    expect(store().dirty).toBe(true);
+    store().setScoreMeasure(2, undefined);
+    expect(store().tapMap[2]).toEqual({ time: 2, type: 'measure' });
+    store().undo();
+    expect(store().tapMap[2].scoreMeasure).toBe(7);
+  });
+
+  it("doesn't link a beat, and turning a link into a beat drops it", () => {
+    store().setScoreMeasure(1, 3);
+    expect(store().tapMap[1]).toEqual({ time: 1, type: 'beat' });
+    store().setScoreMeasure(2, 3);
+    store().updateEntryType(2, 'section', 'X');
+    expect(store().tapMap[2]).toEqual({ time: 2, type: 'section', label: 'X', scoreMeasure: 3 });
+    store().updateEntryType(2, 'beat');
+    expect(store().tapMap[2]).toEqual({ time: 2, type: 'beat' });
+  });
+
+  it('selecting another tap stops linking', () => {
+    store().setLinkingScore(true);
+    store().setSelectedIndex(4);
+    expect(store().linkingScore).toBe(false);
+  });
+});

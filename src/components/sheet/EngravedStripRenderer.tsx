@@ -56,6 +56,10 @@ interface Props {
   onScrollHost?: (host: HTMLDivElement | null) => void;
   /** Measure start positions in scroll-host content px, plus the end of the last one. */
   onMeasureXs?: (xs: number[]) => void;
+  /** Number every measure at its barline (the beat map editor's preview). */
+  measureNumbers?: boolean;
+  /** A written measure (0-based) to highlight: the beat map editor's selected marker. */
+  highlightMeasure?: number | null;
   onPanel?: (panel: ContinuousPanel | null) => void;
   onParts?: (parts: PartInfo[]) => void;
   onUnfoldedOrder?: (steps: UnfoldedStep[]) => void;
@@ -100,6 +104,8 @@ export function EngravedStripRenderer({
   leadingPadPx = 180,
   onScrollHost,
   onMeasureXs,
+  measureNumbers = false,
+  highlightMeasure = null,
   onPanel,
   onParts,
   onUnfoldedOrder,
@@ -365,6 +371,42 @@ export function EngravedStripRenderer({
             pointerEvents: 'none',
           }}
         />
+      ))}
+      {layout && highlightMeasure !== null && highlightMeasure >= 0 && highlightMeasure < layout.xs.length - 1 && (
+        <div
+          aria-hidden
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: layout.xs[highlightMeasure],
+            width: layout.xs[highlightMeasure + 1] - layout.xs[highlightMeasure],
+            height: layout.heightPx,
+            background: 'rgba(96, 165, 250, 0.22)',
+            borderLeft: '2px solid #3b82f6',
+            borderRight: '2px solid #3b82f6',
+            boxSizing: 'border-box',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+      {layout && measureNumbers && layout.xs.slice(0, -1).map((x, i) => (
+        <div
+          key={i}
+          aria-hidden
+          style={{
+            position: 'absolute',
+            top: 1,
+            left: x + 2,
+            padding: '0 3px',
+            borderRadius: 3,
+            background: 'rgba(255,255,255,0.85)',
+            color: '#2563eb',
+            font: '600 10px/13px ui-monospace, monospace',
+            pointerEvents: 'none',
+          }}
+        >
+          {i + 1}
+        </div>
       ))}
       {status !== 'ready' && (
         <div

@@ -27,6 +27,12 @@ export default function TimingAndLyrics() {
             Fix mistakes as you go: click a mark to select it and drag it, press <Key>Delete</Key> to remove it, or{' '}
             <Key>Z</Key> to undo.
           </li>
+          <li>
+            If the recording doesn’t follow the chart (an extra time round a vamp, a cut, a jump the score doesn’t
+            show), click the number on the measure where it leaves the score and pick the score measure it goes to:
+            type the number, or press <Ui>Link</Ui> and click the measure in the sheet music. The sheet music carries on
+            from there, and the number turns red.
+          </li>
         </Steps>
         <Note>
           If you’ve mapped the song in Transcribe!, <Ui>Import .xsc</Ui> brings its markers in. <Ui>Export .xsc</Ui>{' '}
