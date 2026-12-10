@@ -179,11 +179,12 @@ describe('GET billing', () => {
     expect(body.subscription).toBeNull();
     expect(body.canManage).toBe(false);
     expect(body.usage).toMatchObject({ members: 4, songs: 0 });
-    expect(body.plans.map((p) => p.name)).toEqual(['Band']);
+    expect(body.plans.map((p) => p.name)).toEqual(['Paid']);
     expect(body.plans[0].prices.map((p) => p.interval)).toEqual(['month']);
     const monthly = body.plans[0].prices[0];
     expect(monthly.amountCents).toBe(599);
-    expect(monthly.consentText).toBe(usageConsentText(1));
+    expect(monthly.consentText).toBe(usageConsentText('The Billers', 1));
+    expect(monthly.consentText).toContain('I agree that The Billers’s plan renews every month');
     expect(monthly.consentText).toContain('$5.99 a month for 1 hour of music');
     expect(monthly.consentText).not.toMatch(/—/);
     expect(body.hours).toMatchObject({ seconds: 0, billed: 1, priceCents: 599, cap: null });
@@ -266,8 +267,8 @@ describe('checkout', () => {
     expect(params).not.toHaveProperty('automatic_tax');
 
     const [consent] = await testDb.select().from(schema.billingConsent);
-    expect(consent).toMatchObject({ bandId, userId: people.owner.userId, tierId: 4, tierName: 'Band', priceCents: 599, interval: 'month' });
-    expect(consent.consentText).toContain(usageConsentText(1));
+    expect(consent).toMatchObject({ bandId, userId: people.owner.userId, tierId: 4, tierName: 'Paid', priceCents: 599, interval: 'month' });
+    expect(consent.consentText).toContain(usageConsentText('The Billers', 1));
     expect(consent.consentText).toContain('18 or older');
   });
 
@@ -300,7 +301,7 @@ describe('checkout', () => {
     expect(stub.checkout.sessions.create.mock.calls[0][0].line_items).toEqual([{ price: 'price_band_m', quantity: 3 }]);
     const [consent] = await testDb.select().from(schema.billingConsent);
     expect(consent.priceCents).toBe(1197);
-    expect(consent.consentText).toContain(usageConsentText(3));
+    expect(consent.consentText).toContain(usageConsentText('The Billers', 3));
   });
 
   it('won’t sell a retired tier, or the usage plan yearly', async () => {

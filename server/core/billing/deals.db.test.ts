@@ -118,7 +118,7 @@ describe('promotion links', () => {
     const res = await call('GET', `/api/bands/${b.legacyId}/billing?code=GIGSEASON`, people.owner);
     const body = res.body as { deal: { month: string }; plans: { name: string; prices: { interval: string; dealAmountCents: number | null; consentText: string }[] }[] };
     expect(body.deal.month).toBe('25% off for the first 3 months');
-    const monthly = body.plans.find((p) => p.name === 'Band')!.prices.find((p) => p.interval === 'month')!;
+    const monthly = body.plans.find((p) => p.name === 'Paid')!.prices.find((p) => p.interval === 'month')!;
     expect(monthly.dealAmountCents).toBe(449);
     expect(monthly.consentText).toContain('$5.99 a month for 1 hour of music');
     expect(monthly.consentText).toContain('with 25% off for the first 3 months');
@@ -151,11 +151,11 @@ describe('promotion links', () => {
     const b = await newBand();
     const res = await call('GET', `/api/bands/${b.legacyId}/billing?code=PROONLY`, people.owner);
     const plans = (res.body as { plans: { name: string; prices: { interval: string; dealAmountCents: number | null }[] }[] }).plans;
-    expect(plans.find((p) => p.name === 'Band')!.prices[0].dealAmountCents).toBeNull();
+    expect(plans.find((p) => p.name === 'Paid')!.prices[0].dealAmountCents).toBeNull();
     promos.BANDONLY = promo('BANDONLY', { percent_off: 50, applies_to: { products: ['prod_band'] } });
     const res2 = await call('GET', `/api/bands/${b.legacyId}/billing?code=BANDONLY`, people.owner);
     const plans2 = (res2.body as { plans: { name: string; prices: { dealAmountCents: number | null }[] }[] }).plans;
-    expect(plans2.find((p) => p.name === 'Band')!.prices[0].dealAmountCents).toBe(300);
+    expect(plans2.find((p) => p.name === 'Paid')!.prices[0].dealAmountCents).toBe(300);
   });
 
   it('lookups are rate limited per address, so codes can’t be guessed through us', async () => {
@@ -335,7 +335,7 @@ describe('the first full-price renewal after a deal', () => {
       amountCents: 1271, currentPeriodEnd: periodEnd, discountEndsAt: periodEnd,
     });
     expect(await sendDealEndingEmail('cus_usage_deal')).toBe(true);
-    expect(sent[0].text).toContain('its Band plan renews at $16.95 a month');
+    expect(sent[0].text).toContain('its plan renews at $16.95 a month');
   });
 
   it('emails the Owner the full price before the renewal that ends the deal', async () => {
@@ -347,7 +347,7 @@ describe('the first full-price renewal after a deal', () => {
     });
     expect(await sendDealEndingEmail('cus_deal')).toBe(true);
     expect(sent[0].to).toBe('owner@example.com');
-    expect(sent[0].text).toContain('On April 1, 2027, its Standard plan renews at $14.99 a month, plus any sales tax');
+    expect(sent[0].text).toContain('On April 1, 2027, its plan renews at $14.99 a month, plus any sales tax');
   });
 
   it('says nothing while the deal still has periods to run, or when the plan is ending anyway', async () => {

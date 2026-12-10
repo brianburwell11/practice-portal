@@ -61,7 +61,7 @@ describe('usage pricing', () => {
   });
 
   it('states the rates in plain words, with no em dashes', () => {
-    expect(rateSentence()).toBe('$5.99 a month for 1 hour of music, plus $2.99 a month for each extra hour up to 4 hours, and $1.99 for each hour past that');
+    expect(rateSentence()).toBe('$5.99 a month for 1 hour of music, plus $2.99 a month for each additional hour up to 4 hours, and $1.99 for each hour past that');
     expect(rateSentence()).not.toMatch(/—/);
   });
 });

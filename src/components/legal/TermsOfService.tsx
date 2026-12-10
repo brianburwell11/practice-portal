@@ -55,10 +55,10 @@ export function TermsOfService() {
           <p>Each account can have one band on the Free plan, called its Free Band Portal. Any other band you own needs a paid plan, or a free period from us, before anything new can be added to it: songs, uploads or members. Everyone in it can still play everything that’s already there. You can choose which of your bands is your Free Band Portal on its Plan &amp; Billing page, at most once every 30 days.</p>
         </SubSection>
 
-        <SubSection title="The Band plan">
-          <p>Our paid plan, the Band plan, is priced by the hours of music a band keeps: the total length of its songs, however many stems each one has. The price includes a first hour, and each further whole hour, or part of one, costs more, at the rates on the band’s Plan &amp; Billing page. Prices are in US dollars.</p>
+        <SubSection title="The paid plan">
+          <p>Our paid plan, named for each band, is priced by the hours of music a band keeps: the total length of its songs, however many stems each one has. The price includes a first hour, and each further whole hour, or part of one, costs more, at the rates on the band’s Plan &amp; Billing page. Prices are in US dollars.</p>
           <p>The plan includes the whole band, up to 50 members as a fair-use limit; if your band needs more, email us. Guests never count as members. To keep storage fair, a band can keep up to about 2 GB of audio for each hour of music; if yours needs more, email us.</p>
-          <p>The Owner can set a limit on hours of music in Plan &amp; Billing, so the price can’t go past what they expect. A band at its limit keeps everything, but can’t add new songs until the limit is raised or songs are deleted.</p>
+          <p>The Owner can set a spending limit, in hours of music, in Plan &amp; Billing, so the price can’t go past what they expect. A band at its limit keeps everything, but can’t add new songs until the limit is raised or songs are deleted.</p>
           <p>A free period we give a band may be on one of our sized plans, Starter, Standard or Pro, which hold a set amount of audio instead. The band keeps that plan’s limits until the free period ends.</p>
         </SubSection>
 
@@ -68,8 +68,8 @@ export function TermsOfService() {
         </SubSection>
 
         <SubSection title="Renewal and canceling">
-          <p>A paid plan renews automatically, every month or every year, whichever you chose, until you cancel. The Band plan is monthly. Each renewal is charged to the card on file at the start of the new period. Before you pay, Plan &amp; Billing shows the price, how often the plan renews and how to cancel, and asks you to agree to it.</p>
-          <p>On the Band plan, each renewal charges for the whole hours of music the band keeps on that day. Adding songs during a month doesn’t charge anything extra until the next renewal, and deleting songs lowers the next one. When the hours go up, we email the Owner the new monthly price before the renewal that charges it.</p>
+          <p>A paid plan renews automatically, every month or every year, whichever you chose, until you cancel. The paid plan is monthly. Each renewal is charged to the card on file at the start of the new period. Before you pay, Plan &amp; Billing shows the price, how often the plan renews and how to cancel, and asks you to agree to it.</p>
+          <p>On the paid plan, each renewal charges for the whole hours of music the band keeps on that day. Adding songs during a month doesn’t charge anything extra until the next renewal, and deleting songs lowers the next one. When the hours go up, we email the Owner the new monthly price before the renewal that charges it.</p>
           <p>We’ll email you a reminder before a yearly plan renews.</p>
           <p>You can cancel online at any time, without contacting us: open Plan &amp; Billing and choose Manage billing. Canceling stops the next renewal. The plan stays on until the end of the time you’ve paid for (see “Refunds” for yearly plans), and then the band moves to the Free plan.</p>
         </SubSection>

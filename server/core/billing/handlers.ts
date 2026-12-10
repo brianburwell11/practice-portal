@@ -127,11 +127,11 @@ export function renewalConsentText(tierId: TierId, interval: BillingInterval, am
  * renewal charges follows the hours kept (the auto-renewal laws treat the
  * amount of each charge, and how it can change, as material terms).
  */
-export function usageConsentText(hours: number, deal: Deal | null = null): string {
+export function usageConsentText(bandName: string, hours: number, deal: Deal | null = null): string {
   const now = usagePriceCents(hours);
   const first = deal ? dealPrice(deal, now) : now;
   const keeps = `The band keeps ${hours === 1 ? 'up to 1 hour' : `${hours} hours`} of music now, so the first charge is ${formatUsd(first)}`;
-  return `I agree that the ${TIERS[USAGE_TIER].name} plan renews every month until I cancel, at ${rateSentence()}, plus any sales tax`
+  return `I agree that ${bandName}’s plan renews every month until I cancel, at ${rateSentence()}, plus any sales tax`
     + `${deal ? `, with ${dealSummary(deal, 'month')}` : ''}. Each month is charged in advance for the whole hours of music the band keeps `
     + `on its renewal day. ${keeps}. ${cancelTerms('month')}`;
 }
@@ -195,9 +195,9 @@ function priceNow(price: PriceInfo, hours: number): number {
 }
 
 /** The sentence the Owner ticks for a plan: with a deal when one applies to it. */
-function consentFor(price: PriceInfo, deal: Deal | null, hours: number): string {
+function consentFor(bandName: string, price: PriceInfo, deal: Deal | null, hours: number): string {
   const withDeal = deal && dealApplies(deal, price.productId) ? deal : null;
-  if (price.tierId === USAGE_TIER) return usageConsentText(hours, withDeal);
+  if (price.tierId === USAGE_TIER) return usageConsentText(bandName, hours, withDeal);
   return withDeal
     ? dealConsentText(price.tierId, price.interval, price.amountCents, withDeal)
     : renewalConsentText(price.tierId, price.interval, price.amountCents);
@@ -246,7 +246,7 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal
         amountCents: amount,
         // What the first period costs with a promotion link's deal, if it applies here.
         dealAmountCents: withDeal ? dealPrice(deal, amount) : null,
-        consentText: consentFor(p, deal, hours),
+        consentText: consentFor(band.name, p, deal, hours),
       }];
     }),
   }));
@@ -368,7 +368,7 @@ export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
   // The usage plan starts at the hours the band keeps now (at least 1).
   const hours = billedHours(await audioSeconds(band.id));
   const quantity = price.tierId === USAGE_TIER ? hours : 1;
-  const consentText = consentFor(price, deal, hours);
+  const consentText = consentFor(band.name, price, deal, hours);
   await db().insert(schema.billingConsent).values({
     bandId: band.id,
     userId: req.actor!.userId,
@@ -473,7 +473,7 @@ export async function setHoursCap(req: CoreRequest): Promise<CoreResponse> {
   const band = await bandByLegacyId(req.params.bandId);
   const row = await subscriptionRow(band.id);
   if (!row || row.tierId !== USAGE_TIER || !LIVE_STATUSES.has(row.status)) {
-    throw new HttpError(409, 'A limit on hours is for bands on the Band plan');
+    throw new HttpError(409, 'A spending limit is only for bands paying by the hour');
   }
   await db().update(schema.bandSubscription).set({ hoursCap: body.hours, updatedAt: new Date() })
     .where(eq(schema.bandSubscription.bandId, band.id));

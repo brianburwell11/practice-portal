@@ -49,7 +49,7 @@ export const TIERS = {
   3: { name: 'Pro', rank: 3, members: 50, songs: null, storageBytes: 6 * GB, lossless: true, hours: 6, songsApprox: 72, stemsPerSong: 32, forSale: false },
   // Priced per hour of music; no hours limit of its own. Storage is held to a
   // backstop per hour kept (`usageStorageLimit`), so `storageBytes` is unused.
-  4: { name: 'Band', rank: 4, members: 50, songs: null, storageBytes: 0, lossless: false, hours: null, songsApprox: 0, stemsPerSong: null, forSale: true },
+  4: { name: 'Paid', rank: 4, members: 50, songs: null, storageBytes: 0, lossless: false, hours: null, songsApprox: 0, stemsPerSong: null, forSale: true },
 } as const satisfies Record<number, Tier>;
 
 export type TierId = keyof typeof TIERS;

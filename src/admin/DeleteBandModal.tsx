@@ -83,10 +83,10 @@ export function DeleteBandModal({ band, onClose }: Props) {
         {hasPlan && (
           <p>
             {interval === 'year'
-              ? `Its yearly ${plan.name} plan ends now, and the whole months left after the current one are refunded to your card.`
+              ? `Its yearly plan ends now, and the whole months left after the current one are refunded to your card.`
               : interval === 'month'
-                ? `Its monthly ${plan.name} plan ends now, with no refund for the rest of the month.`
-                : `Its ${plan.name} plan ends now. A yearly plan gets the whole months left after the current one refunded. A monthly plan isn’t refunded for the rest of the month.`}
+                ? `Its monthly plan ends now, with no refund for the rest of the month.`
+                : `Its plan ends now. A yearly plan gets the whole months left after the current one refunded. A monthly plan isn’t refunded for the rest of the month.`}
           </p>
         )}
         <p className="text-red-400 font-medium">This action is irreversible.</p>

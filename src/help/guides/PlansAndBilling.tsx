@@ -5,28 +5,27 @@ import { Bullets, GuideLink, Note, Steps, Ui } from '../parts';
 const SUPPORT = 'support@practiceportal.app';
 
 /**
- * What a band pays on the Band plan, by hours of music. Rates follow
+ * What a band pays on its paid plan, by hours of music. Rates follow
  * server/core/billing/usage.ts and the Stripe Price `band_hours_monthly`;
  * change this table when they change.
  */
-const EXAMPLES: { songs: string; hours: string; monthly: string }[] = [
-  { songs: 'Up to 12 songs', hours: 'Up to 1 hour', monthly: '$5.99' },
-  { songs: 'About 24 songs', hours: '2 hours', monthly: '$8.98' },
-  { songs: 'About 36 songs', hours: '3 hours', monthly: '$11.97' },
-  { songs: 'About 48 songs', hours: '4 hours', monthly: '$14.96' },
-  { songs: 'About 60 songs', hours: '5 hours', monthly: '$16.95' },
-  { songs: 'About 120 songs', hours: '10 hours', monthly: '$26.90' },
+const EXAMPLES: { hours: string; monthly: string }[] = [
+  { hours: 'Up to 1 hour', monthly: '$5.99' },
+  { hours: '2 hours', monthly: '$8.98' },
+  { hours: '3 hours', monthly: '$11.97' },
+  { hours: '4 hours', monthly: '$14.96' },
+  { hours: '5 hours', monthly: '$16.95' },
+  { hours: '10 hours', monthly: '$26.90' },
 ];
 
 function PriceTable() {
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-800">
       <table className="w-full text-sm border-collapse">
-        <caption className="sr-only">What the Band plan costs a month, by hours of music</caption>
+        <caption className="sr-only">What the paid plan costs a month, by hours of music</caption>
         <thead>
           <tr className="bg-gray-900 text-left text-gray-200">
             <th scope="col" className="px-3 py-2 font-semibold">Music the band keeps</th>
-            <th scope="col" className="px-3 py-2 font-semibold">5-minute songs</th>
             <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap">A month</th>
           </tr>
         </thead>
@@ -34,7 +33,6 @@ function PriceTable() {
           {EXAMPLES.map((e) => (
             <tr key={e.hours} className="border-t border-gray-800">
               <th scope="row" className="px-3 py-2 text-left font-medium text-gray-100">{e.hours}</th>
-              <td className="px-3 py-2 text-gray-300">{e.songs}</td>
               <td className="px-3 py-2 text-gray-300 tabular-nums">{e.monthly}</td>
             </tr>
           ))}
@@ -58,16 +56,13 @@ export default function PlansAndBilling() {
           and never ends.
         </p>
         <p>
-          The <span className="text-gray-100">Band plan</span> is priced by the hours of music your band keeps: the total
-          length of its songs. It’s $5.99 a month for up to 1 hour, then $2.99 for each extra hour up to 4 hours, and
+          The <span className="text-gray-100">paid plan</span>, named for your band, is priced by the hours of music your band keeps: the total
+          length of its songs. It’s $5.99 a month for up to 1 hour, then $2.99 for each additional hour up to 4 hours, and
           $1.99 for each hour after that. Part of an hour counts as a whole one.
         </p>
         <PriceTable />
         <Bullets>
-          <li>
-            <span className="text-gray-100">Stems don’t cost extra.</span> A 5-minute song is 5 minutes whether it has 2
-            stems or 32.
-          </li>
+          <li><span className="text-gray-100">Stems don’t cost extra.</span> Only the length of each song counts.</li>
           <li>
             <span className="text-gray-100">Your whole band is included</span>, up to 50 members as a fair-use limit. If
             your band needs more, email us. Guests never count.
@@ -78,7 +73,7 @@ export default function PlansAndBilling() {
             up.
           </li>
           <li>
-            Want to cap it? Set a <Ui>limit on hours</Ui> in Plan &amp; Billing. At the limit, nothing is deleted; the
+            Want to cap it? Set a <Ui>Spending limit</Ui> in Plan &amp; Billing. At the limit, nothing is deleted; the
             band just can’t add new songs until you raise it.
           </li>
           <li>
@@ -144,7 +139,7 @@ export default function PlansAndBilling() {
           <li>cancel. You don’t need to contact us, and there’s nothing to fill in.</li>
         </Bullets>
         <p>
-          There’s nothing to switch between: the Band plan follows the music your band keeps. The limit on hours is
+          There’s nothing to switch between: the plan follows the music your band keeps. The spending limit is
           set on Plan &amp; Billing itself.
         </p>
       </HelpSection>

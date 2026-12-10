@@ -251,17 +251,16 @@ export async function sendDealEndingEmail(customerId: string): Promise<boolean> 
     : (await loadCatalog()).find((p) => p.tierId === s.tierId && p.interval === s.interval)?.amountCents;
   if (!full) return false;
   const every = s.interval === 'year' ? 'year' : 'month';
-  const tier = TIERS[s.tierId as TierId]?.name ?? 'paid';
   const when = longDate(s.currentPeriodEnd);
   const price = `$${(full / 100).toFixed(2)}`;
   const link = `${emailLinkOrigin('https://practiceportal.app')}/${row.slug}/billing`;
   sendEmailLater({
     to: row.ownerEmail,
     subject: `${row.band}’s discount ends, and the plan renews at ${price} a ${every}`,
-    text: `${row.band}’s discount ends with this period. On ${when}, its ${tier} plan renews at ${price} a ${every}, plus any sales tax. To change or cancel it before then, open Manage billing: ${link}`,
+    text: `${row.band}’s discount ends with this period. On ${when}, its plan renews at ${price} a ${every}, plus any sales tax. To change or cancel it before then, open Manage billing: ${link}`,
     html: htmlEmail([
       `<strong>${escapeHtml(row.band)}</strong>’s discount ends with this period.`,
-      `On ${escapeHtml(when)}, its ${escapeHtml(tier)} plan renews at ${price} a ${every}, plus any sales tax. To change or cancel it before then, open Manage billing.`,
+      `On ${escapeHtml(when)}, its plan renews at ${price} a ${every}, plus any sales tax. To change or cancel it before then, open Manage billing.`,
     ], { label: 'Open Plan & Billing', url: link }),
   });
   return true;

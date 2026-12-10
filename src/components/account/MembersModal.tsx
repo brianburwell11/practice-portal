@@ -289,7 +289,7 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
     const plan = useSessionStore.getState().bands.find((b) => b.id === bandId)?.plan;
     const billingNote = !plan ? ''
       : plan.state === 'paid' || plan.state === 'grace'
-        ? ` The ${plan.name} plan stays with the band, but your card comes off it, so ${label} will need to add theirs in Plan & Billing before it renews.`
+        ? ` ${bandName}’s plan stays with the band, but your card comes off it, so ${label} will need to add theirs in Plan & Billing before it renews.`
         : ` If ${label} already has a Free Band Portal, ${bandName} will need a plan before anything new can be added.`;
     if (!(await confirmDialog({
       title: `Make ${label} the Owner?`,

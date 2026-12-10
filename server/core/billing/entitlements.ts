@@ -212,7 +212,7 @@ export async function requireRoom(band: BandRef, actor: Actor | undefined, kind:
   }
 
   const tier = TIERS[ent.tierId];
-  const planName = `${tier.name} plan`;
+  const planName = ent.tierId === USAGE_TIER ? `${band.name}’s plan` : `the ${tier.name} plan`;
 
   // The usage plan has no size: it's priced by the hours kept. What stops it
   // is the Owner's own cap on hours, and a storage backstop per hour.
@@ -250,13 +250,13 @@ export async function requireRoom(band: BandRef, actor: Actor | undefined, kind:
     const used = await songCount(band.id);
     if (used >= tier.songs) {
       const songFix = isOwner ? `Delete a song, or ${fix.charAt(0).toLowerCase()}${fix.slice(1)}` : fix;
-      throw new LimitReached(`This band has ${used} of the ${tier.songs} songs the ${planName} holds. ${songFix}`, { code: 'songs', limit: tier.songs, used });
+      throw new LimitReached(`This band has ${used} of the ${tier.songs} songs ${planName} holds. ${songFix}`, { code: 'songs', limit: tier.songs, used });
     }
   }
   if (kind === 'storage') {
     const used = await storageBytes(band.id);
     if (used >= tier.storageBytes) {
-      throw new LimitReached(`This band has used all the storage on the ${planName}. ${fix}`, { code: 'storage', limit: tier.storageBytes, used });
+      throw new LimitReached(`This band has used all the storage on ${planName}. ${fix}`, { code: 'storage', limit: tier.storageBytes, used });
     }
   }
   if (kind === 'member' || kind === 'invite') await requireMembers(band, kind, tier.members, planName, fix, now);
@@ -266,7 +266,7 @@ async function requireMembers(band: BandRef, kind: 'member' | 'invite', limit: n
   // An invite holds a seat until it's accepted, revoked or expires.
   const used = (await memberCount(band.id)) + (kind === 'invite' ? await pendingInviteCount(band.id, now) : 0);
   if (used >= limit) {
-    throw new LimitReached(`This band has room for ${limit} ${NOUN[kind]} on the ${planName}${kind === 'invite' ? ', counting open invites' : ''}. ${fix}`, { code: 'members', limit, used });
+    throw new LimitReached(`This band has room for ${limit} ${NOUN[kind]} on ${planName}${kind === 'invite' ? ', counting open invites' : ''}. ${fix}`, { code: 'members', limit, used });
   }
 }
 

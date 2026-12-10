@@ -2,7 +2,7 @@
  * Usage pricing (docs: usage-based-pricing-research): one paid plan, priced
  * by the hours of music a band keeps.
  *
- *   $5.99 a month includes 1 hour; each extra hour is $2.99, and $1.99 past 4.
+ *   $5.99 a month includes 1 hour; each additional hour is $2.99, and $1.99 past 4.
  *
  * "Hours of music" is the sum of each song's length (`config.durationSeconds`),
  * whatever its number of stems, rounded up to whole hours. In Stripe it's one
@@ -83,7 +83,7 @@ const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 export function rateSentence(): string {
   const hour = (n: number) => (n === 1 ? '1 hour' : `${n} hours`);
   return `${usd(USAGE.baseCents)} a month for ${hour(USAGE.includedHours)} of music, plus ${usd(USAGE.perHourCents)} a month `
-    + `for each extra hour up to ${hour(USAGE.breakAtHours)}, and ${usd(USAGE.afterCents)} for each hour past that`;
+    + `for each additional hour up to ${hour(USAGE.breakAtHours)}, and ${usd(USAGE.afterCents)} for each hour past that`;
 }
 
 // --------------------------------------------------------------- measuring
