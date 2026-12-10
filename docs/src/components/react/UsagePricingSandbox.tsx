@@ -9,7 +9,16 @@ const PLAN = {
   perHour: 2.99,
   breakAt: 4,
   perHourAfter: 1.99,
+  serverCost: 6.69,
 };
+
+// Fly setups from "Server cost scenarios" in usage-based-pricing-research.mdx.
+const SERVERS = [
+  { label: '1 shared machine', cost: 6.69 },
+  { label: '1 bigger machine', cost: 13.4 },
+  { label: '2 web + worker', cost: 19 },
+  { label: '2 dedicated', cost: 64 },
+];
 
 const SONG_MINUTES = 5;
 
@@ -135,13 +144,15 @@ export function UsagePricingSandbox() {
   const [perHour, setPerHour] = useState(PLAN.perHour);
   const [breakAt, setBreakAt] = useState(PLAN.breakAt);
   const [perHourAfter, setPerHourAfter] = useState(PLAN.perHourAfter);
+  const [serverCost, setServerCost] = useState(PLAN.serverCost);
 
   const isPlan =
     base === PLAN.base &&
     includedHours === PLAN.includedHours &&
     perHour === PLAN.perHour &&
     breakAt === PLAN.breakAt &&
-    perHourAfter === PLAN.perHourAfter;
+    perHourAfter === PLAN.perHourAfter &&
+    serverCost === PLAN.serverCost;
 
   const reset = () => {
     setBase(PLAN.base);
@@ -149,6 +160,7 @@ export function UsagePricingSandbox() {
     setPerHour(PLAN.perHour);
     setBreakAt(PLAN.breakAt);
     setPerHourAfter(PLAN.perHourAfter);
+    setServerCost(PLAN.serverCost);
   };
 
   // Graduated: hours up to `breakAt` at `perHour`, the rest at `perHourAfter`.
@@ -177,6 +189,15 @@ export function UsagePricingSandbox() {
       tierPrice,
     };
   });
+
+  // How many paying bands cover the server, at the smallest bill and at a typical band.
+  const smallestKept = rows.find((r) => !r.free)?.kept ?? 0;
+  const typicalKept = rows.find((r) => r.songs === 50)?.kept ?? 0;
+  const bandsToCover = (kept: number) => (kept > 0 ? Math.ceil(serverCost / kept - 1e-9) : Infinity);
+  const coverage = [
+    { label: 'Bands on the smallest bill', kept: smallestKept },
+    { label: 'Typical 50-song bands', kept: typicalKept },
+  ];
 
   return (
     <div style={s.card}>
@@ -226,6 +247,53 @@ export function UsagePricingSandbox() {
             })}
           </tbody>
         </table>
+      </div>
+
+      <div style={{ marginTop: '1.25rem' }}>
+        <span style={s.label}>Server cost / month (Fly)</span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <input
+            type="number"
+            min={0}
+            step={1}
+            value={serverCost}
+            aria-label="Server cost per month"
+            style={{ ...s.input, width: 110 }}
+            onChange={(e) => {
+              const v = parseFloat(e.target.value);
+              setServerCost(Number.isFinite(v) && v >= 0 ? v : 0);
+            }}
+          />
+          {SERVERS.map((sv) => (
+            <button
+              key={sv.label}
+              type="button"
+              aria-pressed={serverCost === sv.cost}
+              onClick={() => setServerCost(sv.cost)}
+              style={{
+                ...s.button,
+                borderColor: serverCost === sv.cost ? c.accent : c.border,
+                color: serverCost === sv.cost ? c.text : c.muted,
+              }}
+            >
+              {sv.label} {usd(sv.cost)}
+            </button>
+          ))}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginTop: '0.75rem' }}>
+          {coverage.map((cv) => {
+            const n = bandsToCover(cv.kept);
+            return (
+              <div key={cv.label} style={{ background: c.bgInset, borderRadius: 8, padding: '0.75rem 0.9rem' }}>
+                <div style={{ fontSize: 12, color: c.muted, marginBottom: 4 }}>{cv.label} to cover it</div>
+                <div style={{ fontSize: 20, fontWeight: 600, color: c.warm, fontVariantNumeric: 'tabular-nums' }}>
+                  {Number.isFinite(n) ? n : 'n/a'}
+                </div>
+                <div style={{ fontSize: 12, color: c.muted }}>each keeps {usd(cv.kept)} a month</div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div style={s.footer}>

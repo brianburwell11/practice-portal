@@ -88,7 +88,7 @@ How it was set:
 - **\$2.99 an hour:** makes the 18-song band pay what Starter charges today (\$8.98 vs \$8.99), so the entry point doesn't move for a band that's set up.
 - **\$1.99 past 4 hours:** a typical 50-song band (about 4 to 5 hours) pays \$16.95, and a big library (worship teams, cover bands with 150 songs) stays affordable and doesn't feel taxed for being busy.
 
-**Try different numbers.** Change the base, the included hours and the hourly rates; the table shows what example bands would pay against the tier they'd need today.
+**Try different numbers.** Change the base, the included hours and the hourly rates; the table shows what example bands would pay against the tier they'd need today. Pick a server setup underneath (see [Server cost scenarios](#server-cost-scenarios)) to see how many paying bands cover it.
 
 <UsagePricingSandbox client:load />
 
@@ -132,6 +132,34 @@ What the table shows at the proposal:
 - **Stems as storage.** Someone could upload 200 stems on a 1-minute song. Keep the byte backstop: **2 GB per paid hour** (a 32-stem stereo hour is ~1.8 GB), and the existing 32-stems-per-upload and 1 GB-per-stem caps.
 - **Very long "songs".** A 3-hour rehearsal recording is 3 hours, billed as 3 hours. That's fair.
 
+## Server cost scenarios
+
+What if the Fly machine stays on all the time, or we add machines? **Neither changes the per-hour price.** Servers are a fixed cost shared by every band, so they change how many paying bands cover the bill, not what an hour of music costs.
+
+| Setup | Fly / month | Bands on the smallest bill (\$5.47 kept) | Typical 50-song bands (\$16.04 kept) |
+| --- | --- | --- | --- |
+| Today: 1 × shared-cpu-1x 1 GB, auto-stops | up to \$6.69 | 2 | 1 |
+| 1 × shared-cpu-1x 1 GB, always on | \$6.69 | 2 | 1 |
+| 1 × shared-cpu-2x 2 GB, always on | ~\$13.40 | 3 | 1 |
+| 2 web machines (shared-cpu-1x) + a shared-cpu-4x 4 GB transcode worker that runs ~20% of the time | ~\$19 | 4 | 2 |
+| 2 × performance-1x 2 GB (dedicated CPU), always on | ~\$64 (**verify**) | 12 | 4 |
+
+Shared-CPU figures use the rates in `server/core/costs/pricing.ts` (\$2.19 per shared CPU with 256 MB, \$6 per extra GB-month, checked 2026-11-05). The dedicated-CPU price is an estimate; check it on Fly's pricing page. Neon, Resend and the domain come on top, whatever the setup.
+
+**Always on:**
+- Costs at most what the plan already budgets: the \$6.70 in the cost figures is a machine running the whole month. Auto-stop only makes today's bill smaller.
+- Gives a reliable daily job, which removes one argument against Billing Meters (daily storage snapshots). The per-hour quantity is still the better fit, because storage is kept, not used up.
+- Ends the cold start when someone opens the app after it's been idle.
+
+**More machines:**
+- Mostly about queue waits when several bands upload at once (the [Noisy Neighbours plan](/docs/noisy-neighbour-plan/)), not cost per band.
+- Transcoding an hour of music is ~32 CPU-minutes, once. That's about half a cent on today's machine and a cent or two on dedicated CPUs, which finish faster. Either way it's lost in the \$2.99.
+
+**When the price should change:**
+- **Before launch, with few paying bands,** the bigger setups are a real share of revenue. Going straight to two dedicated machines would justify a \$6.99 base, or add machines only as paying bands grow.
+- **At about 30 paying bands and up,** every setup in the table is under 10% of revenue. Leave the price alone.
+- **A genuinely heavy feature** (AI stem separation on GPUs) is what would need per-use charging, as [credits](#credits-for-real-compute-later), not the server setup.
+
 ## Annual plans
 
 Annual and usage don't fit together cleanly. Options:
@@ -169,6 +197,7 @@ Phases 1 to 5 mostly survive. What changes:
 - [ ] Decide: usage pricing, tiers, or both (tiers for annual, usage for monthly).
 - [ ] Check real libraries on `/admin`: hours of music per band, and how many bands sit near 48 to 72 songs. That decides how much revenue usage pricing gives up.
 - [ ] Settle the numbers in the sandbox: base, included hours, hourly rates, lossless add-on.
+- [ ] Pick the server setup for launch (always on or not, one machine or more) and check its price on Fly's pricing page.
 - [ ] Sandbox check: graduated licensed Price with quantity in Checkout, quantity updates with `proration_behavior: 'none'`, Portal with quantity editing off.
 - [ ] Store stem duration in the worker and backfill.
 - [ ] Hours and next-bill display in band settings and the upload dialog.
