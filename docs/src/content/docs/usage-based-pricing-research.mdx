@@ -197,14 +197,14 @@ Phases 1 to 5 mostly survive. What changes:
 What's in the code (Dec 10 2026):
 
 - **`server/core/billing/usage.ts`:** the rates (`USAGE`), `billedHours`, `usagePriceCents`, the Stripe tiers, `priceMatchesUsage` (the catalog leaves out a Price edited to other rates, and checkout refuses), `audioSeconds` (sum of live songs' `config.durationSeconds`, no worker change needed), the quantity sync (`proration_behavior: 'none'`, email to the Owner when it goes up), and a 1-minute debounce per band.
-- **`tiers.ts`:** tier 4 "Band", the only one `forSale`; `band_hours_monthly` lookup key; `compTierIds()` keeps comps on the sized tiers.
+- **`tiers.ts`:** tier 4 "Paid", the only one `forSale`. Users see it as "Band Name’s plan"; `band_hours_monthly` lookup key; `compTierIds()` keeps comps on the sized tiers.
 - **Syncs:** after a song config is saved or a song deleted; on `invoice.upcoming` (a few days before each renewal); on return from Checkout or the Portal.
 - **Limits:** no hours limit of its own. The Owner's cap (`band_subscription.hours_cap`, `POST …/billing/hours-cap`) stops new songs at the cap, and stems only once over it. Storage backstop: 2 GB per billed hour, plus an hour of headroom. 50-member fair-use cap unchanged.
 - **Consent:** states the rates, that each renewal charges the hours kept that day, and the first charge (with a deal if one applies).
 - **Schema:** migration `0021_usage_hours` adds `billed_hours` and `hours_cap` to `band_subscription`.
-- **UI:** the billing page offers the Band plan priced for the band's music now, with the rates and a small price table; on the plan it shows the music kept, the next renewal's hours and price, and the limit on hours. Help guide, Terms (version 2026-12-10) and the founding-band email updated.
-- **Stripe sandbox:** Product "Band" `prod_VmmeKxYiUA0u9l` (`metadata.tier_id = 4`, tax code `txcd_10103000`), Price `price_1UlD5hQVzmp7k1DRrOSa4A8y` (`band_hours_monthly`, graduated, exclusive tax). The Portal configuration now allows only promotion codes under subscription updates: no switching to a retired tier, no quantity edits.
-- **Tests:** `usage.test.ts` (prices match Stripe's graduated sum at every quantity), `usage.db.test.ts` (hours, sync, email, cap, backstop), and the handler, deal and refund tests moved to the Band plan.
+- **UI:** on the plan, the page is headed "Band Name’s plan" with the price and renewal, then three sections: Usage (a meter in one block per billed hour, and the price as included hour plus additional hours), Spending limit (the Owner's cap on hours), and Payment. Before buying, the offer card shows the same meter and breakdown. No song counts anywhere: song length is a guess. Help guide, Terms (version 2026-12-10) and the founding-band email updated.
+- **Stripe sandbox:** Product "Practice Portal" `prod_VmmeKxYiUA0u9l` (`metadata.tier_id = 4`, tax code `txcd_10103000`), Price `price_1UlD5hQVzmp7k1DRrOSa4A8y` (`band_hours_monthly`, graduated, exclusive tax). The Portal configuration now allows only promotion codes under subscription updates: no switching to a retired tier, no quantity edits.
+- **Tests:** `usage.test.ts` (prices match Stripe's graduated sum at every quantity), `usage.db.test.ts` (hours, sync, email, cap, backstop), and the handler, deal and refund tests moved to the paid plan.
 
 ## Still to do
 
