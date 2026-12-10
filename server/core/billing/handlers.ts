@@ -7,6 +7,7 @@
  *   POST /api/bands/:bandId/billing/portal    → { url } (Stripe's Customer Portal)
  *   POST /api/bands/:bandId/billing/sync      re-fetch from Stripe, after Checkout or the Portal
  *   POST /api/bands/:bandId/billing/cancel    { confirm } a yearly plan: ends this month, the rest refunded
+ *   POST /api/bands/:bandId/billing/hours-cap { hours } the most hours of music the usage plan may keep (null: no limit)
  *
  * The client never names a price, an amount or a Stripe ID: it sends a tier
  * and an interval, and the server looks up the Price by its `lookup_key`.
@@ -30,9 +31,12 @@ import { deletionScheduleFor } from './lapse';
 import { cancelTerms, dealApplies, dealConsentText, dealPrice, dealSummary, lookupDeal, type Deal } from './promotions';
 import { entitlementFor, FREE_BAND_SWITCH_MS, makeFreeBand } from './entitlements';
 import {
-  isPaidTierId, lookupKey, paidTierIds, parseLookupKey, TIERS,
+  intervalsFor, lookupKey, paidTierIds, parseLookupKey, TIERS, USAGE_TIER,
   type BillingInterval, type TierId,
 } from './tiers';
+import {
+  audioSeconds, billedHours, priceMatchesUsage, rateSentence, syncUsageQuantity, USAGE, usagePriceCents, usageStorageLimit,
+} from './usage';
 
 /** Statuses where the band has a subscription to manage, not one to start. */
 export const LIVE_STATUSES = new Set(['active', 'trialing', 'past_due', 'incomplete', 'unpaid', 'paused']);
@@ -65,17 +69,30 @@ export interface PriceInfo {
 const CATALOG_MS = 10 * 60 * 1000;
 let catalog: { at: number; prices: PriceInfo[] } | undefined;
 
-/** The live Prices for every paid tier, by lookup_key. Cached for 10 minutes. */
+/**
+ * The live Prices for every paid tier on sale, by lookup_key. Cached for 10
+ * minutes. The usage plan's Price is graduated: its `amountCents` is the base
+ * (1 hour), and it's left out unless its tiers match our rates.
+ */
 export async function loadCatalog(now = Date.now()): Promise<PriceInfo[]> {
   if (catalog && now - catalog.at < CATALOG_MS) return catalog.prices;
-  const keys = paidTierIds().flatMap((id) => [lookupKey(id, 'month'), lookupKey(id, 'year')]);
-  const res = await stripe().prices.list({ lookup_keys: keys, active: true, limit: 100 });
+  const keys = paidTierIds().flatMap((id) => intervalsFor(id).map((i) => lookupKey(id, i)));
+  const res = await stripe().prices.list({ lookup_keys: keys, active: true, limit: 100, expand: ['data.tiers'] });
   const prices: PriceInfo[] = [];
   for (const p of res.data) {
     const parsed = parseLookupKey(p.lookup_key);
-    if (!parsed || p.unit_amount === null) continue;
+    if (!parsed) continue;
+    let amountCents = p.unit_amount;
+    if (parsed.tierId === USAGE_TIER) {
+      if (!priceMatchesUsage(p)) {
+        console.error(`[billing] ALERT: Price ${p.id} (${p.lookup_key}) doesn't match the usage rates in usage.ts; not offered`);
+        continue;
+      }
+      amountCents = USAGE.baseCents;
+    }
+    if (amountCents === null) continue;
     prices.push({
-      priceId: p.id, ...parsed, amountCents: p.unit_amount, currency: p.currency,
+      priceId: p.id, ...parsed, amountCents, currency: p.currency,
       productId: typeof p.product === 'string' ? p.product : p.product.id,
     });
   }
@@ -103,6 +120,20 @@ export function renewalConsentText(tierId: TierId, interval: BillingInterval, am
   const every = interval === 'month' ? 'every month' : 'every year';
   return `I agree that the ${TIERS[tierId].name} plan renews ${every} at ${formatUsd(amountCents)}, plus any sales tax, `
     + `until I cancel. ${cancelTerms(interval)}`;
+}
+
+/**
+ * The usage plan's sentence: the rates, not just a price, since what each
+ * renewal charges follows the hours kept (the auto-renewal laws treat the
+ * amount of each charge, and how it can change, as material terms).
+ */
+export function usageConsentText(hours: number, deal: Deal | null = null): string {
+  const now = usagePriceCents(hours);
+  const first = deal ? dealPrice(deal, now) : now;
+  const keeps = `The band keeps ${hours === 1 ? 'up to 1 hour' : `${hours} hours`} of music now, so the first charge is ${formatUsd(first)}`;
+  return `I agree that the ${TIERS[USAGE_TIER].name} plan renews every month until I cancel, at ${rateSentence()}, plus any sales tax`
+    + `${deal ? `, with ${dealSummary(deal, 'month')}` : ''}. Each month is charged in advance for the whole hours of music the band keeps `
+    + `on its renewal day. ${keeps}. ${cancelTerms('month')}`;
 }
 
 export const ADULT_CONSENT_TEXT = 'I’m 18 or older.';
@@ -147,18 +178,28 @@ async function usageOf(bandId: string) {
   return { songs: songs.n, members: members.n + 1, storageBytes: band?.bytes ?? 0 };
 }
 
-function tierView(tierId: TierId) {
+/** `seconds`: the band's music now, for the usage plan's storage backstop. */
+function tierView(tierId: TierId, seconds = 0) {
   const t = TIERS[tierId];
   return {
     tierId, name: t.name, members: t.members, songs: t.songs, hours: t.hours,
-    songsApprox: t.songsApprox, stemsPerSong: t.stemsPerSong, storageBytes: t.storageBytes, lossless: t.lossless,
+    songsApprox: t.songsApprox, stemsPerSong: t.stemsPerSong,
+    storageBytes: tierId === USAGE_TIER ? usageStorageLimit(seconds) : t.storageBytes,
+    lossless: t.lossless, usage: tierId === USAGE_TIER,
   };
 }
 
+/** What a plan costs a month for this band now: the usage plan at its current hours. */
+function priceNow(price: PriceInfo, hours: number): number {
+  return price.tierId === USAGE_TIER ? usagePriceCents(hours) : price.amountCents;
+}
+
 /** The sentence the Owner ticks for a plan: with a deal when one applies to it. */
-function consentFor(price: PriceInfo, deal: Deal | null): string {
-  return deal && dealApplies(deal, price.productId)
-    ? dealConsentText(price.tierId, price.interval, price.amountCents, deal)
+function consentFor(price: PriceInfo, deal: Deal | null, hours: number): string {
+  const withDeal = deal && dealApplies(deal, price.productId) ? deal : null;
+  if (price.tierId === USAGE_TIER) return usageConsentText(hours, withDeal);
+  return withDeal
+    ? dealConsentText(price.tierId, price.interval, price.amountCents, withDeal)
     : renewalConsentText(price.tierId, price.interval, price.amountCents);
 }
 
@@ -180,6 +221,8 @@ async function endingRefund(row: SubscriptionRow | undefined) {
 async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal: Deal | null = null) {
   const prices = await loadCatalog();
   const ent = await entitlementFor(band);
+  const seconds = await audioSeconds(band.id);
+  const hours = billedHours(seconds);
   const tierId: TierId = ent.tierId;
   // The Owner's Free Band Portal, when it's another band: named on this page.
   let freeBand: { name: string; slug: string } | null = null;
@@ -192,22 +235,37 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal
     .where(eq(schema.appUser.id, band.ownerUserId));
   const switchAt = freeBand && owner?.changedAt ? owner.changedAt.getTime() + FREE_BAND_SWITCH_MS : null;
   const plans = paidTierIds().map((id) => ({
-    ...tierView(id),
-    prices: (['month', 'year'] as const).flatMap((interval) => {
+    ...tierView(id, seconds),
+    prices: intervalsFor(id).flatMap((interval) => {
       const p = prices.find((x) => x.tierId === id && x.interval === interval);
       if (!p) return [];
       const withDeal = deal && dealApplies(deal, p.productId);
+      const amount = priceNow(p, hours);
       return [{
         interval,
-        amountCents: p.amountCents,
+        amountCents: amount,
         // What the first period costs with a promotion link's deal, if it applies here.
-        dealAmountCents: withDeal ? dealPrice(deal, p.amountCents) : null,
-        consentText: consentFor(p, deal),
+        dealAmountCents: withDeal ? dealPrice(deal, amount) : null,
+        consentText: consentFor(p, deal, hours),
       }];
     }),
   }));
   return {
-    tier: tierView(tierId),
+    tier: tierView(tierId, seconds),
+    // The hours of music the band keeps, and what the usage plan charges for them.
+    hours: {
+      seconds,
+      billed: hours,
+      priceCents: usagePriceCents(hours),
+      // What Stripe has, on a usage plan: what the next renewal charges for.
+      subscribed: row?.tierId === USAGE_TIER ? row.billedHours : null,
+      cap: row?.hoursCap ?? null,
+      rates: {
+        baseCents: USAGE.baseCents, includedHours: USAGE.includedHours, perHourCents: USAGE.perHourCents,
+        breakAtHours: USAGE.breakAtHours, afterCents: USAGE.afterCents,
+      },
+      rateText: rateSentence(),
+    },
     subscription: row && row.status !== 'none' ? {
       status: row.status,
       tierId: row.tierId,
@@ -217,7 +275,9 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal
       amountCents: row.amountCents,
       discountEndsAt: row.discountEndsAt,
       // The plan's full price, for "…until March 3, then $14.99 a month".
-      fullAmountCents: prices.find((p) => p.tierId === row.tierId && p.interval === row.interval)?.amountCents ?? null,
+      fullAmountCents: row.tierId === USAGE_TIER
+        ? usagePriceCents(row.billedHours ?? hours)
+        : prices.find((p) => p.tierId === row.tierId && p.interval === row.interval)?.amountCents ?? null,
       // A canceled yearly plan: what's coming back for the months after it ends.
       refund: await endingRefund(row),
       // A yearly plan is canceled here, so the Owner sees the end date and refund before confirming.
@@ -269,7 +329,9 @@ const CheckoutBody = z.object({
 
 export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
   const body = CheckoutBody.parse(req.body);
-  if (!isPaidTierId(body.tierId)) throw new HttpError(400, 'Pick one of the paid plans');
+  const forSale = paidTierIds().find((id) => id === body.tierId);
+  if (!forSale) throw new HttpError(400, 'Pick one of the paid plans');
+  if (!intervalsFor(forSale).includes(body.interval)) throw new HttpError(400, 'That plan is monthly only');
   const band = await bandByLegacyId(req.params.bandId);
 
   // Never a second subscription: check Stripe itself, not only our copy.
@@ -303,14 +365,17 @@ export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
 
   const found = await lookupDeal(body.promotionCode, req.ip ?? 'unknown');
   const deal = found && dealApplies(found, price.productId) ? found : null;
-  const consentText = consentFor(price, deal);
+  // The usage plan starts at the hours the band keeps now (at least 1).
+  const hours = billedHours(await audioSeconds(band.id));
+  const quantity = price.tierId === USAGE_TIER ? hours : 1;
+  const consentText = consentFor(price, deal, hours);
   await db().insert(schema.billingConsent).values({
     bandId: band.id,
     userId: req.actor!.userId,
-    tierId: body.tierId,
-    tierName: TIERS[body.tierId].name,
+    tierId: forSale,
+    tierName: TIERS[forSale].name,
     consentText: `${consentText} ${ADULT_CONSENT_TEXT}`,
-    priceCents: price.amountCents,
+    priceCents: priceNow(price, hours),
     interval: body.interval,
     termsVersion: TERMS_VERSION,
   });
@@ -319,7 +384,7 @@ export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
     mode: 'subscription',
     customer: row.stripeCustomerId,
     client_reference_id: band.id,
-    line_items: [{ price: price.priceId, quantity: 1 }],
+    line_items: [{ price: price.priceId, quantity }],
     // The description shows on the Owner's invoices and receipts, so someone
     // paying for two bands can tell them apart.
     subscription_data: {
@@ -347,7 +412,9 @@ export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
     params.billing_address_collection = 'required';
   }
   const session = await stripe().checkout.sessions.create(params);
-  await audit(req, band, 'billing.checkout', { tierId: body.tierId, interval: body.interval, ...(deal ? { code: deal.code } : {}) });
+  await audit(req, band, 'billing.checkout', {
+    tierId: forSale, interval: body.interval, ...(price.tierId === USAGE_TIER ? { hours } : {}), ...(deal ? { code: deal.code } : {}),
+  });
   if (!session.url) throw new HttpError(502, 'Stripe didn’t return a checkout page');
   return json({ url: session.url });
 }
@@ -383,9 +450,35 @@ export async function syncBilling(req: CoreRequest): Promise<CoreResponse> {
   let row = await subscriptionRow(band.id);
   if (row) {
     await syncSubscription(row.stripeCustomerId);
+    // Back from Checkout: the band may have added songs since it started.
+    if (await syncUsageQuantity(band.id)) await syncSubscription(row.stripeCustomerId);
     row = await subscriptionRow(band.id);
   }
   return json(await billingView(band, row));
+}
+
+/** The highest cap an Owner can set: far past any real library, small enough for a smallint. */
+export const MAX_HOURS_CAP = 1000;
+
+const HoursCapBody = z.object({ hours: z.number().int().min(1).max(MAX_HOURS_CAP).nullable() }).strict();
+
+/**
+ * `POST …/billing/hours-cap`: the most hours of music the band may keep on
+ * the usage plan, so its bill can't grow past what the Owner expects. Below
+ * what the band keeps now is allowed: nothing is deleted, nothing new can be
+ * added until it's back under.
+ */
+export async function setHoursCap(req: CoreRequest): Promise<CoreResponse> {
+  const body = HoursCapBody.parse(req.body ?? {});
+  const band = await bandByLegacyId(req.params.bandId);
+  const row = await subscriptionRow(band.id);
+  if (!row || row.tierId !== USAGE_TIER || !LIVE_STATUSES.has(row.status)) {
+    throw new HttpError(409, 'A limit on hours is for bands on the Band plan');
+  }
+  await db().update(schema.bandSubscription).set({ hoursCap: body.hours, updatedAt: new Date() })
+    .where(eq(schema.bandSubscription.bandId, band.id));
+  await audit(req, band, 'billing.hours_cap', { from: row.hoursCap, to: body.hours });
+  return json(await billingView(band, await subscriptionRow(band.id)));
 }
 
 const CancelBody = z.object({ confirm: z.boolean() }).strict();

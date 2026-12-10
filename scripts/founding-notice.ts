@@ -34,6 +34,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../server/db/client';
 import * as schema from '../server/db/schema';
 import { emailLinkOrigin, emailText, escapeHtml, htmlEmail, isBlocked, sendEmail, type Email } from '../server/core/email';
+import { rateSentence, usagePriceCents } from '../server/core/billing/usage';
 
 dotenv.config({ quiet: true });
 
@@ -41,8 +42,8 @@ const FREE_MONTHS = 6;
 const COMP_TIER = 'Standard';
 const MIN_NOTICE_DAYS = 30;
 const SUPPORT = 'support@practiceportal.app';
-/** Launch prices (the Stripe Prices `tier1_monthly`..`tier3_monthly`). Change with them. */
-const PRICES = { Starter: '$8.99', Standard: '$14.99', Pro: '$26.99' };
+/** What a typical band (about 50 five-minute songs, so 5 hours) pays on the usage plan. */
+const TYPICAL = `$${(usagePriceCents(5) / 100).toFixed(2)}`;
 
 // ------------------------------------------------------------------ the email
 
@@ -103,7 +104,7 @@ export function noticeEmail({ to, name, bands, launch, site }: NoticeInput): Ema
     paras.push([p, escapeHtml(p)]);
   }
   const rest = [
-    `The paid plans are Starter at ${PRICES.Starter} a month, Standard at ${PRICES.Standard} and Pro at ${PRICES.Pro}, or the price of 10 months for a whole year. Every paid plan includes your whole band. Prices are in US dollars, plus sales tax where it applies.`,
+    `The paid plan is priced by the hours of music your band keeps: ${rateSentence()}. A typical band with about 50 songs pays ${TYPICAL} a month. It includes your whole band, however many stems your songs have. Prices are in US dollars, plus sales tax where it applies.`,
     `Only you, as the Owner, can choose or pay for a plan. Nobody else in ${yourBand} will ever be charged. We’ll email you again 14 days and 3 days before the free months end.`,
   ];
   for (const p of rest) paras.push([p, escapeHtml(p)]);

@@ -42,8 +42,13 @@ const promo = (code: string, coupon: Partial<Stripe.Coupon>) => ({
 let promos: Record<string, ReturnType<typeof promo>> = {};
 const stub = {
   prices: { list: vi.fn(async () => ({ data: [
-    price('price_st_m', 'tier2_monthly', 1499, 'prod_standard'), price('price_st_y', 'tier2_annual', 14990, 'prod_standard'),
-    price('price_p_m', 'tier3_monthly', 2699, 'prod_pro'),
+    // Retired tiers are still in Stripe; only the usage plan is offered.
+    price('price_st_m', 'tier2_monthly', 1499, 'prod_standard'), price('price_p_m', 'tier3_monthly', 2699, 'prod_pro'),
+    {
+      id: 'price_band_m', lookup_key: 'band_hours_monthly', unit_amount: null, currency: 'usd', product: 'prod_band',
+      billing_scheme: 'tiered', tiers_mode: 'graduated', recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
+      tiers: [{ up_to: 1, flat_amount: 599, unit_amount: 0 }, { up_to: 4, flat_amount: null, unit_amount: 299 }, { up_to: null, flat_amount: null, unit_amount: 199 }],
+    },
   ] })) },
   promotionCodes: { list: vi.fn(async ({ code, expand }: { code: string; expand?: string[] }) => {
     // Like Stripe: a coupon's product limits come back only when expanded.
@@ -78,7 +83,7 @@ async function call(method: string, path: string, actor: Actor | undefined, body
   } as RouteTarget, async () => ({ body }));
 }
 
-const checkout = { tierId: 2, interval: 'month', agreeRenewal: true, confirmAdult: true };
+const checkout = { tierId: 4, interval: 'month', agreeRenewal: true, confirmAdult: true };
 
 beforeAll(async () => {
   await migrate(testDb, { migrationsFolder: './server/db/migrations' });
@@ -113,9 +118,11 @@ describe('promotion links', () => {
     const res = await call('GET', `/api/bands/${b.legacyId}/billing?code=GIGSEASON`, people.owner);
     const body = res.body as { deal: { month: string }; plans: { name: string; prices: { interval: string; dealAmountCents: number | null; consentText: string }[] }[] };
     expect(body.deal.month).toBe('25% off for the first 3 months');
-    const monthly = body.plans.find((p) => p.name === 'Standard')!.prices.find((p) => p.interval === 'month')!;
-    expect(monthly.dealAmountCents).toBe(1124);
-    expect(monthly.consentText).toContain('costs $11.24 a month for the first 3 months, then $14.99 a month');
+    const monthly = body.plans.find((p) => p.name === 'Band')!.prices.find((p) => p.interval === 'month')!;
+    expect(monthly.dealAmountCents).toBe(449);
+    expect(monthly.consentText).toContain('$5.99 a month for 1 hour of music');
+    expect(monthly.consentText).toContain('with 25% off for the first 3 months');
+    expect(monthly.consentText).toContain('so the first charge is $4.49');
 
     const go = await call('POST', `/api/bands/${b.legacyId}/billing/checkout`, people.owner, { ...checkout, promotionCode: 'GIGSEASON' });
     expect(go.status).toBe(200);
@@ -123,7 +130,7 @@ describe('promotion links', () => {
     expect(params.discounts).toEqual([{ promotion_code: 'promo_GIGSEASON' }]);
     expect(params).not.toHaveProperty('allow_promotion_codes');
     const [consent] = await testDb.select().from(schema.billingConsent).where(eq(schema.billingConsent.bandId, b.id));
-    expect(consent.consentText).toContain('then $14.99 a month');
+    expect(consent.consentText).toContain('with 25% off for the first 3 months');
   });
 
   it('an unknown or malformed code is just no deal: normal checkout, nothing said about why', async () => {
@@ -144,8 +151,11 @@ describe('promotion links', () => {
     const b = await newBand();
     const res = await call('GET', `/api/bands/${b.legacyId}/billing?code=PROONLY`, people.owner);
     const plans = (res.body as { plans: { name: string; prices: { interval: string; dealAmountCents: number | null }[] }[] }).plans;
-    expect(plans.find((p) => p.name === 'Standard')!.prices[0].dealAmountCents).toBeNull();
-    expect(plans.find((p) => p.name === 'Pro')!.prices[0].dealAmountCents).toBe(1350);
+    expect(plans.find((p) => p.name === 'Band')!.prices[0].dealAmountCents).toBeNull();
+    promos.BANDONLY = promo('BANDONLY', { percent_off: 50, applies_to: { products: ['prod_band'] } });
+    const res2 = await call('GET', `/api/bands/${b.legacyId}/billing?code=BANDONLY`, people.owner);
+    const plans2 = (res2.body as { plans: { name: string; prices: { dealAmountCents: number | null }[] }[] }).plans;
+    expect(plans2.find((p) => p.name === 'Band')!.prices[0].dealAmountCents).toBe(300);
   });
 
   it('lookups are rate limited per address, so codes can’t be guessed through us', async () => {
@@ -317,6 +327,17 @@ describe('what the comp reminder says happens next', () => {
 });
 
 describe('the first full-price renewal after a deal', () => {
+  it('on the usage plan, names the price for the hours the band keeps', async () => {
+    const b = await newBand();
+    const periodEnd = new Date(Date.UTC(2027, 3, 1));
+    await testDb.insert(schema.bandSubscription).values({
+      bandId: b.id, stripeCustomerId: 'cus_usage_deal', status: 'active', tierId: 4, interval: 'month', billedHours: 5,
+      amountCents: 1271, currentPeriodEnd: periodEnd, discountEndsAt: periodEnd,
+    });
+    expect(await sendDealEndingEmail('cus_usage_deal')).toBe(true);
+    expect(sent[0].text).toContain('its Band plan renews at $16.95 a month');
+  });
+
   it('emails the Owner the full price before the renewal that ends the deal', async () => {
     const b = await newBand();
     const periodEnd = new Date(Date.UTC(2027, 3, 1));

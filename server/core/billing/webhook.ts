@@ -19,6 +19,7 @@ import { hit, isLimited } from '../rateLimit';
 import type { CoreRequest, CoreResponse } from '../types';
 import { billingEnabled, webhookSecrets } from './stripe';
 import { syncSubscription } from './sync';
+import { syncUsageQuantity } from './usage';
 import { alertSiteAdmins } from './lifecycle';
 import { sendDealEndingEmail } from './comps';
 import { applyYearlyRules, refuseNonUsCheckout } from './refunds';
@@ -152,7 +153,14 @@ export async function stripeWebhook(req: CoreRequest): Promise<CoreResponse> {
       const result = await syncSubscription(customer);
       console.log(`[billing] ${event.type} ${event.id}: ${result}`);
       // The first full-price renewal after a deal: say so before it's charged.
-      if (event.type === 'invoice.upcoming' && result === 'synced') await sendDealEndingEmail(customer);
+      if (event.type === 'invoice.upcoming' && result === 'synced') {
+        // A few days before renewal: make sure the usage plan's quantity is the
+        // hours the band keeps now, in case a sync after an upload was missed.
+        const [row] = await db().select({ bandId: schema.bandSubscription.bandId }).from(schema.bandSubscription)
+          .where(eq(schema.bandSubscription.stripeCustomerId, customer));
+        if (row && (await syncUsageQuantity(row.bandId))) await syncSubscription(customer);
+        await sendDealEndingEmail(customer);
+      }
     } else {
       console.warn(`[billing] ${event.type} ${event.id}: no customer on the event`);
     }

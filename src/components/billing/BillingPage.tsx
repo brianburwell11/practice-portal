@@ -18,6 +18,8 @@ interface TierView {
   stemsPerSong: number | null;
   storageBytes: number;
   lossless: boolean;
+  /** The Band plan: priced by hours of music, no size of its own. */
+  usage: boolean;
 }
 
 interface Plan extends TierView {
@@ -64,10 +66,20 @@ interface Billing {
   deletion: { deletesAt: string; lastActiveAt: string; over: ('songs' | 'members' | 'storage')[]; notified: number | null } | null;
   plans: Plan[];
   adultConsentText: string;
+  /** The music the band keeps, and what the Band plan charges for it. */
+  hours: {
+    seconds: number;
+    /** Whole hours, at least 1: what the Band plan would charge for now. */
+    billed: number;
+    priceCents: number;
+    /** On the Band plan: the hours Stripe has, which the next renewal charges for. */
+    subscribed: number | null;
+    /** The Owner's limit on hours, if set. */
+    cap: number | null;
+    rates: { baseCents: number; includedHours: number; perHourCents: number; breakAtHours: number; afterCents: number };
+    rateText: string;
+  };
 }
-
-/** The plan most bands should pick (about 50 songs): preselected and marked. */
-const RECOMMENDED_TIER = 2;
 
 const LIVE = new Set(['active', 'trialing', 'past_due', 'incomplete', 'unpaid', 'paused']);
 
@@ -75,6 +87,16 @@ const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 const longDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '';
 const per = (interval: Interval | null) => (interval === 'year' ? 'year' : 'month');
+const hoursWord = (n: number) => (n === 1 ? '1 hour' : `${n} hours`);
+/** "48 minutes", "2.4 hours": how much music a band keeps. */
+const musicLength = (seconds: number) => {
+  if (seconds < 3600) {
+    const m = Math.round(seconds / 60);
+    return m === 1 ? '1 minute' : `${m} minutes`;
+  }
+  const h = Math.round(seconds / 360) / 10;
+  return h === 1 ? '1 hour' : `${h} hours`;
+};
 /** "songs", "songs and members", "songs, members and storage". */
 const overList = (over: string[]) => {
   const names = over.length ? over : ['songs'];
@@ -110,7 +132,7 @@ export function BillingPage() {
   // Checking a promotion code: its own flag, so the checkout button never reads "Opening checkout…" meanwhile.
   const [checkingCode, setCheckingCode] = useState(false);
   const [interval, setBillingInterval] = useState<Interval>('month');
-  const [chosen, setChosen] = useState<number | null>(RECOMMENDED_TIER);
+  const [chosen, setChosen] = useState<number | null>(null);
   const [agreeRenewal, setAgreeRenewal] = useState(false);
   const [confirmAdult, setConfirmAdult] = useState(false);
   const returned = useRef(false);
@@ -163,7 +185,9 @@ export function BillingPage() {
 
   const sub = billing.subscription;
   const live = !!sub && LIVE.has(sub.status);
-  const plan = billing.plans.find((p) => p.tierId === chosen);
+  // With one plan on offer (the Band plan), it's chosen already.
+  const chosenId = chosen ?? (billing.plans.length === 1 ? billing.plans[0].tierId : null);
+  const plan = billing.plans.find((p) => p.tierId === chosenId);
   const price = plan?.prices.find((p) => p.interval === interval);
   const hasYearly = billing.plans.some((p) => p.prices.some((x) => x.interval === 'year'));
 
@@ -250,6 +274,18 @@ export function BillingPage() {
     }
   };
 
+  const saveCap = async (hours: number | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setBilling(await post<Billing>(`${base}/hours-cap`, { hours }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const makeFree = async () => {
     setBusy(true);
     setError(null);
@@ -288,14 +324,17 @@ export function BillingPage() {
             )}
           </div>
           <Usage billing={billing} />
+          {billing.tier.usage && <HoursPanel billing={billing} busy={busy} onSave={saveCap} />}
           <div className="space-y-2 pt-2">
             <button onClick={manage} disabled={busy} className={PRIMARY_BUTTON}>
               {busy ? 'Opening…' : 'Manage billing'}
             </button>
             <p className="text-sm text-gray-500 max-w-prose">
-              {sub.interval === 'year'
-                ? 'Change plans, update your card or see invoices on Stripe’s secure page.'
-                : 'Change plans, switch between monthly and yearly, update your card, see invoices or cancel, on Stripe’s secure page.'}
+              {billing.tier.usage
+                ? 'Update your card, see invoices or cancel, on Stripe’s secure page.'
+                : sub.interval === 'year'
+                  ? 'Change plans, update your card or see invoices on Stripe’s secure page.'
+                  : 'Change plans, switch between monthly and yearly, update your card, see invoices or cancel, on Stripe’s secure page.'}
             </p>
           </div>
           {sub.cancelHere && (
@@ -401,8 +440,14 @@ export function BillingPage() {
       <section className="space-y-6 pt-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-gray-100 text-balance sm:text-2xl">Pick a plan for {band.name}</h2>
-            <p className="text-gray-400">Your whole band is included on every plan.</p>
+            <h2 className="text-xl font-semibold text-gray-100 text-balance sm:text-2xl">
+              {billing.plans.length === 1 ? `A plan for ${band.name}` : `Pick a plan for ${band.name}`}
+            </h2>
+            <p className="text-gray-400">
+              {billing.plans.some((p) => p.usage)
+                ? 'Pay for the music your band keeps. Your whole band and every stem are included.'
+                : 'Your whole band is included on every plan.'}
+            </p>
           </div>
           {/* A code, left of the billing period: both change the prices below. Hidden once one is applied (its banner has Remove). */}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3 sm:justify-end">
@@ -439,14 +484,16 @@ export function BillingPage() {
           </div>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-3" role="radiogroup" aria-label="Plan">
+        <div className={`grid gap-4 ${billing.plans.length > 1 ? 'lg:grid-cols-3' : ''}`} role="radiogroup" aria-label="Plan">
           {billing.plans.map((p) => {
             const pr = p.prices.find((x) => x.interval === interval);
             // Cards a code covers take the deal one after another, left to right.
             const dealOrder = billing.plans.filter((q) => q.prices.some((x) => x.interval === interval && x.dealAmountCents !== null))
               .findIndex((q) => q.tierId === p.tierId);
-            const selected = chosen === p.tierId;
-            const recommended = p.tierId === RECOMMENDED_TIER;
+            const selected = chosenId === p.tierId;
+            if (p.usage) {
+              return <UsagePlanCard key={p.tierId} plan={p} hours={billing.hours} deal={billing.deal} />;
+            }
             return (
               <button
                 key={p.tierId}
@@ -463,9 +510,6 @@ export function BillingPage() {
                 <div className="col-start-1 row-start-1 flex min-h-8 flex-row-reverse items-center justify-end gap-3 lg:min-h-0 lg:flex-row lg:justify-between">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-lg font-semibold text-gray-100">{p.name}</span>
-                    {recommended && (
-                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-900">Recommended</span>
-                    )}
                   </span>
                   <RadioDot on={selected} />
                 </div>
@@ -507,10 +551,12 @@ export function BillingPage() {
             );
           })}
         </div>
-        <p className="-mt-2 text-xs text-gray-500">
-          Song counts are for 5-minute songs with mono stems. Songs with fewer stems take less room; stereo stems take
-          twice as much.
-        </p>
+        {billing.plans.some((p) => !p.usage) && (
+          <p className="-mt-2 text-xs text-gray-500">
+            Song counts are for 5-minute songs with mono stems. Songs with fewer stems take less room; stereo stems take
+            twice as much.
+          </p>
+        )}
 
 
         {plan && price && (
@@ -518,7 +564,7 @@ export function BillingPage() {
             <div className="grid gap-6 md:grid-cols-[1fr_auto] md:items-end">
               <div className="space-y-4">
                 <div className="text-gray-100">
-                  <span className="font-semibold">{plan.name}</span>
+                  <span className="font-semibold">{plan.name}{plan.usage ? ' plan' : ''}</span>
                   <span key={price.dealAmountCents === null ? 'regular' : 'deal'} className={`tabular-nums ${price.dealAmountCents !== null ? 'animate-deal-quiet-in' : ''}`}>
                     <span className="text-gray-400">, </span>
                     {usd(price.dealAmountCents ?? price.amountCents)} a {per(interval)}
@@ -770,7 +816,21 @@ function StatusLine({ sub, graceEndsAt }: { sub: Billing['subscription']; graceE
 }
 
 function Usage({ billing }: { billing: Billing }) {
-  const { tier, usage } = billing;
+  const { tier, usage, hours } = billing;
+  if (tier.usage) {
+    return (
+      <dl className="grid grid-cols-2 gap-4 text-sm">
+        <div>
+          <dt className="text-gray-500">Songs</dt>
+          <dd className="text-gray-100">{usage.songs}</dd>
+        </div>
+        <div>
+          <dt className="text-gray-500">Music</dt>
+          <dd className="text-gray-100">{musicLength(hours.seconds)}</dd>
+        </div>
+      </dl>
+    );
+  }
   const storagePct = Math.min(100, Math.round((usage.storageBytes / tier.storageBytes) * 100));
   return (
     <dl className="grid grid-cols-2 gap-4 text-sm">
@@ -797,4 +857,137 @@ function Usage({ billing }: { billing: Billing }) {
       </div>
     </dl>
   );
+}
+
+/**
+ * The Band plan, offered: what it costs for the music the band keeps now,
+ * the rates, and a few sizes for scale. The one plan on offer, so it isn't
+ * a choice to make, just a card.
+ */
+function UsagePlanCard({ plan, hours, deal }: { plan: Plan; hours: Billing['hours']; deal: Billing['deal'] }) {
+  const pr = plan.prices.find((x) => x.interval === 'month');
+  const r = hours.rates;
+  const sizes = [1, 2, 4, 5, 10].map((h) => {
+    const extra = Math.max(0, h - r.includedHours);
+    const first = Math.min(extra, r.breakAtHours - r.includedHours);
+    return { h, cents: r.baseCents + first * r.perHourCents + (extra - first) * r.afterCents };
+  });
+  return (
+    <div className="grid gap-6 rounded-xl border border-gray-700 bg-gray-800/40 p-5 sm:p-6 md:grid-cols-[1fr_auto]">
+      <div className="space-y-4">
+        <div className="space-y-1">
+          <div className="text-lg font-semibold text-gray-100">{plan.name} plan</div>
+          {pr ? (
+            <div className="flex flex-wrap items-baseline gap-x-2 text-gray-100">
+              <span key={pr.dealAmountCents === null ? 'regular' : 'deal'}
+                className={`text-3xl font-semibold tabular-nums tracking-tight ${pr.dealAmountCents !== null ? 'inline-block animate-deal-price-in' : ''}`}>
+                {usd(pr.dealAmountCents ?? pr.amountCents)}
+              </span>
+              {pr.dealAmountCents !== null && (
+                <s className="deal-strike animate-deal-strike tabular-nums text-gray-500" aria-label={`Regular price ${usd(pr.amountCents)}`}>{usd(pr.amountCents)}</s>
+              )}
+              <span className="text-gray-400">a month for this band now</span>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-400">This plan isn’t available right now. Try again in a few minutes.</p>
+          )}
+          <p className="text-sm text-gray-400">
+            It keeps {musicLength(hours.seconds)} of music, so it’s charged for {hoursWord(hours.billed)}.
+            {pr?.dealAmountCents != null && deal ? <span className="text-emerald-300"> {deal.month.charAt(0).toUpperCase()}{deal.month.slice(1)}.</span> : ''}
+          </p>
+        </div>
+        <ul className="space-y-1.5 border-t border-gray-700 pt-4 text-sm text-gray-300">
+          <Feature>{usd(r.baseCents)} a month for up to {hoursWord(r.includedHours)} of music</Feature>
+          <Feature>{usd(r.perHourCents)} for each extra hour up to {hoursWord(r.breakAtHours)}, then {usd(r.afterCents)} an hour</Feature>
+          <Feature>Every stem included: a 5-minute song is 5 minutes, however many parts it has</Feature>
+          <Feature>Your whole band, up to 50 members</Feature>
+          <Feature>Charged monthly for the hours you keep, and you can set a limit</Feature>
+        </ul>
+      </div>
+      <table className="self-start text-sm tabular-nums md:min-w-[13rem]">
+        <caption className="pb-2 text-left text-xs text-gray-500">A month, by hours of music</caption>
+        <tbody>
+          {sizes.map((x) => (
+            <tr key={x.h} className={x.h === hours.billed ? 'text-gray-100' : 'text-gray-400'}>
+              <th scope="row" className="py-0.5 pr-6 text-left font-normal">{x.h === r.includedHours ? `Up to ${hoursWord(x.h)}` : hoursWord(x.h)}</th>
+              <td className="py-0.5 text-right">{usd(x.cents)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * On the Band plan: the music kept, what the next renewal charges for it,
+ * and the Owner's limit on hours.
+ */
+function HoursPanel({ billing, busy, onSave }: { billing: Billing; busy: boolean; onSave: (hours: number | null) => void }) {
+  const { hours } = billing;
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(String(hours.cap ?? Math.max(hours.billed + 1, 2)));
+  const next = hours.subscribed ?? hours.billed;
+  const parsed = Number(value);
+  const valid = Number.isInteger(parsed) && parsed >= 1 && parsed <= 1000;
+  const overCap = hours.cap !== null && hours.seconds >= hours.cap * 3600;
+  return (
+    <div className="space-y-4 border-t border-gray-800 pt-5 text-sm">
+      <p className="text-gray-300 max-w-prose">
+        It keeps {musicLength(hours.seconds)} of music. The next renewal charges for {hoursWord(next)},{' '}
+        {usd(capPrice(hours, next))} before any discount or tax. Adding songs before then costs nothing extra until that renewal, and deleting
+        songs lowers it.
+      </p>
+      <div className="space-y-2">
+        <div className="text-gray-500">Limit on hours</div>
+        {editing ? (
+          <form
+            className="flex flex-wrap items-center gap-3"
+            onSubmit={(e) => { e.preventDefault(); if (valid) { onSave(parsed); setEditing(false); } }}
+          >
+            <label className="flex items-center gap-2 text-gray-300">
+              <span className="sr-only">Most hours of music</span>
+              <input
+                type="number" min={1} max={1000} step={1} value={value} autoFocus
+                onChange={(e) => setValue(e.target.value)}
+                className="w-20 rounded-lg border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100 tabular-nums focus:border-gray-300 focus:outline-none"
+              />
+              hours
+            </label>
+            <button type="submit" disabled={busy || !valid} className="rounded-lg border border-gray-600 px-4 py-2 font-medium text-gray-100 hover:border-gray-400 disabled:opacity-40">
+              Save
+            </button>
+            <button type="button" onClick={() => setEditing(false)} className="text-gray-400 underline underline-offset-4 hover:text-gray-200">
+              Cancel
+            </button>
+          </form>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="text-gray-100">{hours.cap === null ? 'No limit' : `${hoursWord(hours.cap)}, at most ${usd(capPrice(hours, hours.cap))} a month`}</span>
+            <button onClick={() => setEditing(true)} disabled={busy} className="text-gray-400 underline underline-offset-4 hover:text-gray-200 disabled:opacity-40">
+              {hours.cap === null ? 'Set a limit' : 'Change'}
+            </button>
+            {hours.cap !== null && (
+              <button onClick={() => onSave(null)} disabled={busy} className="text-gray-400 underline underline-offset-4 hover:text-gray-200 disabled:opacity-40">
+                Remove limit
+              </button>
+            )}
+          </div>
+        )}
+        <p className="text-xs text-gray-500 max-w-prose">
+          {overCap
+            ? 'The band is at its limit, so new songs can’t be added. Nothing is deleted. Raise the limit or delete a song to add more.'
+            : 'At the limit, nothing is deleted. The band just can’t add new songs until you raise it.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** The most a month can cost with a limit on hours. */
+function capPrice(hours: Billing['hours'], cap: number): number {
+  const r = hours.rates;
+  const extra = Math.max(0, cap - r.includedHours);
+  const first = Math.min(extra, r.breakAtHours - r.includedHours);
+  return r.baseCents + first * r.perHourCents + (extra - first) * r.afterCents;
 }

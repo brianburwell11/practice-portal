@@ -148,6 +148,13 @@
       "when": 1796155933129,
       "tag": "0020_lapsed_bands",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796930729480,
+      "tag": "0021_usage_hours",
+      "breakpoints": true
     }
   ]
 }

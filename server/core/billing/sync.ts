@@ -12,7 +12,8 @@ import type Stripe from 'stripe';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { stripe } from './stripe';
-import { parseLookupKey, type BillingInterval, type TierId } from './tiers';
+import { parseLookupKey, USAGE_TIER, type BillingInterval, type TierId } from './tiers';
+import { usagePriceCents } from './usage';
 
 /** Statuses that mean the band has (or is about to have) a plan. Best first. */
 const LIVE_STATUSES: Stripe.Subscription.Status[] = ['active', 'trialing', 'past_due', 'incomplete', 'unpaid', 'paused'];
@@ -26,6 +27,8 @@ export interface SubscriptionFields {
   discountEndsAt: Date | null;
   amountCents: number | null;
   interval: BillingInterval | null;
+  /** The usage plan's quantity: whole hours of music. Null on other plans. */
+  billedHours: number | null;
 }
 
 /** What a band with a Stripe Customer but no subscription looks like. */
@@ -38,6 +41,7 @@ const NO_SUBSCRIPTION: SubscriptionFields = {
   discountEndsAt: null,
   amountCents: null,
   interval: null,
+  billedHours: null,
 };
 
 /**
@@ -73,7 +77,10 @@ export function fieldsFromSubscription(sub: Stripe.Subscription): SubscriptionFi
     return null;
   }
   const quantity = item.quantity ?? 1;
-  let amount = (item.price.unit_amount ?? 0) * quantity;
+  const usage = parsed.tierId === USAGE_TIER;
+  // The usage Price is graduated (no unit_amount): price it from our own rates,
+  // which the catalog checks the Price against (`priceMatchesUsage`).
+  let amount = usage ? usagePriceCents(quantity) : (item.price.unit_amount ?? 0) * quantity;
   let discountEndsAt: Date | null = null;
   for (const d of sub.discounts ?? []) {
     const coupon = couponOf(d);
@@ -98,6 +105,7 @@ export function fieldsFromSubscription(sub: Stripe.Subscription): SubscriptionFi
     discountEndsAt,
     amountCents: amount,
     interval: parsed.interval,
+    billedHours: usage ? quantity : null,
   };
 }
 

@@ -62,6 +62,11 @@ const stub = {
   prices: { list: vi.fn(async () => ({ data: [
     { id: 'price_m', lookup_key: 'tier2_monthly', unit_amount: 1499, currency: 'usd', product: 'prod_2' },
     { id: 'price_y', lookup_key: 'tier2_annual', unit_amount: 14990, currency: 'usd', product: 'prod_2' },
+    {
+      id: 'price_band_m', lookup_key: 'band_hours_monthly', unit_amount: null, currency: 'usd', product: 'prod_band',
+      billing_scheme: 'tiered', tiers_mode: 'graduated', recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
+      tiers: [{ up_to: 1, flat_amount: 599, unit_amount: 0 }, { up_to: 4, flat_amount: null, unit_amount: 299 }, { up_to: null, flat_amount: null, unit_amount: 199 }],
+    },
   ] })) },
   customers: { update: vi.fn(async () => ({})) },
   subscriptions: {
@@ -401,7 +406,7 @@ describe('US billing addresses only', () => {
       slug: 'us-only', legacyId: 'usonly', name: 'US Only', colors: {} as never, ownerUserId: people.owner.userId,
     }).returning();
     await testDb.insert(schema.bandSubscription).values({ bandId: b.id, stripeCustomerId: 'cus_usonly' });
-    const res = await call('POST', '/api/bands/usonly/billing/checkout', { tierId: 2, interval: 'year', agreeRenewal: true, confirmAdult: true });
+    const res = await call('POST', '/api/bands/usonly/billing/checkout', { tierId: 4, interval: 'month', agreeRenewal: true, confirmAdult: true });
     expect(res.status).toBe(200);
     expect(stub.checkout.sessions.create.mock.calls[0][0]).toMatchObject({
       billing_address_collection: 'required',

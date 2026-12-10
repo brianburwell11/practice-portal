@@ -23,7 +23,8 @@ import { HttpError } from '../http';
 import { r2StorageBytes } from '../r2';
 import type { Actor } from '../types';
 import { billingEnabled } from './stripe';
-import { FREE_TIER, TIERS, type TierId } from './tiers';
+import { FREE_TIER, TIERS, USAGE_TIER, type TierId } from './tiers';
+import { audioSeconds, usageStorageLimit } from './usage';
 
 export type PlanState = 'paid' | 'grace' | 'comp' | 'free' | 'unpaid';
 
@@ -183,6 +184,8 @@ async function storageBytes(bandId: string): Promise<number> {
 
 export type LimitKind = 'song' | 'storage' | 'member' | 'invite';
 
+const hoursText = (h: number) => (h === 1 ? '1 hour' : `${h} hours`);
+
 /** 402: the band is at a limit. The message says what to do, to the Owner or to everyone else. */
 export class LimitReached extends HttpError {
   constructor(message: string, extra: { code: string; limit?: number; used?: number }) {
@@ -210,6 +213,35 @@ export async function requireRoom(band: BandRef, actor: Actor | undefined, kind:
 
   const tier = TIERS[ent.tierId];
   const planName = `${tier.name} plan`;
+
+  // The usage plan has no size: it's priced by the hours kept. What stops it
+  // is the Owner's own cap on hours, and a storage backstop per hour.
+  if (ent.tierId === USAGE_TIER) {
+    if (kind !== 'song' && kind !== 'storage') return requireMembers(band, kind, tier.members, planName, isOwner ? 'Remove a member or an open invite to add someone new.' : ask, now);
+    const seconds = await audioSeconds(band.id);
+    const [row] = await db().select({ cap: schema.bandSubscription.hoursCap }).from(schema.bandSubscription)
+      .where(eq(schema.bandSubscription.bandId, band.id));
+    const cap = row?.cap ?? null;
+    // A new song needs room under the cap; stems for songs already kept are
+    // only refused once the band is over it, so it can finish what's there.
+    if (cap !== null && (kind === 'song' ? seconds >= cap * 3600 : seconds > cap * 3600)) {
+      throw new LimitReached(isOwner
+        ? `This band has reached the ${hoursText(cap)} of music you set as its limit. Raise or remove the limit in Plan & Billing, or delete a song, to add more.`
+        : `This band has reached the limit on hours of music its Owner set. Ask the band’s Owner to raise it.`,
+      { code: 'hours', limit: cap, used: Math.round(seconds / 36) / 100 });
+    }
+    if (kind === 'storage') {
+      const used = await storageBytes(band.id);
+      const limit = usageStorageLimit(seconds);
+      if (used >= limit) {
+        throw new LimitReached(isOwner
+          ? 'This band holds a lot of audio for the length of its songs. Delete stems you no longer need to add more, or contact us if you need more room.'
+          : `This band holds a lot of audio for the length of its songs. ${ask.replace('pick a plan', 'make room')}`,
+        { code: 'storage', limit, used });
+      }
+    }
+    return;
+  }
   const fix = isOwner
     ? (ent.tierId === FREE_TIER ? 'Pick a plan in Plan & Billing to add more.' : 'Choose a bigger plan in Plan & Billing to add more.')
     : ask;
@@ -227,12 +259,14 @@ export async function requireRoom(band: BandRef, actor: Actor | undefined, kind:
       throw new LimitReached(`This band has used all the storage on the ${planName}. ${fix}`, { code: 'storage', limit: tier.storageBytes, used });
     }
   }
-  if (kind === 'member' || kind === 'invite') {
-    // An invite holds a seat until it's accepted, revoked or expires.
-    const used = (await memberCount(band.id)) + (kind === 'invite' ? await pendingInviteCount(band.id, now) : 0);
-    if (used >= tier.members) {
-      throw new LimitReached(`This band has room for ${tier.members} ${NOUN[kind]} on the ${planName}${kind === 'invite' ? ', counting open invites' : ''}. ${fix}`, { code: 'members', limit: tier.members, used });
-    }
+  if (kind === 'member' || kind === 'invite') await requireMembers(band, kind, tier.members, planName, fix, now);
+}
+
+async function requireMembers(band: BandRef, kind: 'member' | 'invite', limit: number, planName: string, fix: string, now: number): Promise<void> {
+  // An invite holds a seat until it's accepted, revoked or expires.
+  const used = (await memberCount(band.id)) + (kind === 'invite' ? await pendingInviteCount(band.id, now) : 0);
+  if (used >= limit) {
+    throw new LimitReached(`This band has room for ${limit} ${NOUN[kind]} on the ${planName}${kind === 'invite' ? ', counting open invites' : ''}. ${fix}`, { code: 'members', limit, used });
   }
 }
 

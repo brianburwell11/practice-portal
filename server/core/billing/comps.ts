@@ -20,7 +20,8 @@ import type { CoreRequest, CoreResponse } from '../types';
 import { loadCatalog } from './handlers';
 import { freeBandOf } from './entitlements';
 import { overFree, scheduledDeletions } from './lapse';
-import { FREE_TIER, isPaidTierId, TIERS, type TierId } from './tiers';
+import { compTierIds, FREE_TIER, isPaidTierId, TIERS, USAGE_TIER, type TierId } from './tiers';
+import { usagePriceCents } from './usage';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const MAX_COMP_MONTHS = 12;
@@ -80,7 +81,8 @@ export async function adminBilling(): Promise<CoreResponse> {
     deletions: (await scheduledDeletions()).map((d) => ({
       bandId: d.bandId, band: d.band, slug: d.slug, deletesAt: d.deletesAt, lastActiveAt: d.lastActiveAt, over: d.over, notified: d.notified,
     })),
-    tiers: Object.entries(TIERS).filter(([id]) => isPaidTierId(Number(id))).map(([id, t]) => ({ tierId: Number(id), name: t.name })),
+    // The usage plan has no hours limit to grant, so comps are the sized tiers.
+    tiers: compTierIds().map((id) => ({ tierId: id, name: TIERS[id].name })),
   });
 }
 
@@ -93,7 +95,7 @@ const GrantBody = z.object({
 
 export async function grantComp(req: CoreRequest): Promise<CoreResponse> {
   const body = GrantBody.parse(req.body);
-  if (!isPaidTierId(body.tierId)) throw new HttpError(400, 'Pick a paid tier');
+  if (!compTierIds().includes(body.tierId as never)) throw new HttpError(400, 'Pick a paid tier');
   const [band] = await db().select({ id: schema.band.id }).from(schema.band)
     .where(and(eq(schema.band.id, body.bandId), isNull(schema.band.deletedAt)));
   if (!band) throw new HttpError(404, 'No such band');
@@ -244,7 +246,9 @@ export async function sendDealEndingEmail(customerId: string): Promise<boolean> 
   if (!s?.discountEndsAt || !s.currentPeriodEnd || s.cancelAtPeriodEnd) return false;
   // Ends by this renewal (a day's slack for Stripe's timing).
   if (s.discountEndsAt.getTime() > s.currentPeriodEnd.getTime() + DAY) return false;
-  const full = (await loadCatalog()).find((p) => p.tierId === s.tierId && p.interval === s.interval)?.amountCents;
+  const full = s.tierId === USAGE_TIER
+    ? usagePriceCents(s.billedHours ?? 1)
+    : (await loadCatalog()).find((p) => p.tierId === s.tierId && p.interval === s.interval)?.amountCents;
   if (!full) return false;
   const every = s.interval === 'year' ? 'year' : 'month';
   const tier = TIERS[s.tierId as TierId]?.name ?? 'paid';

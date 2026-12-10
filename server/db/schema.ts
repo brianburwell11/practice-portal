@@ -469,6 +469,17 @@ export const bandSubscription = pgTable('band_subscription', {
   amountCents: integer('amount_cents'),
   /** 'month' | 'year', from the subscription's Price. */
   interval: text('interval'),
+  /**
+   * The usage plan's quantity in Stripe: whole hours of music, billed at the
+   * next renewal (docs: usage-based-pricing-research). Null on other plans.
+   */
+  billedHours: smallint('billed_hours'),
+  /**
+   * The most hours of music the Owner lets the band keep, so the bill can't
+   * grow past what they expect. Null for no cap. Ours, not Stripe's: sync
+   * never writes it.
+   */
+  hoursCap: smallint('hours_cap'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -5,39 +5,37 @@ import { Bullets, GuideLink, Note, Steps, Ui } from '../parts';
 const SUPPORT = 'support@practiceportal.app';
 
 /**
- * The plans as sold at launch. Limits follow server/core/billing/tiers.ts
- * (shown as hours and songs, never GB); prices follow the Stripe Prices.
- * Change this table when either changes.
+ * What a band pays on the Band plan, by hours of music. Rates follow
+ * server/core/billing/usage.ts and the Stripe Price `band_hours_monthly`;
+ * change this table when they change.
  */
-const PLANS: { name: string; holds: string; members: string; monthly: string; yearly: string }[] = [
-  { name: 'Free', holds: '5 songs', members: '6, counting the Owner', monthly: '$0', yearly: '' },
-  { name: 'Starter', holds: 'About 1.5 hours of audio, around 18 songs', members: 'Your whole band', monthly: '$8.99', yearly: '$89.90' },
-  { name: 'Standard', holds: 'About 4 hours of audio, around 48 songs', members: 'Your whole band', monthly: '$14.99', yearly: '$149.90' },
-  { name: 'Pro', holds: 'About 6 hours of audio, around 72 songs', members: 'Your whole band', monthly: '$26.99', yearly: '$269.90' },
+const EXAMPLES: { songs: string; hours: string; monthly: string }[] = [
+  { songs: 'Up to 12 songs', hours: 'Up to 1 hour', monthly: '$5.99' },
+  { songs: 'About 24 songs', hours: '2 hours', monthly: '$8.98' },
+  { songs: 'About 36 songs', hours: '3 hours', monthly: '$11.97' },
+  { songs: 'About 48 songs', hours: '4 hours', monthly: '$14.96' },
+  { songs: 'About 60 songs', hours: '5 hours', monthly: '$16.95' },
+  { songs: 'About 120 songs', hours: '10 hours', monthly: '$26.90' },
 ];
 
-function PlanTable() {
+function PriceTable() {
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-800">
       <table className="w-full text-sm border-collapse">
-        <caption className="sr-only">The plans, what each holds, and their prices</caption>
+        <caption className="sr-only">What the Band plan costs a month, by hours of music</caption>
         <thead>
           <tr className="bg-gray-900 text-left text-gray-200">
-            <th scope="col" className="px-3 py-2 font-semibold">Plan</th>
-            <th scope="col" className="px-3 py-2 font-semibold">Holds</th>
-            <th scope="col" className="px-3 py-2 font-semibold">Members</th>
-            <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap">Price</th>
+            <th scope="col" className="px-3 py-2 font-semibold">Music the band keeps</th>
+            <th scope="col" className="px-3 py-2 font-semibold">5-minute songs</th>
+            <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap">A month</th>
           </tr>
         </thead>
         <tbody>
-          {PLANS.map((p) => (
-            <tr key={p.name} className="border-t border-gray-800 align-top">
-              <th scope="row" className="px-3 py-2 text-left font-medium text-gray-100">{p.name}</th>
-              <td className="px-3 py-2 text-gray-300 min-w-[10rem]">{p.holds}</td>
-              <td className="px-3 py-2 text-gray-300">{p.members}</td>
-              <td className="px-3 py-2 text-gray-300 whitespace-nowrap">
-                {p.yearly ? <>{p.monthly} a month<br />or {p.yearly} a year</> : p.monthly}
-              </td>
+          {EXAMPLES.map((e) => (
+            <tr key={e.hours} className="border-t border-gray-800">
+              <th scope="row" className="px-3 py-2 text-left font-medium text-gray-100">{e.hours}</th>
+              <td className="px-3 py-2 text-gray-300">{e.songs}</td>
+              <td className="px-3 py-2 text-gray-300 tabular-nums">{e.monthly}</td>
             </tr>
           ))}
         </tbody>
@@ -55,21 +53,37 @@ export default function PlansAndBilling() {
       </p>
 
       <HelpSection title="The plans">
-        <PlanTable />
+        <p>
+          <span className="text-gray-100">Free</span> holds 5 songs and 6 members, counting the Owner. It needs no card
+          and never ends.
+        </p>
+        <p>
+          The <span className="text-gray-100">Band plan</span> is priced by the hours of music your band keeps: the total
+          length of its songs. It’s $5.99 a month for up to 1 hour, then $2.99 for each extra hour up to 4 hours, and
+          $1.99 for each hour after that. Part of an hour counts as a whole one.
+        </p>
+        <PriceTable />
         <Bullets>
           <li>
-            Song counts are for 5-minute songs with 12 parts on Starter, 16 on Standard and 32 on Pro. Songs with fewer
-            parts take less room, and stereo parts take twice as much. Plan &amp; Billing shows how much of your plan
-            you’ve used.
+            <span className="text-gray-100">Stems don’t cost extra.</span> A 5-minute song is 5 minutes whether it has 2
+            stems or 32.
           </li>
           <li>
-            <span className="text-gray-100">Your whole band is included on every paid plan</span>, up to 50 members as a
-            fair-use limit. If your band needs more, email us. Guests never count.
+            <span className="text-gray-100">Your whole band is included</span>, up to 50 members as a fair-use limit. If
+            your band needs more, email us. Guests never count.
           </li>
-          <li>Yearly plans cost the same as 10 months, so you get 2 months free.</li>
+          <li>
+            Each month is charged at the start, for the hours your band keeps that day. Adding songs during the month
+            costs nothing extra until the next renewal, and deleting songs lowers it. We email you when your price goes
+            up.
+          </li>
+          <li>
+            Want to cap it? Set a <Ui>limit on hours</Ui> in Plan &amp; Billing. At the limit, nothing is deleted; the
+            band just can’t add new songs until you raise it.
+          </li>
           <li>
             Prices are in US dollars, plus sales tax where it applies. Plan &amp; Billing always shows the current
-            prices.
+            prices and what your band would pay.
           </li>
         </Bullets>
       </HelpSection>
@@ -90,7 +104,7 @@ export default function PlansAndBilling() {
       <HelpSection title="Choosing a plan">
         <Steps>
           <li>Open the <Ui>Band</Ui> menu and choose <Ui>Plan &amp; Billing</Ui>. Only the Owner sees it.</li>
-          <li>Pick <Ui>Monthly</Ui> or <Ui>Yearly</Ui>, then the plan you want.</li>
+          <li>Check the price for the music your band keeps now.</li>
           <li>
             Read the sentence that says what you’ll pay and when it renews, and tick it. Tick that you’re 18 or older.
             Only adults can buy a plan.
@@ -102,7 +116,7 @@ export default function PlansAndBilling() {
           <li>When you’re done, you come back to Plan &amp; Billing, and the new plan applies straight away.</li>
         </Steps>
         <p>
-          Your plan renews automatically, every month or every year, until you cancel. The band’s name is on each
+          Your plan renews automatically every month until you cancel. The band’s name is on each
           invoice and receipt, so if you pay for more than one band you can tell them apart.
         </p>
       </HelpSection>
@@ -127,31 +141,23 @@ export default function PlansAndBilling() {
         </p>
         <Bullets>
           <li>update your card, or see and download invoices;</li>
-          <li>
-            switch plans, or between monthly and yearly. A bigger plan starts right away, and you pay the difference
-            for the rest of the period. A smaller plan, or yearly to monthly, starts when the current period ends;</li>
           <li>cancel. You don’t need to contact us, and there’s nothing to fill in.</li>
         </Bullets>
         <p>
-          If your band holds more than a smaller plan allows, it keeps everything, but can’t add more until it’s under
-          the new plan’s limits.
+          There’s nothing to switch between: the Band plan follows the music your band keeps. The limit on hours is
+          set on Plan &amp; Billing itself.
         </p>
       </HelpSection>
 
       <HelpSection title="Refunds">
         <Bullets>
           <li>
-            <span className="text-gray-100">Monthly plans</span> aren’t refunded. When you cancel, the plan runs to the
-            end of the month you’ve paid for.
+            <span className="text-gray-100">Months already paid</span> aren’t refunded. When you cancel, the plan runs to
+            the end of the month you’ve paid for.
           </li>
           <li>
-            <span className="text-gray-100">Yearly plans.</span> When you cancel, the plan runs to the end of the current
-            month of your plan year, then ends, and we refund the whole months left, as a share of what you paid. Cancel
-            during the 4th month, and 8 of the 12 months come back.
-          </li>
-          <li>
-            <span className="text-gray-100">Deleting a band</span> ends its plan straight away. On a yearly plan, its
-            whole months left are refunded the same way. On a monthly plan, there’s no refund.
+            <span className="text-gray-100">Deleting a band</span> ends its plan straight away, with no refund for the
+            rest of the month.
           </li>
           <li>
             Anything else, like a charge you think is a mistake: email{' '}
@@ -197,7 +203,8 @@ export default function PlansAndBilling() {
 
       <HelpSection title="Bands from before paid plans">
         <p>
-          Bands that were on Practice Portal when paid plans started get 6 months on Standard for free, with no card.
+          Bands that were on Practice Portal when paid plans started get 6 months free on Standard, a plan that holds
+          about 4 hours of music, with no card.
           Plan &amp; Billing shows when the free months end, and we email you 14 days and 3 days before. After that, the
           band moves to the Free plan and keeps everything. If you own more than one, choose which one is your Free Band
           Portal; the others need a plan to add anything new.

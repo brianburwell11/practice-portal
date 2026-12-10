@@ -7,5 +7,5 @@
  * `terms_version` stays as it was until they next sign in from a button
  * shown with the terms notice.
  */
-export const TERMS_VERSION = '2026-12-01';
-export const TERMS_EFFECTIVE = 'December 1, 2026';
+export const TERMS_VERSION = '2026-12-10';
+export const TERMS_EFFECTIVE = 'December 10, 2026';

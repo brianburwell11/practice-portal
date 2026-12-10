@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { keyProblem } from './stripe';
-import { betterTier, isPaidTierId, lookupKey, parseLookupKey, TIERS } from './tiers';
+import { betterTier, compTierIds, intervalsFor, isPaidTierId, lookupKey, paidTierIds, parseLookupKey, TIERS, USAGE_TIER } from './tiers';
 
 describe('tiers', () => {
   it('round-trips every paid tier and interval through its lookup_key', () => {
@@ -30,10 +30,21 @@ describe('tiers', () => {
     expect(betterTier(2, 0)).toBe(2);
   });
 
-  it('ranks are unique and storage grows with rank', () => {
-    const tiers = Object.values(TIERS).sort((a, b) => a.rank - b.rank);
-    expect(new Set(tiers.map((t) => t.rank)).size).toBe(tiers.length);
-    for (let i = 1; i < tiers.length; i++) expect(tiers[i].storageBytes).toBeGreaterThan(tiers[i - 1].storageBytes);
+  it('ranks are unique, and storage grows with rank on the sized tiers', () => {
+    const all = Object.values(TIERS);
+    expect(new Set(all.map((t) => t.rank)).size).toBe(all.length);
+    const sized = Object.entries(TIERS).filter(([id]) => Number(id) !== USAGE_TIER).map(([, t]) => t).sort((a, b) => a.rank - b.rank);
+    for (let i = 1; i < sized.length; i++) expect(sized[i].storageBytes).toBeGreaterThan(sized[i - 1].storageBytes);
+  });
+
+  it('sells only the usage plan, monthly, under its own key; comps are the sized tiers', () => {
+    expect(paidTierIds()).toEqual([USAGE_TIER]);
+    expect(intervalsFor(USAGE_TIER)).toEqual(['month']);
+    expect(lookupKey(USAGE_TIER, 'month')).toBe('band_hours_monthly');
+    expect(parseLookupKey('band_hours_monthly')).toEqual({ tierId: USAGE_TIER, interval: 'month' });
+    expect(compTierIds()).toEqual([1, 2, 3]);
+    // Retired tiers' keys still parse, so an old subscription keeps its limits.
+    expect(parseLookupKey('tier3_annual')).toEqual({ tierId: 3, interval: 'year' });
   });
 });
 
