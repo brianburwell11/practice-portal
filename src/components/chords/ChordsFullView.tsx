@@ -8,7 +8,9 @@ import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
+import { useCan } from '../../store/sessionStore';
 import { CompactTransport } from '../transport/CompactTransport';
+import { IrealExportPanel } from './IrealExportPanel';
 
 const isTouchScreen = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
@@ -30,6 +32,9 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
     [chords, song?.tapMap, song?.timeSignatureMap],
   );
   const title = song?.title ?? 'Chords';
+  // Members and up (anyone who can open the band's songs) can export.
+  const canExport = useCan('song.read');
+  const [exportOpen, setExportOpen] = useState(false);
 
   const btn = 'rounded px-2 py-1 bg-gray-800 text-gray-200 hover:bg-gray-700';
 
@@ -46,10 +51,21 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
     >
       <div
         data-print-hide
-        className="flex flex-wrap items-center gap-2 border-b border-gray-800 px-3 py-1.5"
+        className="relative flex flex-wrap items-center gap-2 border-b border-gray-800 px-3 py-1.5"
         style={{ paddingTop: 'max(0.375rem, env(safe-area-inset-top))' }}
       >
         <h2 className="mr-auto min-w-0 truncate font-medium text-gray-100">{title}</h2>
+        {canExport && (
+          <button
+            className={`${btn} ${exportOpen ? 'bg-gray-700' : ''}`}
+            onClick={() => setExportOpen((o) => !o)}
+            aria-expanded={exportOpen}
+            data-ireal-toggle
+            data-help="Send the chart to the iReal Pro app"
+          >
+            iReal Pro
+          </button>
+        )}
         <button className={btn} onClick={() => window.print()} title="Print, or save as PDF" data-help="Print the chart, or save it as a PDF">
           Print
         </button>
@@ -64,6 +80,7 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
             <line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" />
           </svg>
         </button>
+        {exportOpen && <IrealExportPanel items={items} onClose={() => setExportOpen(false)} />}
       </div>
 
       <div data-print-scroll className="min-h-0 flex-1 overflow-auto px-3 py-4 sm:px-6">

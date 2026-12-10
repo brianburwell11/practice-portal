@@ -110,13 +110,16 @@ An expand button on the chord lane opens it full screen, the way the sheet music
 
 From the Chords view, for **Member access and above** (`song.read`):
 
-- A plain `irealbook://Title=Composer=Style=Key=n=Progression` link. Composer is the song's artist, key from `song.key` (minor written `A-`), a style picked in the dialog (remembered per device).
+- An `irealb://` link: Title, Composer, (unused), Style, Key, Transpose, Music, Groove, BPM, Repeats, split by `=`. The music starts `1r34LbKcu7` and is scrambled in 50-character blocks (characters 0-4 swap with 45-49, 10-23 with 26-39, while more than 51 are left), as [ireal-musicxml](https://github.com/infojunkie/ireal-musicxml)'s reader undoes it. BPM is the song's average from its bars.
+- Titles move a leading "The" or "A" to the end. iReal stores a two-word composer "Last First" and flips it to show, so a two-word artist is written flipped. Key from `song.key` (minor written `A-`), a style picked in the panel (remembered per device).
 - Cells: each beat is a cell, a chord or a space. A chord right after a chord in the next cell is joined with a comma. Rows of 16 cells start a new line in iReal, so each section starts with a section mark and 4/4 bars land four to a row.
 - Sections: `*A`, `*B`, `*C`, `*D` by first appearance of each name (`*V` for verses, `*i` for an intro), with the full name as staff text above (`<Chorus>`), since iReal's marks are letters only.
+- A bar of the same single chord as the bar before is written `x` (repeat the bar); a bar with no new chord after a busier bar writes the held chord again. Pushes are written on their beat, since iReal has no push mark.
+- Sections named A to D keep their letter; other names take the letters left.
 - Time signature changes as `T34` and so on. Odd numerators iReal can't show (`T94`) fall back to the nearest it has, with a warning.
 - Chord qualities mapped to iReal's list (`maj7` → `^7`, `m7` → `-7`, `m7b5` → `h7`, `dim7` → `o7`, `sus4` → `sus`, `m(maj7)` → `-^7`). One it doesn't have is simplified to the nearest it does, and the dialog lists them.
 - Free time can't be shown in a grid: free chords at the start and end go in as one bar each, and a warning says so.
-- Copy the link, open it (on a device with iReal Pro), or download an `.html` page with the link to send to the band.
+- **Open in iReal Pro** on this device, or **Share** a web link: `/ireal.html#<the link without irealb://>`, a static page (`public/ireal.html`, `public/ireal.js`) with one button that opens it in iReal Pro. Nothing is stored; the song travels in the address. Phones get the share sheet, computers copy the link.
 
 ### Folded form (later)
 
@@ -136,7 +139,7 @@ Made Dec 10 2026.
 | Where the views live | A full-screen expand on the chord lane, like the sheet music full-screen view |
 | Who can export | Member access and above (`song.read`) |
 | Folding | On by default, with a toggle to played order (built after the three above) |
-| iReal Pro format | Plain `irealbook://`. BPM doesn't matter much, so no need for the undocumented `irealb://` scrambling |
+| iReal Pro format | `irealb://`, the format iReal Pro writes itself (changed Dec 10 2026). The plain `irealbook://` format squeezed the bars together in the app, so it's out. Shared as a web link to a page on our site, since apps don't link `irealb://` |
 
 ## Phases
 
@@ -155,11 +158,12 @@ Each phase is its own commit.
 - [ ] In the app: print preview of a full song fits cleanly; save as PDF
 
 **Phase 2: iReal Pro export**
-- [ ] `src/audio/irealExport.ts`: chord quality mapping, chart to progression, sections, time signatures, link and `.html`
-- [ ] Export dialog in the Chords view (Member and above): style, key, warnings; copy link, open, download
+- [x] `src/audio/irealExport.ts`: chord quality mapping, chart to progression, sections, time signatures, `irealb://` scrambling, share link
+- [x] Share page `public/ireal.html` (reserved route)
+- [x] Export panel in the Chords view (Member and above): style, key, warnings; open, share a web link
 
 **Test:**
-- [ ] Unit: progressions for known charts; every quality our parser produces maps to an iReal quality
+- [x] Unit: progressions for known charts; every quality our parser produces maps to an iReal quality
 - [ ] In the app: open an exported link on a device with iReal Pro; it imports with the right form, key and sections
 
 **Phase 3: Chords over lyrics**

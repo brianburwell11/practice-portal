@@ -149,7 +149,10 @@ export default function PracticingASong() {
           <li>
             The expand button at the top right of the chords opens the whole song as a chart, full screen: a row per
             section, four bars to a row, with the bar that’s playing lit. Click a bar to play from it. <Ui>Print</Ui>{' '}
-            prints the chart, or saves it as a PDF. <Key>Esc</Key> closes it.
+            prints the chart, or saves it as a PDF. <Ui>iReal Pro</Ui> sends the chart to the iReal Pro app: pick a style
+            and key, then open it there, or <Ui>Share</Ui> a web link to send to the band. Tapping that link opens a page
+            with a button that opens the chart in iReal Pro. Any chord
+            iReal Pro has no name for is simplified, and the panel lists them. <Key>Esc</Key> closes it.
           </li>
           <li>
             Some songs have YouTube videos. They play in a small window that stays in sync with the song, and start

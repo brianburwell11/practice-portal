@@ -20,6 +20,8 @@ export const IN_USE_ROUTES = [
   'index.html', 'favicon.ico', 'favicon-192.png', 'apple-touch-icon.png', 'icon-512.png', 'manifest.webmanifest',
   'soundtouch-processor.js',
   'third-party-licenses.txt',
+  // The iReal Pro chart share page (public/ireal.html).
+  'ireal.html', 'ireal.js',
 ] as const;
 
 const RESERVED = [

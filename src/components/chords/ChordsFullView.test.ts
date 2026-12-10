@@ -8,6 +8,7 @@ import { useChordsStore } from '../../store/chordsStore';
 import { usePanelMinimizeStore } from '../../store/panelMinimizeStore';
 import { useTransportStore } from '../../store/transportStore';
 import { useSongStore } from '../../store/songStore';
+import { useSessionStore } from '../../store/sessionStore';
 import type { AudioEngine } from '../../audio/AudioEngine';
 import type { SongConfig, TapMapEntry } from '../../audio/types';
 
@@ -44,6 +45,7 @@ beforeEach(() => {
   useSongStore.getState().setSelectedSong({ title: 'Test Song', artist: 'The Band', key: 'G', tapMap, timeSignatureMap: ts44 } as unknown as SongConfig);
   useTransportStore.getState().setPosition(0);
   useTransportStore.setState({ playing: false });
+  useSessionStore.setState({ can: () => true });
   useChordsStore.getState().setChords([
     { symbol: 'Em', time: 4 },
     { symbol: 'G', time: 10 },
@@ -105,6 +107,42 @@ describe('ChordsFullView', () => {
     act(() => root.render(createElement(AudioEngineContext.Provider, { value: { seek } as unknown as AudioEngine },
       createElement(ChordLane, { overrideChords: [{ symbol: 'C', time: 1 }] }))));
     expect(expand()).toBeNull();
+  });
+});
+
+describe('iReal Pro export', () => {
+  const exportButton = () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'iReal Pro') as HTMLButtonElement | undefined;
+
+  it('shows for members, with a link to open, a link to share, and the warnings', async () => {
+    render();
+    act(() => expand().click());
+    act(() => exportButton()!.click());
+    const panel = document.querySelector('[aria-label="Export to iReal Pro"]') as HTMLElement;
+    expect(panel).not.toBeNull();
+    const open = panel.querySelector('[data-ireal-open]') as HTMLAnchorElement;
+    expect(open.getAttribute('href')).toMatch(/^irealb:\/\/Test%20Song=Band%20The==Pop=G==1r34LbKcu7/);
+    // Without a share sheet, the web link is copied.
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    await act(async () => { (panel.querySelector('[data-ireal-share]') as HTMLButtonElement).click(); });
+    expect(writeText.mock.calls[0][0]).toMatch(/\/ireal\.html#Test%20Song=Band%20The==/);
+    // The song's key comes in already picked.
+    expect((panel.querySelector('#ireal-key') as HTMLSelectElement).value).toBe('G');
+    // The Em before the first tap is free time.
+    expect(panel.querySelector('[data-ireal-warnings]')?.textContent).toMatch(/Free time/);
+    // Its button closes it again.
+    act(() => {
+      exportButton()!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      exportButton()!.click();
+    });
+    expect(document.querySelector('[aria-label="Export to iReal Pro"]')).toBeNull();
+  });
+
+  it('is hidden without member access', () => {
+    useSessionStore.setState({ can: () => false });
+    render();
+    act(() => expand().click());
+    expect(exportButton()).toBeUndefined();
   });
 });
 
