@@ -43,7 +43,7 @@
   --animate-step-back: step-back 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   /* A promotion code taking effect: the banner sweeps in like a loaded
      waveform, then each covered price is crossed out as the deal price
-     sharpens. Delays come from --deal-delay, set per card. */
+     sharpens. --deal-delay (0 unless set) can stagger several prices. */
   --animate-deal-banner-in: deal-banner-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
   --animate-deal-price-in: deal-price-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--deal-delay, 0ms) + 120ms) backwards;
   --animate-deal-strike: deal-strike 0.3s cubic-bezier(0.65, 0, 0.35, 1) calc(var(--deal-delay, 0ms) + 220ms) backwards;

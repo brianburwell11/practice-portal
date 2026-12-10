@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { useBandStore } from '../../store/bandStore';
@@ -87,6 +87,7 @@ const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 const longDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '';
 const per = (interval: Interval | null) => (interval === 'year' ? 'year' : 'month');
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const hoursWord = (n: number) => (n === 1 ? '1 hour' : `${n} hours`);
 /** "48 minutes", "2.4 hours": how much music a band keeps. */
 const musicLength = (seconds: number) => {
@@ -131,8 +132,6 @@ export function BillingPage() {
   const [busy, setBusy] = useState(false);
   // Checking a promotion code: its own flag, so the checkout button never reads "Opening checkout…" meanwhile.
   const [checkingCode, setCheckingCode] = useState(false);
-  const [interval, setBillingInterval] = useState<Interval>('month');
-  const [chosen, setChosen] = useState<number | null>(null);
   const [agreeRenewal, setAgreeRenewal] = useState(false);
   const [confirmAdult, setConfirmAdult] = useState(false);
   const returned = useRef(false);
@@ -180,24 +179,32 @@ export function BillingPage() {
     );
   }
   if (!billing) {
-    return error ? <Shell bandRoute={band.route} bandName={band.name} bandLogo={band.logo}><p className="text-sm text-red-400">{error}</p></Shell> : <PageLoader />;
+    return error ? (
+      <Shell bandRoute={band.route} bandName={band.name} bandLogo={band.logo}>
+        <section role="alert" className="flex flex-col gap-4 rounded-xl border border-red-900/60 bg-red-950/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <h2 className="font-medium text-red-300">{error}</h2>
+            <p className="text-sm text-gray-300">Check your connection and try again.</p>
+          </div>
+          <button onClick={() => { setError(null); void load(); }} className={`${SECONDARY_BUTTON} shrink-0`}>Try again</button>
+        </section>
+      </Shell>
+    ) : <PageLoader />;
   }
 
   const sub = billing.subscription;
   const live = !!sub && LIVE.has(sub.status);
-  // With one plan on offer (the paid plan), it's chosen already.
-  const chosenId = chosen ?? (billing.plans.length === 1 ? billing.plans[0].tierId : null);
-  const plan = billing.plans.find((p) => p.tierId === chosenId);
-  const price = plan?.prices.find((p) => p.interval === interval);
-  const hasYearly = billing.plans.some((p) => p.prices.some((x) => x.interval === 'year'));
+  // The one plan on sale, priced monthly. Missing only while it's off sale.
+  const offer = billing.plans.find((p) => p.usage);
+  const offerPrice = offer?.prices.find((x) => x.interval === 'month');
 
   const choosePlan = async () => {
-    if (!plan || !price) return;
+    if (!offer || !offerPrice) return;
     setBusy(true);
     setError(null);
     try {
       const { url } = await post<{ url: string }>(`${base}/checkout`, {
-        tierId: plan.tierId, interval, agreeRenewal, confirmAdult,
+        tierId: offer.tierId, interval: 'month', agreeRenewal, confirmAdult,
         ...(billing.deal ? { promotionCode: billing.deal.code } : {}),
       });
       window.location.assign(url);
@@ -300,23 +307,25 @@ export function BillingPage() {
 
   const messages = (
     <>
-      {notice && <p className="rounded-lg border border-gray-700 bg-gray-800/60 px-4 py-3 text-sm text-gray-200">{notice}</p>}
+      {notice && <p role="status" className="rounded-lg border border-gray-700 bg-gray-800/60 px-4 py-3 text-sm text-gray-200">{notice}</p>}
       {error && <p role="alert" className="rounded-lg border border-red-900/60 px-4 py-3 text-sm text-red-400">{error}</p>}
     </>
   );
 
   // A band with a plan: the plan leads, and managing it is the one action.
   if (live) {
+    const failed = sub.status === 'past_due' || sub.status === 'unpaid';
     return (
       <Shell
         bandRoute={band.route} bandName={band.name} bandLogo={band.logo}
         title={`${billing.tier.name} plan`}
         subtitle={
           <div className="mt-1 space-y-1">
-            {sub.amountCents !== null && (
+            {/* On the usage plan the price lives in Your bill, labeled, so the page never shows two. */}
+            {!billing.tier.usage && sub.amountCents !== null && (
               <p className="text-gray-200 tabular-nums">{usd(sub.amountCents)} a {per(sub.interval)}</p>
             )}
-            <StatusLine sub={sub} graceEndsAt={billing.plan.graceEndsAt} />
+            {!failed && <StatusLine sub={sub} prices={!billing.tier.usage} />}
             {billing.comp && (
               <p className="text-sm text-gray-400">Your free {billing.comp.name} plan also runs until {longDate(billing.comp.endsAt)}.</p>
             )}
@@ -324,16 +333,36 @@ export function BillingPage() {
         }
       >
         {messages}
-        <Card title="Usage" note={billing.tier.usage ? 'You pay for the total length of your songs, rounded up to the next hour.' : undefined}>
+        {failed && (
+          <section role="alert" className="flex flex-col gap-4 rounded-xl border border-red-900/60 bg-red-950/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <h2 className="font-medium text-red-300">Your last payment didn’t go through</h2>
+              <p className="text-sm text-gray-300 max-w-prose">
+                Update your card to keep the {billing.tier.name} plan.
+                {billing.plan.graceEndsAt
+                  ? ` It stays on until ${longDate(billing.plan.graceEndsAt)}, then the band moves to Free and keeps everything it has.`
+                  : ' Until then, the band keeps everything it has.'}
+              </p>
+            </div>
+            <button onClick={manage} disabled={busy} className={`${PRIMARY_BUTTON} shrink-0`}>
+              {busy ? 'Opening…' : 'Update card'}
+            </button>
+          </section>
+        )}
+        <Card
+          title={billing.tier.usage ? 'Your bill' : 'Usage'}
+          note={billing.tier.usage ? 'You pay for the total length of your songs, rounded up to the next hour. Each renewal charges for the hours the band keeps that day.' : undefined}
+        >
           <Usage billing={billing} />
         </Card>
+        <div className={billing.tier.usage ? 'grid items-stretch gap-6 md:grid-cols-2' : 'contents'}>
         {billing.tier.usage && <HoursPanel billing={billing} busy={busy} onSave={saveCap} />}
         <Card title="Payment">
           <div className="space-y-2">
             <button onClick={manage} disabled={busy} className={PRIMARY_BUTTON}>
               {busy ? 'Opening…' : 'Manage billing'}
             </button>
-            <p className="text-sm text-gray-500 max-w-prose">
+            <p className="text-sm text-gray-400 max-w-prose">
               {billing.tier.usage
                 ? 'Update your card, see invoices or cancel, on Stripe’s secure page.'
                 : sub.interval === 'year'
@@ -364,7 +393,7 @@ export function BillingPage() {
                     <button
                       onClick={() => setCancelPreview(null)}
                       disabled={busy}
-                      className="rounded-lg border border-gray-700 px-4 py-2 text-sm font-medium text-gray-200 hover:border-gray-500 disabled:opacity-40"
+                      className={SECONDARY_BUTTON}
                     >
                       Keep my plan
                     </button>
@@ -375,7 +404,7 @@ export function BillingPage() {
                   <button onClick={previewCancel} disabled={busy} className="text-sm text-gray-400 underline underline-offset-4 hover:text-gray-200 disabled:opacity-40">
                     Cancel plan
                   </button>
-                  <p className="text-xs text-gray-500 max-w-prose">
+                  <p className="text-xs text-gray-400 max-w-prose">
                     Canceling a yearly plan ends it at the end of the current month, and the whole months left are refunded.
                   </p>
                 </>
@@ -383,411 +412,223 @@ export function BillingPage() {
             </div>
           )}
         </Card>
+        </div>
       </Shell>
     );
   }
 
+  const toOffer = () => document.getElementById('upgrade')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const deletion = billing.deletion && (
-    <section role="alert" className="space-y-2 rounded-xl border border-red-900/60 bg-red-950/20 px-5 py-4">
+    <section role="alert" className="space-y-3 rounded-xl border border-red-900/60 bg-red-950/20 px-5 py-4">
       <div className="font-medium text-red-300">This band will be deleted on {longDate(billing.deletion.deletesAt)}</div>
       <p className="text-sm text-gray-300 max-w-prose">
         It holds more {overList(billing.deletion.over)} than the Free plan allows, and nobody has opened it
         since {longDate(billing.deletion.lastActiveAt)}. Pick a plan, get back within the Free limits, or just use it
         to keep it.
       </p>
+      {/* A band that needs a plan already has this button in its own box. */}
+      {offer && billing.plan.state !== 'unpaid' && (
+        <button onClick={toOffer} className={`${PRIMARY_BUTTON} text-sm`}>See the plan</button>
+      )}
     </section>
   );
 
-  // Free, lapsed, or needing a plan, with the paid plan on sale: the same
-  // sections as a paid band's page, then the offer, priced for this band's
-  // music, with checkout inside it, then the questions people ask before paying.
-  const offer = billing.plans.find((p) => p.usage);
-  const offerPrice = offer?.prices.find((x) => x.interval === 'month');
-  if (offer) {
-    const monthly = offerPrice ? offerPrice.dealAmountCents ?? offerPrice.amountCents : null;
-    const people = billing.usage.members;
-    const songsFull = billing.tier.songs !== null && billing.usage.songs >= billing.tier.songs;
-    const toOffer = () => document.getElementById('upgrade')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    return (
-      <Shell
-        bandRoute={band.route} bandName={band.name} bandLogo={band.logo}
-        title={billing.plan.state === 'unpaid' ? 'Needs a plan' : `${billing.tier.name} plan`}
-        subtitle={
-          <p className="mt-1 text-sm text-gray-400">
-            {billing.plan.state === 'unpaid' ? band.name
-              : billing.comp ? `Free until ${longDate(billing.comp.endsAt)}, with no card needed`
-              : sub?.status === 'canceled' ? 'Your Paid plan has ended, so the band is on Free. Nothing has been deleted.'
-              : 'No card needed'}
-          </p>
-        }
-      >
-        {messages}
-        {deletion}
-        {billing.plan.state === 'unpaid' && (
-          <section aria-label="This band needs a plan" className="space-y-3 rounded-xl border border-amber-400/30 bg-amber-400/5 p-5 sm:p-6">
-            <h2 className="text-lg font-semibold text-gray-100">Nothing new can be added yet</h2>
-            <p className="text-sm text-gray-300 max-w-prose">
-              {billing.plan.freeBand ? <>Your Free Band Portal is <span className="text-gray-100">{billing.plan.freeBand.name}</span>, so this band needs a plan before anyone can add songs, uploads or members. </> : 'This band needs a plan before anyone can add songs, uploads or members. '}
-              Everyone can still play everything, and nothing has been deleted.
-            </p>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-              <button onClick={toOffer} className={PRIMARY_BUTTON}>See the plan</button>
-              <button
-                onClick={makeFree}
-                disabled={busy || !!billing.plan.freeBandSwitchAt}
-                className="text-gray-400 underline underline-offset-4 hover:text-gray-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
-              >
-                Make this my Free Band Portal instead
-              </button>
-            </div>
-            <p className="text-xs text-gray-500">
-              {billing.plan.freeBandSwitchAt
-                ? `You can move your Free Band Portal again on ${longDate(billing.plan.freeBandSwitchAt)}.`
-                : `${billing.plan.freeBand?.name ?? 'Your other band'} would then need a plan. You can move it once every 30 days.`}
-            </p>
-          </section>
-        )}
-
-        <Card
-          title="Usage"
-          note={billing.tier.usage || billing.tier.songs === null ? undefined
-            : `The ${billing.tier.name} plan holds ${billing.tier.songs} songs and ${billing.tier.members} members, counting the Owner.`}
-        >
-          {billing.tier.songs === null ? <Usage billing={billing} /> : (
-            <div className="grid gap-x-10 gap-y-4 sm:grid-cols-2">
-              <Meter label="Songs" used={billing.usage.songs} limit={billing.tier.songs} />
-              <Meter label="Members" used={billing.usage.members} limit={billing.tier.members} />
-              <p className="text-sm text-gray-400 sm:col-span-2">
-                {billing.hours.seconds > 0 ? `${musicLength(billing.hours.seconds)} of music in all.` : 'No music yet.'}
-              </p>
-            </div>
-          )}
-          {songsFull && billing.plan.state !== 'unpaid' && (
-            <button onClick={toOffer} className="text-sm text-gray-200 underline underline-offset-4 hover:text-white">
-              Get room for more songs
-            </button>
-          )}
-        </Card>
-
-        <section id="upgrade" aria-labelledby="upgrade-title" className="scroll-mt-6 space-y-6 rounded-xl border border-gray-600 bg-gray-800/40 p-5 sm:p-8">
-          <div className="space-y-2">
-            <h2 id="upgrade-title" className="text-xl font-semibold text-gray-100 text-balance sm:text-2xl">Upgrade to the Paid plan</h2>
-            <p className="text-gray-300 max-w-prose">
-              Add all the songs you need and bring your whole band. You pay only for the hours of music you keep.
-            </p>
-          </div>
-
-          {billing.deal && (
-            <div className="grid grid-rows-[1fr] animate-deal-room">
-              <div className="min-h-0 overflow-hidden">
-                <DealBanner deal={billing.deal} interval="month" plans={billing.plans} onRemove={removeCode} busy={busy} />
-              </div>
-            </div>
-          )}
-
-          {offerPrice && monthly !== null ? (
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-baseline gap-x-2 text-gray-100">
-                <span key={offerPrice.dealAmountCents === null ? 'regular' : 'deal'}
-                  className={`text-4xl font-semibold tabular-nums tracking-tight ${offerPrice.dealAmountCents !== null ? 'inline-block animate-deal-price-in' : ''}`}>
-                  {usd(monthly)}
-                </span>
-                {offerPrice.dealAmountCents !== null && (
-                  <s className="deal-strike animate-deal-strike tabular-nums text-gray-500" aria-label={`Regular price ${usd(offerPrice.amountCents)}`}>{usd(offerPrice.amountCents)}</s>
-                )}
-                <span className="text-gray-400">a month, plus tax</span>
-              </div>
-              <p className="text-sm text-gray-400">
-                For the {billing.hours.seconds > 0 ? musicLength(billing.hours.seconds) : 'music'} {band.name} keeps now
-                {people >= 2 ? `, about ${usd(Math.round(monthly / people))} a person for your ${people} members` : ''}.
-                {offerPrice.dealAmountCents !== null && billing.deal && !billing.deal.forever
-                  ? <span className="text-emerald-300"> {billing.deal.month.charAt(0).toUpperCase()}{billing.deal.month.slice(1)}, then {usd(offerPrice.amountCents)} a month.</span>
-                  : null}
-              </p>
-            </div>
-          ) : (
-            <p className="text-sm text-gray-400">The plan isn’t available right now. Try again in a few minutes.</p>
-          )}
-
-          <div className="grid gap-8 md:grid-cols-[3fr_2fr] lg:gap-12">
-            <div className="space-y-5">
-              <HoursBar hours={billing.hours} />
-              <PriceBreakdown hours={billing.hours} />
-            </div>
-            <div className="space-y-2">
-              <div className="text-sm font-medium text-gray-100">Everything in Free, plus</div>
-              <ul className="space-y-2 text-sm text-gray-300">
-                <Feature>No song limit: add songs as you need them</Feature>
-                <Feature>Your whole band, up to 50 members</Feature>
-                <Feature>
-                  Each additional hour is {usd(billing.hours.rates.perHourCents)}, or {usd(billing.hours.rates.afterCents)} past{' '}
-                  {hoursWord(billing.hours.rates.breakAtHours)}
-                </Feature>
-              </ul>
-            </div>
-          </div>
-
-          {offerPrice && monthly !== null && (
-            <div className="space-y-4 border-t border-gray-700 pt-6">
-              <label className="flex gap-3 text-sm text-gray-300 max-w-prose">
-                <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={agreeRenewal} onChange={(e) => setAgreeRenewal(e.target.checked)} />
-                <span>{offerPrice.consentText}</span>
-              </label>
-              <label className="flex gap-3 text-sm text-gray-300">
-                <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={confirmAdult} onChange={(e) => setConfirmAdult(e.target.checked)} />
-                <span>{billing.adultConsentText}</span>
-              </label>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1">
-                <button onClick={choosePlan} disabled={busy || !agreeRenewal || !confirmAdult} className={`${PRIMARY_BUTTON} w-full sm:w-auto`}>
-                  {busy ? 'Opening checkout…' : `Upgrade for ${usd(monthly)} a month`}
-                </button>
-                {!billing.deal && <CodeEntry onApply={applyCode} busy={checkingCode} />}
-              </div>
-              <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-gray-500">
-                <li className="flex items-center gap-1.5"><LockIcon />Secure checkout by Stripe. We never see your card.</li>
-                <li>Cancel any time</li>
-                <li>By continuing you agree to the <Link to="/legal/terms" className="underline underline-offset-2 hover:text-gray-300">Terms of Service</Link>.</li>
-              </ul>
-            </div>
-          )}
-        </section>
-
-        <Card title="Questions">
-          <div className="divide-y divide-gray-800 text-sm">
-            <Question q="What counts as an hour?">
-              The total length of the band’s songs, rounded up to the next whole hour. Stems and parts don’t add to it.
-            </Question>
-            <Question q="What happens when we add songs?">
-              Nothing extra is charged during the month. Each renewal charges for the hours the band keeps that day, and we
-              email you before your price goes up. A spending limit keeps it from going past an amount you choose.
-            </Question>
-            <Question q="Can we cancel?">
-              Yes, online, any time, from this page. The plan runs to the end of the month you’ve paid for. Then the band
-              moves to Free, nothing is deleted, and everyone can still play everything.
-            </Question>
-            <Question q="Who pays?">
-              Only the band’s Owner. Members never pay and never see card details.
-            </Question>
-          </div>
-          <p className="text-sm text-gray-500">
-            More in <Link to="/help/plans-and-billing" className="text-gray-300 underline underline-offset-4 hover:text-white">Plans and billing</Link>.
-          </p>
-        </Card>
-      </Shell>
-    );
-  }
-
-  // Free (or lapsed): picking a plan is the task. What the band uses now sits
-  // above, small; the plans lead; checkout is always in view under them.
+  // Free, lapsed, or needing a plan: the same sections as a paid band's page,
+  // then the offer, priced for this band's music, with checkout inside it, then
+  // the questions people ask before paying. With the plan off sale, the offer
+  // says so in place of a price.
+  const monthly = offerPrice ? offerPrice.dealAmountCents ?? offerPrice.amountCents : null;
+  const people = billing.usage.members;
+  const songsFull = billing.tier.songs !== null && billing.usage.songs >= billing.tier.songs;
   return (
-    <Shell bandRoute={band.route} bandName={band.name} bandLogo={band.logo}>
+    <Shell
+      bandRoute={band.route} bandName={band.name} bandLogo={band.logo}
+      title={billing.plan.state === 'unpaid' ? 'Needs a plan' : `${billing.tier.name} plan`}
+      subtitle={
+        <p className="mt-1 text-sm text-gray-400">
+          {billing.plan.state === 'unpaid' ? band.name
+            : billing.comp ? `Free until ${longDate(billing.comp.endsAt)}, with no card needed. Then the band moves to Free and keeps everything it has.`
+            : sub?.status === 'canceled' ? 'Your Paid plan has ended, so the band is on Free. Nothing has been deleted.'
+            : 'No card needed'}
+        </p>
+      }
+    >
       {messages}
       {deletion}
-      {billing.plan.state === 'unpaid' ? (
-        <section aria-label="Current plan" className="space-y-3 rounded-xl border border-gray-700 bg-gray-800/40 px-5 py-4">
-          <div className="font-medium text-gray-100">This band needs a plan</div>
+      {billing.plan.state === 'unpaid' && (
+        <section aria-label="This band needs a plan" className="space-y-3 rounded-xl border border-amber-400/30 bg-amber-400/5 p-5 sm:p-6">
+          <h2 className="text-lg font-semibold text-gray-100">Nothing new can be added yet</h2>
           <p className="text-sm text-gray-300 max-w-prose">
-            {billing.plan.freeBand ? <>Your Free Band Portal is <span className="text-gray-100">{billing.plan.freeBand.name}</span>, so </> : 'So '}
-            nothing new can be added here until it has a plan. Everyone can still play everything, and nothing has been
-            deleted.
+            {billing.plan.freeBand ? <>Your Free Band Portal is <span className="text-gray-100">{billing.plan.freeBand.name}</span>, so this band needs a plan before anyone can add songs, uploads or members. </> : 'This band needs a plan before anyone can add songs, uploads or members. '}
+            Everyone can still play everything, and nothing has been deleted.
           </p>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <button onClick={toOffer} className={PRIMARY_BUTTON}>See the plan</button>
             <button
               onClick={makeFree}
               disabled={busy || !!billing.plan.freeBandSwitchAt}
-              className="rounded-lg border border-gray-600 px-4 py-2 text-sm font-medium text-gray-100 hover:border-gray-400 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="text-gray-400 underline underline-offset-4 hover:text-gray-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
             >
               Make this my Free Band Portal instead
             </button>
-            <span className="text-xs text-gray-500">
-              {billing.plan.freeBandSwitchAt
-                ? `You can move it again on ${longDate(billing.plan.freeBandSwitchAt)}.`
-                : `${billing.plan.freeBand?.name ?? 'Your other band'} would then need a plan. You can move it once every 30 days.`}
-            </span>
           </div>
-        </section>
-      ) : (
-        <section aria-label="Current plan" className="flex flex-col gap-4 rounded-xl border border-gray-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="font-medium text-gray-100">{billing.tier.name} plan</div>
-            {billing.comp ? (
-              <p className="text-sm text-gray-400">
-                Free until {longDate(billing.comp.endsAt)}, with no card needed. Choosing a plan below starts charging today.
-              </p>
-            ) : <StatusLine sub={sub} />}
-          </div>
-          <div className="sm:w-80"><Usage billing={billing} /></div>
+          <p className="text-xs text-gray-400">
+            {billing.plan.freeBandSwitchAt
+              ? `You can move your Free Band Portal again on ${longDate(billing.plan.freeBandSwitchAt)}.`
+              : `${billing.plan.freeBand?.name ?? 'Your other band'} would then need a plan. You can move it once every 30 days.`}
+          </p>
         </section>
       )}
 
-      <section className="space-y-6 pt-4">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-gray-100 text-balance sm:text-2xl">
-              {billing.plans.length === 1 ? 'Upgrade to the Paid plan' : `Pick a plan for ${band.name}`}
-            </h2>
-            <p className="text-gray-400">
-              {billing.plans.some((p) => p.usage)
-                ? 'Pay for the music your band keeps. Your whole band and every stem are included.'
-                : 'Your whole band is included on every plan.'}
+      <Card
+        title="Usage"
+        note={billing.tier.usage || billing.tier.songs === null ? undefined
+          : `The ${billing.tier.name} plan holds ${billing.tier.songs} songs and ${billing.tier.members} members, counting the Owner.`}
+      >
+        {billing.tier.songs === null ? <Usage billing={billing} /> : (
+          <div className="grid gap-x-10 gap-y-4 sm:grid-cols-2">
+            <Meter label="Songs" used={billing.usage.songs} limit={billing.tier.songs} />
+            <Meter label="Members" used={billing.usage.members} limit={billing.tier.members} />
+            <p className="text-sm text-gray-400 sm:col-span-2">
+              {billing.hours.seconds > 0 ? `${musicLength(billing.hours.seconds)} of music in all.` : 'No music yet.'}
             </p>
           </div>
-          {/* A code, left of the billing period: both change the prices below. Hidden once one is applied (its banner has Remove). */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 sm:justify-end">
-            {!billing.deal && <CodeEntry onApply={applyCode} busy={checkingCode} />}
-            {hasYearly && (
-              <div className="inline-flex rounded-lg border border-gray-700 p-1 text-sm" role="radiogroup" aria-label="Billing period">
-                {(['month', 'year'] as const).map((i) => (
-                  <button
-                    key={i}
-                    role="radio"
-                    aria-checked={interval === i}
-                    onClick={() => setBillingInterval(i)}
-                    className={`flex items-center gap-2 rounded-md px-3.5 py-1.5 transition-colors ${
-                      interval === i ? 'bg-gray-700 text-gray-100' : 'text-gray-400 hover:text-gray-200'
-                    }`}
-                  >
-                    {i === 'month' ? 'Monthly' : 'Yearly'}
-                    {i === 'year' && (
-                      <span className="whitespace-nowrap rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-900">2 months free</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+        )}
+        {songsFull && billing.plan.state !== 'unpaid' && (
+          <button onClick={toOffer} className="text-sm text-gray-200 underline underline-offset-4 hover:text-white">
+            Get room for more songs
+          </button>
+        )}
+      </Card>
+
+      <section id="upgrade" aria-labelledby="upgrade-title" className="scroll-mt-6 space-y-6 rounded-xl border border-gray-600 bg-gray-800/40 p-5 sm:p-8">
+        <div className="space-y-2">
+          <h2 id="upgrade-title" className="text-xl font-semibold text-gray-100 text-balance sm:text-2xl">Upgrade to the Paid plan</h2>
+          <p className="text-gray-300 max-w-prose">
+            Add all the songs you need and bring your whole band. You pay only for the hours of music you keep.
+          </p>
         </div>
 
         {billing.deal && (
-          // The banner opens its own room, so the plans below ease down instead of jumping.
           <div className="grid grid-rows-[1fr] animate-deal-room">
             <div className="min-h-0 overflow-hidden">
-              <DealBanner deal={billing.deal} interval={interval} plans={billing.plans} onRemove={removeCode} busy={busy} />
+              <DealBanner deal={billing.deal} interval="month" plans={billing.plans} onRemove={removeCode} busy={busy} />
             </div>
           </div>
         )}
 
-        <div className={`grid gap-4 ${billing.plans.length > 1 ? 'lg:grid-cols-3' : ''}`} role="radiogroup" aria-label="Plan">
-          {billing.plans.map((p) => {
-            const pr = p.prices.find((x) => x.interval === interval);
-            // Cards a code covers take the deal one after another, left to right.
-            const dealOrder = billing.plans.filter((q) => q.prices.some((x) => x.interval === interval && x.dealAmountCents !== null))
-              .findIndex((q) => q.tierId === p.tierId);
-            const selected = chosenId === p.tierId;
-            return (
-              <button
-                key={p.tierId}
-                role="radio"
-                aria-checked={selected}
-                disabled={!pr}
-                onClick={() => { setChosen(p.tierId); setAgreeRenewal(false); }}
-                style={{ '--deal-delay': `${Math.max(0, dealOrder) * 60}ms` } as CSSProperties}
-                className={`relative grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-3 rounded-xl border p-4 text-left transition-colors disabled:opacity-40 lg:flex lg:flex-col lg:items-stretch lg:gap-4 lg:p-5 ${
-                  selected ? 'border-gray-200 bg-gray-800/70' : 'border-gray-800 hover:border-gray-600'
-                }`}
-              >
-                {/* Phones: the dot leads the name, the price sits opposite. From lg up the dot moves to the card’s corner. */}
-                <div className="col-start-1 row-start-1 flex min-h-8 flex-row-reverse items-center justify-end gap-3 lg:min-h-0 lg:flex-row lg:justify-between">
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-lg font-semibold text-gray-100">{p.name}</span>
-                  </span>
-                  <RadioDot on={selected} />
-                </div>
-                {pr && (
-                  <div className="contents lg:block">
-                    <div className="col-start-2 row-start-1 flex flex-wrap items-baseline justify-end gap-x-1.5 whitespace-nowrap text-right text-sm text-gray-100 lg:flex-nowrap lg:justify-start lg:gap-x-2 lg:text-left lg:text-base">
-                      <span
-                        key={pr.dealAmountCents === null ? 'regular' : 'deal'}
-                        className={`basis-full text-2xl font-semibold tabular-nums tracking-tight lg:basis-auto lg:text-3xl ${pr.dealAmountCents !== null ? 'inline-block animate-deal-price-in' : ''}`}
-                      >
-                        {usd(pr.dealAmountCents ?? pr.amountCents)}
-                      </span>
-                      {pr.dealAmountCents !== null && (
-                        <s className="deal-strike animate-deal-strike tabular-nums text-gray-500" aria-label={`Regular price ${usd(pr.amountCents)}`}>{usd(pr.amountCents)}</s>
-                      )}
-                      <span className="text-gray-400">a {per(interval)}</span>
-                    </div>
-                    {pr.dealAmountCents !== null && billing.deal ? (
-                      <div className="col-span-2 -mt-1 text-sm text-emerald-300 tabular-nums animate-deal-note-in lg:mt-1 lg:min-h-10">
-                        {billing.deal[interval]}{billing.deal.forever ? '' : `, then ${usd(pr.amountCents)} a ${per(interval)}`}
-                      </div>
-                    ) : billing.deal ? (
-                      <div className="col-span-2 -mt-1 text-sm text-gray-500 animate-deal-quiet-in lg:mt-1 lg:min-h-10">Code {billing.deal.code} doesn’t apply to this plan</div>
-                    ) : (
-                      <>
-                        {/* Side by side, the line is kept on monthly too, so the cards don't jump when switching. */}
-                        <div className={`col-span-2 -mt-1 text-sm text-gray-500 tabular-nums lg:mt-1 lg:min-h-10 ${interval === 'year' ? '' : 'hidden lg:block'}`}>
-                          {interval === 'year' ? `Works out to ${usd(Math.round(pr.amountCents / 12))} a month` : ' '}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
-                <ul className="col-span-2 space-y-1.5 border-t border-gray-800 pt-3 text-sm text-gray-300 lg:space-y-2 lg:pt-4">
-                  <Feature>{p.hours} hours of audio</Feature>
-                  <Feature>{p.songsApprox} songs with {p.stemsPerSong} stems each</Feature>
-                </ul>
-              </button>
-            );
-          })}
-        </div>
-        {billing.plans.some((p) => !p.usage) && (
-          <p className="-mt-2 text-xs text-gray-500">
-            Song counts are for 5-minute songs with mono stems. Songs with fewer stems take less room; stereo stems take
-            twice as much.
-          </p>
+        {offerPrice && monthly !== null ? (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-baseline gap-x-2 text-gray-100">
+              <span key={offerPrice.dealAmountCents === null ? 'regular' : 'deal'}
+                className={`text-4xl font-semibold tabular-nums tracking-tight ${offerPrice.dealAmountCents !== null ? 'inline-block animate-deal-price-in' : ''}`}>
+                {usd(monthly)}
+              </span>
+              {offerPrice.dealAmountCents !== null && (
+                <s className="deal-strike animate-deal-strike tabular-nums text-gray-400" aria-label={`Regular price ${usd(offerPrice.amountCents)}`}>{usd(offerPrice.amountCents)}</s>
+              )}
+              <span className="text-gray-400">a month, plus tax</span>
+            </div>
+            <p className="text-sm text-gray-400">
+              {billing.hours.seconds > 0
+                ? `For the ${musicLength(billing.hours.seconds)} ${band.name} keeps now`
+                : `The starting price, which includes up to ${hoursWord(billing.hours.rates.includedHours)} of music`}
+              {people >= 2 ? `, about ${usd(Math.round(monthly / people))} a person for your ${people} members` : ''}.
+              {offerPrice.dealAmountCents !== null && billing.deal && !billing.deal.forever
+                ? <span className="text-emerald-300"> {capitalize(billing.deal.month)}, then {usd(offerPrice.amountCents)} a month.</span>
+                : null}
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm text-gray-400">The plan isn’t available right now. Try again in a few minutes.</p>
         )}
 
+        <div className="grid gap-8 md:grid-cols-[3fr_2fr] lg:gap-12">
+          <div className="space-y-5">
+            <HoursBar hours={billing.hours} />
+            <PriceBreakdown
+              hours={billing.hours}
+              adjust={offerPrice?.dealAmountCents != null && billing.deal
+                ? { label: capitalize(billing.deal.month), cents: offerPrice.dealAmountCents - offerPrice.amountCents }
+                : undefined}
+              total={offerPrice?.dealAmountCents != null && billing.deal && !billing.deal.forever
+                ? { label: 'First month, plus tax', cents: offerPrice.dealAmountCents }
+                : offerPrice?.dealAmountCents != null
+                  ? { label: 'A month, plus tax', cents: offerPrice.dealAmountCents }
+                  : undefined}
+            />
+          </div>
+          <div className="space-y-2">
+            <div className="text-sm font-medium text-gray-100">Everything in {billing.tier.name}, plus</div>
+            <ul className="space-y-2 text-sm text-gray-300">
+              <Feature>No song limit: add songs as you need them</Feature>
+              <Feature>Your whole band, up to 50 members</Feature>
+              <Feature>Stems and parts never add to the price</Feature>
+            </ul>
+          </div>
+        </div>
 
-        {plan && price && (
-          <div className="rounded-xl border border-gray-800 p-4 sm:p-6">
-            <div className="grid gap-6 md:grid-cols-[1fr_auto] md:items-end">
-              <div className="space-y-4">
-                <div className="text-gray-100">
-                  <span className="font-semibold">{plan.usage ? 'Paid plan' : plan.name}</span>
-                  <span key={price.dealAmountCents === null ? 'regular' : 'deal'} className={`tabular-nums ${price.dealAmountCents !== null ? 'animate-deal-quiet-in' : ''}`}>
-                    <span className="text-gray-400">, </span>
-                    {usd(price.dealAmountCents ?? price.amountCents)} a {per(interval)}
-                    {price.dealAmountCents !== null && billing.deal && (
-                      <span className="text-gray-400 animate-deal-quiet-in">
-                        {' '}{billing.deal[interval].replace(/^.*? off /, '')}
-                        {billing.deal.forever ? '' : `, then ${usd(price.amountCents)} a ${per(interval)}`}
-                      </span>
-                    )}
-                  </span>
-                </div>
-                <label className="flex gap-3 text-sm text-gray-300 max-w-prose">
-                  <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={agreeRenewal} onChange={(e) => setAgreeRenewal(e.target.checked)} />
-                  <span>{price.consentText}</span>
-                </label>
-                <label className="flex gap-3 text-sm text-gray-300">
-                  <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={confirmAdult} onChange={(e) => setConfirmAdult(e.target.checked)} />
-                  <span>{billing.adultConsentText}</span>
-                </label>
-              </div>
+        {offerPrice && monthly !== null && (
+          <div className="space-y-4 border-t border-gray-700 pt-6">
+            {billing.comp && (
+              <p className="text-sm text-gray-100 max-w-prose">
+                Upgrading starts charging today, even though your free {billing.comp.name} months run until{' '}
+                {longDate(billing.comp.endsAt)}.
+              </p>
+            )}
+            <Check checked={agreeRenewal} onChange={setAgreeRenewal}>{offerPrice.consentText}</Check>
+            <Check checked={confirmAdult} onChange={setConfirmAdult}>{billing.adultConsentText}</Check>
+            {/* Phones stack button, hint, code; wider screens put the code beside the button and the hint under both. */}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1">
               <button
                 onClick={choosePlan}
                 disabled={busy || !agreeRenewal || !confirmAdult}
-                className={`${PRIMARY_BUTTON} w-full md:w-auto`}
+                aria-describedby={!agreeRenewal || !confirmAdult ? 'checkout-waits' : undefined}
+                className={`${PRIMARY_BUTTON} order-1 w-full sm:w-auto`}
               >
-                {busy ? 'Opening checkout…' : 'Continue to payment'}
+                {busy ? 'Opening checkout…' : `Upgrade for ${usd(monthly)} a month`}
               </button>
+              {(!agreeRenewal || !confirmAdult) && (
+                <p id="checkout-waits" className="order-2 -mt-1 basis-full text-sm text-gray-400 sm:order-3">Tick both boxes to continue.</p>
+              )}
+              {!billing.deal && <div className="order-3 sm:order-2"><CodeEntry onApply={applyCode} busy={checkingCode} /></div>}
             </div>
-            <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-1.5 border-t border-gray-800 pt-4 text-xs text-gray-500">
+            <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-gray-400">
               <li className="flex items-center gap-1.5"><LockIcon />Secure checkout by Stripe. We never see your card.</li>
               <li>Cancel any time</li>
               <li>By continuing you agree to the <Link to="/legal/terms" className="underline underline-offset-2 hover:text-gray-300">Terms of Service</Link>.</li>
-              {/* With a link's code applied, Stripe takes no other code. */}
-              {!billing.deal && <li>Promotion codes go in at checkout</li>}
             </ul>
           </div>
         )}
       </section>
+
+      <Card title="Questions">
+        <div className="divide-y divide-gray-800 text-sm">
+          <Question q="What counts as an hour?">
+            The total length of the band’s songs, rounded up to the next whole hour. Stems and parts don’t add to it.
+          </Question>
+          <Question q="What happens when we add songs?">
+            Nothing extra is charged during the month. Each renewal charges for the hours the band keeps that day, and we
+            email you before your price goes up. A spending limit keeps it from going past an amount you choose.
+          </Question>
+          <Question q="Can we cancel?">
+            Yes, any time, with nothing to fill in. Once you’re on the plan, choose Manage billing on this page and
+            cancel there. The plan runs to the end of the month you’ve paid for. Then the band
+            moves to Free, nothing is deleted, and everyone can still play everything.
+          </Question>
+          <Question q="Who pays?">
+            Only the band’s Owner. Members never pay and never see card details.
+          </Question>
+        </div>
+        <p className="text-sm text-gray-400">
+          More in <Link to="/help/plans-and-billing" className="text-gray-300 underline underline-offset-4 hover:text-white">Plans and billing</Link>.
+        </p>
+      </Card>
     </Shell>
   );
+
 }
 
-/** An active promotion link: the code, the deal, and which plans it covers. */
 /** "Have a code?": a link that opens a box, for a code someone has without a link. */
 function CodeEntry({ onApply, busy }: { onApply: (code: string) => Promise<string | null>; busy: boolean }) {
   const [open, setOpen] = useState(false);
@@ -833,12 +674,12 @@ function CodeEntry({ onApply, busy }: { onApply: (code: string) => Promise<strin
           spellCheck={false}
           aria-invalid={!!error}
           aria-describedby="promo-code-error"
-          className={`w-40 min-w-0 rounded-lg border bg-gray-800 px-3 py-2 text-sm uppercase tracking-wide text-gray-100 transition-colors placeholder:normal-case placeholder:tracking-normal focus:outline-none ${
+          className={`w-40 min-w-0 rounded-lg border bg-gray-800 px-3 py-2 text-sm uppercase tracking-wide text-gray-100 transition-colors placeholder:normal-case placeholder:tracking-normal ${
             error ? 'border-red-400/80' : 'border-gray-600 focus:border-gray-300'
           }`}
           placeholder="Promotion code"
         />
-        <button type="submit" disabled={busy || !code.trim()} className="min-w-[7rem] rounded-lg border border-gray-600 px-4 py-2 text-sm font-medium text-gray-100 hover:border-gray-400 disabled:opacity-40">
+        <button type="submit" disabled={busy || !code.trim()} className={`${SECONDARY_BUTTON} min-w-[7rem]`}>
           {busy ? 'Checking…' : 'Apply'}
         </button>
       </div>
@@ -852,19 +693,22 @@ function CodeEntry({ onApply, busy }: { onApply: (code: string) => Promise<strin
   );
 }
 
+/** An active promotion link: the code, the deal, and which plans it covers. */
 function DealBanner({ deal, interval, plans, onRemove, busy }: {
   deal: NonNullable<Billing['deal']>; interval: Interval; plans: Plan[]; onRemove: () => void; busy: boolean;
 }) {
   const covered = plans.filter((p) => p.prices.some((x) => x.interval === interval && x.dealAmountCents !== null)).map((p) => p.name);
-  const where = covered.length === plans.length ? 'every plan' : covered.length ? covered.join(' and ') : null;
+  const one = plans.length === 1;
+  const where = one && covered.length ? `the ${plans[0].name} plan`
+    : covered.length === plans.length ? 'every plan' : covered.length ? covered.join(' and ') : null;
   return (
-    <div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-5 py-4 animate-deal-banner-in">
+    <div role="status" className="flex items-start gap-3 rounded-lg bg-emerald-400/10 px-4 py-3 animate-deal-banner-in">
       <TagIcon />
       <div className="flex-1 space-y-0.5">
         <p className="font-medium text-emerald-100">Code {deal.code} applied</p>
         <p className="text-sm text-emerald-200/90">
           {where
-            ? `${deal[interval].charAt(0).toUpperCase()}${deal[interval].slice(1)} on ${where}. The prices below include it, and so will checkout.`
+            ? `${capitalize(deal[interval])} on ${where}. ${one ? 'The price below includes it' : 'The prices below include it'}, and so will checkout.`
             : `It doesn’t apply to ${interval === 'year' ? 'yearly' : 'monthly'} plans.`}
         </p>
       </div>
@@ -884,18 +728,32 @@ function TagIcon({ className = 'mt-0.5 h-5 w-5 text-emerald-300' }: { className?
   );
 }
 
+/** The outlined button: second to PRIMARY_BUTTON, used for Save, Apply, Set a limit and the like. */
+const SECONDARY_BUTTON =
+  'rounded-lg border border-gray-600 px-4 py-2 text-sm font-medium text-gray-100 transition-colors hover:border-gray-400 '
+  + 'disabled:cursor-not-allowed disabled:opacity-40';
+
 const PRIMARY_BUTTON =
   'rounded-lg bg-white px-5 py-2.5 font-medium text-gray-900 transition-colors hover:bg-gray-100 '
   + 'disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
-function RadioDot({ on }: { on: boolean }) {
+/** A checkbox drawn to match the page: dark until ticked, then filled. */
+function Check({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
   return (
-    <span
-      aria-hidden
-      className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-gray-100' : 'border-gray-600'}`}
-    >
-      {on && <span className="h-2.5 w-2.5 rounded-full bg-gray-100" />}
-    </span>
+    <label className="flex cursor-pointer gap-3 text-sm text-gray-300 max-w-prose">
+      <span className="relative mt-0.5 grid h-4 w-4 shrink-0 place-items-center">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          className="peer h-4 w-4 cursor-pointer appearance-none rounded border border-gray-500 bg-gray-900 transition-colors hover:border-gray-300 checked:border-gray-100 checked:bg-gray-100"
+        />
+        <svg aria-hidden viewBox="0 0 16 16" className="pointer-events-none absolute h-3 w-3 text-gray-900 opacity-0 peer-checked:opacity-100" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3.5 8.5l3 3 6-7" />
+        </svg>
+      </span>
+      <span>{children}</span>
+    </label>
   );
 }
 
@@ -932,7 +790,7 @@ function Shell({ bandRoute, bandName, bandLogo, title, subtitle, children }: {
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-6">
         <header className="space-y-6 pb-2">
           <div className="flex items-center justify-between gap-4">
-            <Link to={bandRoute ? `/${bandRoute}` : '/'} className="-my-2 min-w-0 truncate py-2 text-sm text-gray-500 hover:text-gray-300">
+            <Link to={bandRoute ? `/${bandRoute}` : '/'} className="-my-2 min-w-0 truncate py-2 text-sm text-gray-400 hover:text-gray-300">
               ← {bandName ?? 'Back'}
             </Link>
             {/* The wordmark, small: the mark, "Practice" in white and "Portal" in the logo's blue. */}
@@ -955,19 +813,16 @@ function Shell({ bandRoute, bandName, bandLogo, title, subtitle, children }: {
   );
 }
 
-function StatusLine({ sub, graceEndsAt }: { sub: Billing['subscription']; graceEndsAt?: string | null }) {
+/** The plan's state in a line. A failed payment has its own banner instead. */
+function StatusLine({ sub, prices = true }: {
+  sub: Billing['subscription'];
+  /** Off on the usage plan, whose bill (discount included) is shown in full below. */
+  prices?: boolean;
+}) {
   if (!sub || !LIVE.has(sub.status)) {
     return (
       <p className="text-sm text-gray-400">
         {sub?.status === 'canceled' ? 'Your paid plan has ended, so the band is on Free. Nothing has been deleted.' : 'No card needed.'}
-      </p>
-    );
-  }
-  if (sub.status === 'past_due' || sub.status === 'unpaid') {
-    return (
-      <p className="text-sm text-red-400">
-        Your last payment didn’t go through. Update your card in Manage billing
-        {graceEndsAt ? `. Your plan stays on until ${longDate(graceEndsAt)}` : ''}.
       </p>
     );
   }
@@ -992,7 +847,7 @@ function StatusLine({ sub, graceEndsAt }: { sub: Billing['subscription']; graceE
   return (
     <p className="text-sm text-gray-400">
       Renews on {longDate(sub.currentPeriodEnd)}
-      {sub.discountEndsAt && sub.amountCents !== null
+      {prices && sub.discountEndsAt && sub.amountCents !== null
         ? `. ${usd(sub.amountCents)} a ${per(sub.interval)} until ${longDate(sub.discountEndsAt)}${
           sub.fullAmountCents !== null ? `, then ${usd(sub.fullAmountCents)} a ${per(sub.interval)}` : ''}`
         : ''}.
@@ -1001,12 +856,37 @@ function StatusLine({ sub, graceEndsAt }: { sub: Billing['subscription']; graceE
 }
 
 function Usage({ billing }: { billing: Billing }) {
-  const { tier, usage, hours } = billing;
+  const { tier, usage, hours, subscription: sub } = billing;
   if (tier.usage) {
+    // Stripe already has today's hours: the total is the next charge, with any
+    // discount shown as its own line. Otherwise it's what today's hours cost,
+    // and says so.
+    // A plan canceled to end at its period's end charges nothing more.
+    const ending = !!sub?.cancelAtPeriodEnd;
+    const inSync = !ending && !!sub && sub.fullAmountCents === hours.priceCents && sub.amountCents !== null;
+    const off = inSync && sub.amountCents! < sub.fullAmountCents! ? sub.fullAmountCents! - sub.amountCents! : 0;
+    const lead = inSync ? sub!.amountCents! : hours.priceCents;
     return (
       <div className="space-y-5">
+        {ending ? (
+          // The heading already says when it ends.
+          <div className="text-2xl font-semibold tracking-tight text-gray-100">No more charges</div>
+        ) : (
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-3xl font-semibold tabular-nums tracking-tight text-gray-100">{usd(lead)}</span>
+            <span className="text-gray-400">
+              {inSync && sub!.currentPeriodEnd ? `on ${longDate(sub!.currentPeriodEnd)}` : 'a month at today’s hours'}, plus tax
+            </span>
+          </div>
+        )}
         <HoursBar hours={hours} />
-        <PriceBreakdown hours={hours} />
+        <PriceBreakdown
+          hours={hours}
+          adjust={off ? { label: sub!.discountEndsAt ? `Discount until ${longDate(sub!.discountEndsAt)}` : 'Discount', cents: -off } : undefined}
+          total={inSync
+            ? { label: 'Next charge, plus tax', cents: sub!.amountCents! }
+            : { label: 'At today’s hours, plus tax', cents: hours.priceCents }}
+        />
       </div>
     );
   }
@@ -1014,11 +894,11 @@ function Usage({ billing }: { billing: Billing }) {
   return (
     <dl className="grid grid-cols-2 gap-4 text-sm">
       <div>
-        <dt className="text-gray-500">Songs</dt>
+        <dt className="text-gray-400">Songs</dt>
         <dd className="text-gray-100">{tier.songs === null ? usage.songs : `${usage.songs} of ${tier.songs}`}</dd>
       </div>
       <div>
-        <dt className="text-gray-500">Storage</dt>
+        <dt className="text-gray-400">Storage</dt>
         <dd className="text-gray-100">{storagePct}% used</dd>
         <dd
           className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-gray-800"
@@ -1053,10 +933,10 @@ function HoursBar({ hours }: { hours: Billing['hours'] }) {
     <div className="space-y-2 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <span className="text-gray-100">
-          <span className="font-medium tabular-nums">{musicLength(hours.seconds)}</span>
-          <span className="text-gray-400"> of {hoursWord(total)} used</span>
+          <span className="font-medium tabular-nums">{hours.seconds > 0 ? musicLength(hours.seconds) : 'No music yet'}</span>
+          <span className="text-gray-400">{hours.seconds > 0 ? ' of music' : ''}, billed as {hoursWord(total)}</span>
         </span>
-        <span className="text-gray-500">
+        <span className="text-gray-400">
           {extra === 0 ? `${hoursWord(hours.rates.includedHours)} included` : `${hours.rates.includedHours} included + ${extra} additional`}
         </span>
       </div>
@@ -1085,15 +965,23 @@ function HoursBar({ hours }: { hours: Billing['hours'] }) {
   );
 }
 
-/** What a month costs: the included hour, then the additional hours. */
-function PriceBreakdown({ hours }: { hours: Billing['hours'] }) {
+/**
+ * What a month costs: the included hour, then the additional hours, then a
+ * discount if one applies, so the total always matches the price shown above it.
+ */
+function PriceBreakdown({ hours, adjust, total = { label: 'A month, plus tax', cents: hours.priceCents } }: {
+  hours: Billing['hours'];
+  /** A discount, as negative cents. */
+  adjust?: { label: string; cents: number };
+  total?: { label: string; cents: number };
+}) {
   const r = hours.rates;
   const extra = Math.max(0, hours.billed - r.includedHours);
   const atFirst = Math.min(extra, r.breakAtHours - r.includedHours);
   const atAfter = extra - atFirst;
   const rows: [string, number][] = [[`${hoursWord(r.includedHours)} included`, r.baseCents]];
   if (atFirst) rows.push([`${atFirst} additional ${atFirst === 1 ? 'hour' : 'hours'} × ${usd(r.perHourCents)}`, atFirst * r.perHourCents]);
-  if (atAfter) rows.push([`${atAfter} more ${atAfter === 1 ? 'hour' : 'hours'} × ${usd(r.afterCents)}`, atAfter * r.afterCents]);
+  if (atAfter) rows.push([`${atAfter} ${atAfter === 1 ? 'hour' : 'hours'} past ${r.breakAtHours} × ${usd(r.afterCents)}`, atAfter * r.afterCents]);
   return (
     <table className="w-full text-sm tabular-nums">
       <caption className="sr-only">What a month costs</caption>
@@ -1104,9 +992,15 @@ function PriceBreakdown({ hours }: { hours: Billing['hours'] }) {
             <td className="py-0.5 text-right">{usd(cents)}</td>
           </tr>
         ))}
+        {adjust && (
+          <tr className="text-emerald-300">
+            <th scope="row" className="py-0.5 text-left font-normal">{adjust.label}</th>
+            <td className="py-0.5 text-right">−{usd(-adjust.cents)}</td>
+          </tr>
+        )}
         <tr className="border-t border-gray-800 text-gray-100">
-          <th scope="row" className="pt-1.5 text-left font-medium">A month, plus tax</th>
-          <td className="pt-1.5 text-right font-medium">{usd(hours.priceCents)}</td>
+          <th scope="row" className="pt-1.5 text-left font-medium">{total.label}</th>
+          <td className="pt-1.5 text-right font-medium">{usd(total.cents)}</td>
         </tr>
       </tbody>
     </table>
@@ -1135,14 +1029,14 @@ function HoursPanel({ billing, busy, onSave }: { billing: Billing; busy: boolean
             <label className="flex items-center gap-2 text-gray-300">
               <span className="sr-only">Most hours of music</span>
               <input
-                type="number" min={1} max={1000} step={1} value={value} autoFocus
+                type="number" inputMode="numeric" min={1} max={1000} step={1} value={value} autoFocus
                 onChange={(e) => setValue(e.target.value)}
-                className="w-20 rounded-lg border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100 tabular-nums focus:border-gray-300 focus:outline-none"
+                className="w-20 rounded-lg border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100 tabular-nums [appearance:textfield] focus:border-gray-300 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
               hours
             </label>
             {valid && <span className="text-gray-400 tabular-nums">at most {usd(capPrice(hours, parsed))} a month</span>}
-            <button type="submit" disabled={busy || !valid} className="rounded-lg border border-gray-600 px-4 py-2 font-medium text-gray-100 hover:border-gray-400 disabled:opacity-40">
+            <button type="submit" disabled={busy || !valid} className={SECONDARY_BUTTON}>
               Save
             </button>
             <button type="button" onClick={() => setEditing(false)} className="text-gray-400 underline underline-offset-4 hover:text-gray-200">
@@ -1152,7 +1046,7 @@ function HoursPanel({ billing, busy, onSave }: { billing: Billing; busy: boolean
         ) : (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {hours.cap === null ? (
-              <button onClick={() => setEditing(true)} disabled={busy} className="rounded-lg border border-gray-600 px-4 py-2 font-medium text-gray-100 hover:border-gray-400 disabled:opacity-40">
+              <button onClick={() => setEditing(true)} disabled={busy} className={SECONDARY_BUTTON}>
                 Set a limit
               </button>
             ) : (

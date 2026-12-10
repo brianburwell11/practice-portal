@@ -26,14 +26,14 @@ function PriceTable() {
         <thead>
           <tr className="bg-gray-900 text-left text-gray-200">
             <th scope="col" className="px-3 py-2 font-semibold">Music the band keeps</th>
-            <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap">A month</th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap">A month</th>
           </tr>
         </thead>
         <tbody>
           {EXAMPLES.map((e) => (
             <tr key={e.hours} className="border-t border-gray-800">
               <th scope="row" className="px-3 py-2 text-left font-medium text-gray-100">{e.hours}</th>
-              <td className="px-3 py-2 text-gray-300 tabular-nums">{e.monthly}</td>
+              <td className="px-3 py-2 text-right text-gray-300 tabular-nums">{e.monthly}</td>
             </tr>
           ))}
         </tbody>
@@ -105,7 +105,7 @@ export default function PlansAndBilling() {
             Only adults can buy a plan.
           </li>
           <li>
-            Click <Ui>Continue to payment</Ui>. You enter your card on Stripe’s own checkout page; we never see it.
+            Click the <Ui>Upgrade</Ui> button, which shows your monthly price. You enter your card on Stripe’s own checkout page; we never see it.
             For now, plans are only sold with a billing address in the United States.
           </li>
           <li>When you’re done, you come back to Plan &amp; Billing, and the new plan applies straight away.</li>
@@ -206,7 +206,7 @@ export default function PlansAndBilling() {
         </p>
       </HelpSection>
 
-      <p className="text-sm text-gray-500">
+      <p className="text-sm text-gray-400">
         The full rules are in the <Link to="/legal/terms" className="text-blue-400 hover:text-blue-300">Terms of Service</Link>.
         For roles and who can do what, see <GuideLink slug="roles-and-permissions">Roles and permissions</GuideLink>.
       </p>
