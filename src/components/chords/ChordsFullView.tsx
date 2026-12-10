@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { buildChart, chartRows, type ChartBar, type ChartItem } from '../../audio/chordChart';
-import { chordParts, displayChord } from '../../audio/chordSymbols';
+import { displayChord } from '../../audio/chordSymbols';
+import { ChordName } from './ChordName';
 import type { ChordEvent } from '../../audio/chordsTypes';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
+import { useChordsStore } from '../../store/chordsStore';
+import { useLyricsStore } from '../../store/lyricsStore';
 import { useCan } from '../../store/sessionStore';
 import { CompactTransport } from '../transport/CompactTransport';
 import { IrealExportPanel } from './IrealExportPanel';
+import { ChordLyricsSheet } from './ChordLyricsSheet';
 
 const isTouchScreen = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
@@ -35,6 +39,11 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
   // Members and up (anyone who can open the band's songs) can export.
   const canExport = useCan('song.read');
   const [exportOpen, setExportOpen] = useState(false);
+  const lyrics = useLyricsStore((s) => s.lines);
+  const hasLyrics = lyrics.some((l) => l.text.trim() && !l.instrumental);
+  const savedLayout = useChordsStore((s) => s.layout);
+  const setLayout = useChordsStore((s) => s.setLayout);
+  const layout = hasLyrics ? savedLayout : 'chart';
 
   const btn = 'rounded px-2 py-1 bg-gray-800 text-gray-200 hover:bg-gray-700';
 
@@ -55,6 +64,20 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
         style={{ paddingTop: 'max(0.375rem, env(safe-area-inset-top))' }}
       >
         <h2 className="mr-auto min-w-0 truncate font-medium text-gray-100">{title}</h2>
+        {hasLyrics && (
+          <div className="flex overflow-hidden rounded bg-gray-800" role="group" aria-label="Layout" data-help="Bars, or chords over the lyrics">
+            {(['chart', 'lyrics'] as const).map((l) => (
+              <button
+                key={l}
+                className={`px-2 py-1 ${layout === l ? 'bg-gray-600 text-gray-50' : 'text-gray-300 hover:bg-gray-700'}`}
+                onClick={() => setLayout(l)}
+                aria-pressed={layout === l}
+              >
+                {l === 'chart' ? 'Chart' : 'Lyrics'}
+              </button>
+            ))}
+          </div>
+        )}
         {canExport && (
           <button
             className={`${btn} ${exportOpen ? 'bg-gray-700' : ''}`}
@@ -91,7 +114,9 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
               {[song?.artist, song?.key && `Key of ${song.key}`].filter(Boolean).join(' · ')}
             </p>
           </header>
-          <ChordChart items={items} />
+          {layout === 'lyrics'
+            ? <ChordLyricsSheet chords={chords} lines={lyrics} tapMap={song?.tapMap} />
+            : <ChordChart items={items} />}
         </div>
       </div>
 
@@ -226,38 +251,10 @@ function Bar({ bar, current, span, buttonRef, onSeek }: {
             className="flex min-w-0 items-end overflow-hidden pb-1.5 pl-1.5 [container-type:inline-size]"
             style={{ gridColumn: `${i + 1} / ${(starts[k + 1] ?? n) + 1}`, gridRow: 1 }}
           >
-            <ChordName symbol={held ? bar.held! : cell.symbol!} push={cell.push} held={held} />
+            <ChordName symbol={held ? bar.held! : cell.symbol!} push={cell.push} held={held} fit />
           </span>
         );
       })}
     </button>
-  );
-}
-
-/** Rough widths in em of a root letter, and of the smaller quality and bass letters. */
-const ROOT_EM = 0.68;
-const SMALL_EM = 0.46;
-const PUSH_EM = 0.4;
-
-/**
- * A chord name in Real Book style: the root full size, the quality smaller
- * and raised, then the bass. It shrinks to fit the room it has (`cqi`, the
- * width of its slot) rather than being cut off, on screen and in print.
- */
-function ChordName({ symbol, push, held }: { symbol: string; push?: boolean; held?: boolean }) {
-  const { root, quality, bass } = chordParts(symbol);
-  const em = root.length * ROOT_EM + (quality.length + (bass ? bass.length + 1 : 0)) * SMALL_EM + (push ? PUSH_EM : 0) + 0.1;
-  return (
-    <span
-      className={`whitespace-nowrap leading-none ${held ? 'font-medium text-gray-600' : 'font-semibold text-gray-100'}`}
-      style={{ fontSize: `clamp(0.55rem, calc((100cqi - 0.5rem) / ${em.toFixed(2)}), 1.25rem)` }}
-      {...(held ? { 'data-held': true, title: 'Still ringing from before' } : {})}
-      data-chord-name
-    >
-      {push && <span className="text-amber-300" title="Pushed: sounds on the and before">›</span>}
-      {root}
-      {quality && <sup className="ml-px text-[0.68em] align-[0.3em]">{quality}</sup>}
-      {bass && <span className="text-[0.68em]">/{bass}</span>}
-    </span>
   );
 }

@@ -391,4 +391,7 @@ body {
   [data-chords-print-root] [data-lyric-line] {
     break-inside: avoid;
   }
+  [data-chords-print-root] [data-lyric-heading] {
+    break-after: avoid;
+  }
 }

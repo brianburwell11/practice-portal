@@ -148,7 +148,9 @@ export default function PracticingASong() {
           </li>
           <li>
             The expand button at the top right of the chords opens the whole song as a chart, full screen: a row per
-            section, four bars to a row, with the bar that’s playing lit. Click a bar to play from it. <Ui>Print</Ui>{' '}
+            section, four bars to a row, with the bar that’s playing lit. Click a bar to play from it. If the song has
+            lyrics, <Ui>Lyrics</Ui> shows the chords over the words instead, with instrumental parts as rows of bars.
+            Lyrics are timed by line, not word, so a chord’s place in a line is a close guess. <Ui>Print</Ui>{' '}
             prints the chart, or saves it as a PDF. <Ui>iReal Pro</Ui> sends the chart to the iReal Pro app: pick a style
             and key, then open it there, or <Ui>Share</Ui> a web link to send to the band. Tapping that link opens a page
             with a button that opens the chart in iReal Pro. Any chord

@@ -100,7 +100,11 @@ An expand button on the chord lane opens it full screen, the way the sheet music
 - Each lyric line with the chords that fall in its time span written above it, at an estimated character. Lyrics are timed by line, not word, so a chord's place in the line is a guess: its time through the line's sung span, snapped to the start of a word.
 - A line's sung span ends at the next line, or sooner when the gap is long (an estimate from the line's length), so chords in an instrumental gap don't pile onto the line before it. Those chords get a line of their own.
 - Section names from the tapMap as headings, chords before the first lyric as an intro line.
-- Click a line to play from it.
+- A line that starts up to a bar before a section (4 s at most, 2.5 s with no bars) and is still being sung when the section starts is a pickup or a line cued in early: the section's heading goes above it.
+- The lyrics' marker lines (`#VERSE`, `[Chorus]`, `#INSTRUMENTAL`, `#END`) are hidden, as in the song view, but still end the line before them. When the tapMap names no sections, timed section markers are the headings.
+- A few chords (two at most) in a short gap after a line (under 4 s) go at the end of that line; more, or a longer gap, get a row of bars, eight bars to a line.
+- A Chart / Lyrics switch in the toolbar, shown when the song has lyrics, remembered per device.
+- Click a line to play from it; the line being played is lit.
 
 **Print**
 - A Print button calls the browser's print, which also saves as PDF. Print CSS hides the app, toolbar and transport and prints the current layout black on white: title, artist, key, then the chart or the lyrics.
@@ -167,11 +171,11 @@ Each phase is its own commit.
 - [ ] In the app: open an exported link on a device with iReal Pro; it imports with the right form, key and sections
 
 **Phase 3: Chords over lyrics**
-- [ ] `src/audio/chordsOverLyrics.ts`: chords to lyric lines, column estimate snapped to word starts, instrumental chord lines, section headings
-- [ ] Lyrics layout in the Chords view, click a line to play from it, print
+- [x] `src/audio/chordsOverLyrics.ts`: chords to lyric lines, column estimate snapped to word starts, instrumental chord lines, section headings
+- [x] Lyrics layout in the Chords view, click a line to play from it, print
 
 **Test:**
-- [ ] Unit: placement in a line, chords in a long gap, before the first lyric, after the last, songs with no lyrics
+- [x] Unit: placement in a line, chords in a long gap, before the first lyric, after the last, songs with no lyrics
 - [ ] In the app: a song you know reads right, and prints
 
 **Phase 4: Folded form**

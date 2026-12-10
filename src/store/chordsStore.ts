@@ -10,6 +10,18 @@ export const MIN_LOOK_AHEAD = 4;
 export const MAX_LOOK_AHEAD = 60;
 
 const LOOK_AHEAD_KEY = 'practice-portal.chordLookAhead';
+const LAYOUT_KEY = 'practice-portal.chordSheetLayout';
+
+/** How the full-screen chords show: a bar chart, or chords over the lyrics. */
+export type ChordSheetLayout = 'chart' | 'lyrics';
+
+function loadLayout(): ChordSheetLayout {
+  try {
+    return window.localStorage.getItem(LAYOUT_KEY) === 'lyrics' ? 'lyrics' : 'chart';
+  } catch {
+    return 'chart';
+  }
+}
 
 function clampLookAhead(n: number): number {
   return Math.max(MIN_LOOK_AHEAD, Math.min(MAX_LOOK_AHEAD, n));
@@ -37,6 +49,9 @@ interface ChordsState {
   /** The full-screen chart (opened from the lane's expand button). */
   fullViewOpen: boolean;
   setFullViewOpen: (open: boolean) => void;
+  /** Remembered per device. */
+  layout: ChordSheetLayout;
+  setLayout: (layout: ChordSheetLayout) => void;
   setChords: (chords: ChordEvent[]) => void;
   clear: () => void;
   /** Clamped to MIN_LOOK_AHEAD..MAX_LOOK_AHEAD. */
@@ -51,6 +66,13 @@ export const useChordsStore = create<ChordsState>((set) => ({
   mobileVisible: phonePanelOpen('chords'),
   fullViewOpen: false,
   setFullViewOpen: (fullViewOpen) => set({ fullViewOpen }),
+  layout: typeof window === 'undefined' ? 'chart' : loadLayout(),
+  setLayout: (layout) => {
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, layout);
+    } catch { /* private mode */ }
+    set({ layout });
+  },
   setChords: (raw) =>
     set({
       chords: raw.filter((c) => c.symbol.trim() !== '').sort((a, b) => a.time - b.time),

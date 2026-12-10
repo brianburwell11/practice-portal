@@ -9,6 +9,7 @@ import { usePanelMinimizeStore } from '../../store/panelMinimizeStore';
 import { useTransportStore } from '../../store/transportStore';
 import { useSongStore } from '../../store/songStore';
 import { useSessionStore } from '../../store/sessionStore';
+import { useLyricsStore } from '../../store/lyricsStore';
 import type { AudioEngine } from '../../audio/AudioEngine';
 import type { SongConfig, TapMapEntry } from '../../audio/types';
 
@@ -46,6 +47,8 @@ beforeEach(() => {
   useTransportStore.getState().setPosition(0);
   useTransportStore.setState({ playing: false });
   useSessionStore.setState({ can: () => true });
+  useLyricsStore.getState().clear();
+  useChordsStore.getState().setLayout('chart');
   useChordsStore.getState().setChords([
     { symbol: 'Em', time: 4 },
     { symbol: 'G', time: 10 },
@@ -143,6 +146,51 @@ describe('iReal Pro export', () => {
     render();
     act(() => expand().click());
     expect(exportButton()).toBeUndefined();
+  });
+});
+
+describe('chords over lyrics', () => {
+  const layoutButton = (name: string) => [...dialog()!.querySelectorAll('[aria-label="Layout"] button')].find((b) => b.textContent === name) as HTMLButtonElement | undefined;
+
+  it('has no Lyrics layout when the song has no lyrics', () => {
+    render();
+    act(() => expand().click());
+    expect(layoutButton('Lyrics')).toBeUndefined();
+  });
+
+  it('shows chords over the words, remembers the layout, and plays from a line', () => {
+    useLyricsStore.getState().setLyrics([{ text: 'Here comes the sun', time: 10 }, { text: 'And I say', time: 14 }]);
+    render();
+    act(() => expand().click());
+    act(() => layoutButton('Lyrics')!.click());
+    expect(useChordsStore.getState().layout).toBe('lyrics');
+    const d = dialog()!;
+    expect(d.querySelector('[data-chord-chart]')).toBeNull();
+    expect(d.querySelector('[data-lyrics-disclaimer]')?.textContent).toMatch(/approximately/);
+    const lines = [...d.querySelectorAll('[data-lyric-line]')] as HTMLElement[];
+    // The free-time Em row, then the two lyric lines.
+    expect(lines[0].querySelector('[data-chord-row]')?.textContent).toContain('Em');
+    // G over "Here", C (a second in) over "comes".
+    expect(lines[1].textContent).toBe('GHere Ccomes the sun');
+    expect([...lines[1].querySelectorAll('[data-chord-name]')].map((e) => e.textContent)).toEqual(['G', 'C']);
+    expect([...d.querySelectorAll('[data-lyric-heading]')].map((e) => e.textContent)).toEqual(['Verse', 'Chorus']);
+    act(() => lines[2].click());
+    expect(seek).toHaveBeenCalledWith(14);
+  });
+});
+
+describe('instrumental rows', () => {
+  it('break after eight bars', () => {
+    // Twenty bars of one chord each, then a lyric line.
+    const taps: TapMapEntry[] = Array.from({ length: 22 }, (_, i) => ({ time: i * 2, type: 'measure' as const }));
+    useSongStore.getState().setSelectedSong({ title: 'Long Intro', tapMap: taps, timeSignatureMap: ts44 } as unknown as SongConfig);
+    useChordsStore.getState().setChords(Array.from({ length: 21 }, (_, i) => ({ symbol: i % 2 ? 'D' : 'G', time: i * 2 })));
+    useLyricsStore.getState().setLyrics([{ text: 'Finally words', time: 40 }]);
+    useChordsStore.getState().setLayout('lyrics');
+    render();
+    act(() => expand().click());
+    const lines = [...dialog()!.querySelectorAll('[data-chord-row-line]')];
+    expect(lines.map((l) => l.querySelectorAll('[data-chord-name]').length)).toEqual([8, 8, 4]);
   });
 });
 
