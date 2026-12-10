@@ -50,7 +50,7 @@ export default function Notes() {
 
       <HelpSection title="Downloading a song’s notes">
         <p>
-          <Ui>Export .txt</Ui> at the end of the notes row downloads every note on the song as a text file, one per line
+          The download button at the end of the notes row downloads every note on the song as a text file, one per line
           with its time. Owners, Managers and Contributors have it.
         </p>
         <Note>Hiding notes for a while? The minimize button at the end of the row tucks them away.</Note>

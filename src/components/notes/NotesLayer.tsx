@@ -242,10 +242,15 @@ function ExportButton({ onClick, disabled }: { onClick: () => void; disabled: bo
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title="Download all notes as a .txt file"
-      className="px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-sm text-gray-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+      title="Export notes as a .txt file"
+      aria-label="Export notes as a .txt file"
+      className="flex items-center justify-center rounded p-1 text-gray-500 hover:bg-gray-800 hover:text-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-gray-500 shrink-0"
     >
-      Export .txt
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 4v11" />
+        <path d="m7 10 5 5 5-5" />
+        <path d="M5 20h14" />
+      </svg>
     </button>
   );
 }
