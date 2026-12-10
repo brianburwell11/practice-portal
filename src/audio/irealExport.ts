@@ -10,6 +10,7 @@
  * The progression is then lightly scrambled, the way iReal Pro expects
  * (`irealScramble`). */
 import { chartBars, type ChartBar, type ChartItem } from './chordChart';
+import { foldChart } from './chordFold';
 import type { ChordEvent } from './chordsTypes';
 import type { TimeSignatureEntry } from './types';
 import { toCamelotCode } from '../utils/camelot';
@@ -115,54 +116,89 @@ export interface IrealExport {
  * (iReal has no push mark); free time goes in as a bar of its own at the
  * start or end.
  */
-export function irealExport(items: ChartItem[], song: IrealSong, timeSignatureMap: TimeSignatureEntry[] = []): IrealExport {
+export function irealExport(
+  items: ChartItem[],
+  song: IrealSong,
+  timeSignatureMap: TimeSignatureEntry[] = [],
+  { fold = false }: { fold?: boolean } = {},
+): IrealExport {
   const warnings: string[] = [];
   const approx = new Set<string>();
   const denominator = timeSignatureMap[0]?.denominator ?? 4;
+  if (items.length === 0) return { url: '', warnings: ['There are no chords to export.'] };
+  if (items.some((it) => it.kind === 'free')) warnings.push('Free time (no beat map) is written as a bar of its own, with its chords in order.');
 
-  type Entry = { bar: ChartBar } | { free: ChordEvent[] };
-  const entries: Entry[] = items.map((it) => (it.kind === 'bar' ? { bar: it.bar } : { free: it.free.chords }));
-  if (entries.length === 0) return { url: '', warnings: ['There are no chords to export.'] };
-  if (entries.some((e) => 'free' in e)) warnings.push('Free time (no beat map) is written as a bar of its own, with its chords in order.');
-
-  const marks = sectionMarks(chartBars(items));
+  const groups = foldChart(items, fold).items;
+  const marks = sectionMarks(groups.flatMap((g) => (g.kind === 'group' && g.section ? [g.section] : [])));
   let out = '';
   let time = '';
+  /** The bracket left open: `[` closes with `]`; a repeat's `{` closes itself. */
+  let open: '[' | null = null;
   let prev: { single: string | null; beats: number } | null = null;
   const odd = new Set<number>();
 
-  entries.forEach((e, i) => {
-    const section = 'bar' in e ? e.bar.section : undefined;
-    // Barline (and section mark) before the bar.
-    if (section) {
-      if (i > 0) out += ']';
-      out += '[';
-      const mark = marks.get(section);
-      if (mark?.mark) out += mark.mark;
-      if (mark?.text) out += `<${mark.text}>`;
-    } else out += i === 0 ? '[' : '|';
-
-    if ('free' in e) {
-      out += freeCells(e.free, approx);
-      prev = null;
-      return;
-    }
-    const t = timeCode(e.bar.cells.length, denominator);
-    if (!t.ok) odd.add(e.bar.cells.length);
+  const writeBar = (bar: ChartBar) => {
+    const t = timeCode(bar.cells.length, denominator);
+    if (!t.ok) odd.add(bar.cells.length);
     if (t.code !== time) {
       out += `T${t.code}`;
       time = t.code;
     }
-    out += barCells(e.bar, prev, approx);
-    prev = { single: singleChord(e.bar), beats: e.bar.cells.length };
+    out += barCells(bar, prev, approx);
+    prev = { single: singleChord(bar), beats: bar.cells.length };
+  };
+
+  groups.forEach((g, k) => {
+    if (g.kind === 'free') {
+      out += k === 0 ? '[' : out.endsWith('}') ? '' : '|';
+      if (k === 0) open = '[';
+      out += freeCells(g.free.chords, approx);
+      prev = null;
+      return;
+    }
+    const repeated = g.times > 1;
+    if (g.section || repeated) {
+      // A new section or repeat: "same bar again" doesn't reach back past it.
+      prev = null;
+      if (open) out += ']';
+      out += repeated ? '{' : '[';
+      open = repeated ? null : '[';
+      const mark = g.section ? marks.get(g.section) : undefined;
+      if (mark?.mark) out += mark.mark;
+      if (mark?.text) out += `<${mark.text}>`;
+      // Two passes is iReal's default; more are written as text.
+      if (g.times > 2) out += `<${g.times}x>`;
+    } else if (k === 0) {
+      out += '[';
+      open = '[';
+    } else if (!out.endsWith('}')) out += '|'; // a repeat's `}` is already a barline
+    g.body.forEach((bar, i) => {
+      if (i > 0) out += '|';
+      writeBar(bar);
+    });
+    // After a repeat closes, the next bar is written out, not as `x`.
+    if (repeated && g.endings.length === 0) {
+      out += '}';
+      prev = null;
+    }
+    g.endings.forEach((e, ei) => {
+      prev = null;
+      out += `${ei > 0 ? ' ' : ''}|N${Math.min(3, ei + 1)}`;
+      e.bars.forEach((bar, i) => {
+        if (i > 0) out += '|';
+        writeBar(bar);
+      });
+      // Every ending but the last repeats back.
+      if (ei < g.endings.length - 1) out += '}';
+    });
   });
-  out += 'Z';
+  if (!out.endsWith('}')) out += 'Z';
 
   if (approx.size) warnings.push(`Simplified to chords iReal Pro has: ${[...approx].join(', ')}.`);
   if (odd.size) warnings.push(`Bars of ${[...odd].join(', ')} beats use the nearest time signature iReal Pro has.`);
 
   // See irealScramble: a length of 50n + 1 reads differently in some readers.
-  if (out.length % 50 === 1) out = `${out.slice(0, -1)} Z`;
+  if (out.length % 50 === 1) out = out.endsWith('Z') ? `${out.slice(0, -1)} Z` : `${out} `;
   const bpm = averageBpm(chartBars(items));
   // Title, composer, (unused), style, key, transpose, music, groove, BPM, repeats.
   const fields = [irealTitle(song.title), irealComposer(song.composer), '', song.style, song.key, '', MUSIC_PREFIX + irealScramble(out), '', bpm ? String(bpm) : '', ''];
@@ -260,15 +296,14 @@ function timeCode(beats: number, denominator: number): { code: string; ok: boole
  * 2") share their name's mark. The full name goes above as text, since the
  * marks are only letters.
  */
-function sectionMarks(bars: ChartBar[]): Map<string, { mark: string; text?: string }> {
+function sectionMarks(names: string[]): Map<string, { mark: string; text?: string }> {
   const out = new Map<string, { mark: string; text?: string }>();
   const byBase = new Map<string, string>();
   // Sections already named by a letter keep it; other names get the letters left.
-  const named = new Set(bars.flatMap((b) => (b.section && /^[A-D]$/i.test(b.section.trim()) ? [b.section.trim().toUpperCase()] : [])));
+  const named = new Set(names.flatMap((n) => (/^[A-D]$/i.test(n.trim()) ? [n.trim().toUpperCase()] : [])));
   const letters = ['A', 'B', 'C', 'D'].filter((l) => !named.has(l)).map((l) => `*${l}`);
-  for (const bar of bars) {
-    const name = bar.section;
-    if (!name || out.has(name)) continue;
+  for (const name of names) {
+    if (out.has(name)) continue;
     const base = name.replace(/\s*\d+$/, '').trim().toLowerCase();
     let mark = byBase.get(base);
     if (!mark) {

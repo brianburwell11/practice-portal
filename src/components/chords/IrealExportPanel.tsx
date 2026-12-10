@@ -17,7 +17,12 @@ function loadStyle(): string {
  * Export to iReal Pro: pick a style and key, see what won't come across
  * exactly, then open it in iReal Pro here, or share a web link to it.
  */
-export function IrealExportPanel({ items, onClose }: { items: ChartItem[]; onClose: () => void }) {
+export function IrealExportPanel({ items, fold, onClose }: {
+  items: ChartItem[];
+  /** Repeats folded, as the chart shows them. */
+  fold: boolean;
+  onClose: () => void;
+}) {
   const song = useSongStore((s) => s.selectedSong);
   const [style, setStyle] = useState(loadStyle);
   const [key, setKey] = useState(() => irealKey(song?.key) ?? 'C');
@@ -26,8 +31,8 @@ export function IrealExportPanel({ items, onClose }: { items: ChartItem[]; onClo
   const title = song?.title ?? 'Untitled';
 
   const { url, warnings } = useMemo(
-    () => irealExport(items, { title, composer: song?.artist ?? '', style: style.trim() || 'Pop', key }, song?.timeSignatureMap),
-    [items, title, song?.artist, song?.timeSignatureMap, style, key],
+    () => irealExport(items, { title, composer: song?.artist ?? '', style: style.trim() || 'Pop', key }, song?.timeSignatureMap, { fold }),
+    [items, title, song?.artist, song?.timeSignatureMap, style, key, fold],
   );
 
   useEffect(() => {

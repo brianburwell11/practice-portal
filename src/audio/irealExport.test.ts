@@ -147,6 +147,47 @@ describe('irealExport', () => {
   });
 });
 
+describe('irealExport, folded', () => {
+  /** Sections of one-chord bars, 2 s each, plus an end tap. */
+  function song2(spec: [string, string][]) {
+    const taps: TapMapEntry[] = [];
+    const chords: { symbol: string; time: number }[] = [];
+    let bar = 0;
+    for (const [name, bars] of spec) {
+      bars.split(' ').forEach((sym, i) => {
+        taps.push(i === 0 ? { time: bar * 2, type: 'section', label: name } : { time: bar * 2, type: 'measure' });
+        chords.push({ symbol: sym, time: bar * 2 });
+        bar++;
+      });
+    }
+    taps.push({ time: bar * 2, type: 'measure' });
+    return buildChart(chords, taps, ts44);
+  }
+
+  it('writes a repeat with { }, and endings with N1 and N2', () => {
+    const items = song2([['A', 'C F G C'], ['A', 'C F G G7'], ['B', 'D E F G']]);
+    expect(progression(irealExport(items, song, ts44, { fold: true }).url)).toBe(
+      '{*AT44C   |F   |G   |N1C   } |N2G7   [*BD   |E   |F   |G   |x   Z',
+    );
+  });
+
+  it('carries on after a repeat without an extra barline', () => {
+    const items = song2([['A', 'D E D E']]);
+    // A folds to D E ×2; the end bar (holding E) follows the closing brace.
+    expect(progression(irealExport(items, song, ts44, { fold: true }).url)).toBe('{*AT44D   |E   }E   Z');
+  });
+
+  it('writes three or more passes as text', () => {
+    const items = song2([['Verse', 'C F G C'], ['Verse', 'C F G C'], ['Verse', 'C F G C'], ['X', 'A A A B']]);
+    expect(progression(irealExport(items, song, ts44, { fold: true }).url).startsWith('{*V<Verse><3x>T44C   |F   |G   |C   }')).toBe(true);
+  });
+
+  it('is the played order without fold', () => {
+    const items = song2([['A', 'C F'], ['A', 'C F']]);
+    expect(progression(irealExport(items, song, ts44).url)).toBe('[*AT44C   |F   ][*AC   |F   |x   Z');
+  });
+});
+
 describe('irealShareUrl', () => {
   it('carries the link after the # of the share page', () => {
     const items = buildChart([{ symbol: 'C#m7', time: 0 }], measures(2), ts44);

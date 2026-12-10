@@ -2,7 +2,8 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChordLane } from './ChordLane';
-import { buildChart, chartRows } from '../../audio/chordChart';
+import { buildChart } from '../../audio/chordChart';
+import { foldChart, foldRows } from '../../audio/chordFold';
 import { AudioEngineContext } from '../../hooks/useAudioEngine';
 import { useChordsStore } from '../../store/chordsStore';
 import { usePanelMinimizeStore } from '../../store/panelMinimizeStore';
@@ -49,6 +50,7 @@ beforeEach(() => {
   useSessionStore.setState({ can: () => true });
   useLyricsStore.getState().clear();
   useChordsStore.getState().setLayout('chart');
+  useChordsStore.getState().setFold(true);
   useChordsStore.getState().setChords([
     { symbol: 'Em', time: 4 },
     { symbol: 'G', time: 10 },
@@ -87,7 +89,8 @@ describe('ChordsFullView', () => {
     act(() => expand().click());
     const d = dialog()!;
     const sections = [...d.querySelectorAll('[data-chart-section]')].map((e) => e.textContent);
-    expect(sections).toEqual(['Free time', 'Verse', 'Chorus']);
+    // Folded (the default), the last tap's bar stands on its own, unlabeled.
+    expect(sections).toEqual(['Free time', 'Verse', 'Chorus', '']);
     const bars = [...d.querySelectorAll('[data-chart-bar]')] as HTMLElement[];
     expect(bars.map((b) => b.dataset.chartBar)).toEqual(['1', '2', '3', '4']);
     expect(bars[0].textContent).toContain('G');
@@ -194,11 +197,92 @@ describe('instrumental rows', () => {
   });
 });
 
-describe('chartRows', () => {
+describe('folded repeats', () => {
+  /** Two passes of A (C F G, then C or G7), then B. Bars are 2 s. */
+  function repeatSong() {
+    const syms = ['C', 'F', 'G', 'C', 'C', 'F', 'G', 'G7', 'D', 'D'];
+    const taps: TapMapEntry[] = syms.map((_, i) =>
+      i === 0 || i === 4 ? { time: i * 2, type: 'section' as const, label: 'A' } : i === 8 ? { time: i * 2, type: 'section' as const, label: 'B' } : { time: i * 2, type: 'measure' as const });
+    taps.push({ time: 20, type: 'measure' });
+    useSongStore.getState().setSelectedSong({ title: 'Repeats', tapMap: taps, timeSignatureMap: ts44 } as unknown as SongConfig);
+    useChordsStore.getState().setChords(syms.map((symbol, i) => ({ symbol, time: i * 2 })));
+  }
+
+  it('draws a repeat once, with signs, endings, ×2, and the pass being played', () => {
+    repeatSong();
+    useTransportStore.getState().setPosition(10.5); // bar 6: the second pass's F
+    render();
+    act(() => expand().click());
+    const d = dialog()!;
+    expect(d.querySelectorAll('[data-chart-bar]').length).toBe(8); // C F G, 1. C, 2. G7, D D, end
+    expect([...d.querySelectorAll('[data-ending]')].map((e) => e.textContent)).toEqual(['1.', '2.']);
+    expect(d.querySelectorAll('[data-repeat="start"]').length).toBe(1);
+    expect(d.querySelectorAll('[data-repeat="end"]').length).toBe(1);
+    // The bars with signs keep room clear for them, so chords can't run into them.
+    expect(d.querySelector('[data-repeat="start"]')!.closest('[data-chart-bar]')!.className).toMatch(/\bpl-4\b/);
+    expect(d.querySelector('[data-repeat="end"]')!.closest('[data-chart-bar]')!.className).toMatch(/\bpr-4\b/);
+    // Twice is what a repeat means: no count.
+    expect(d.querySelector('[data-times]')).toBeNull();
+    expect(d.querySelector('[data-pass]')?.textContent).toBe('pass 2 of 2');
+    // The second pass's F lights the one F drawn.
+    const lit = d.querySelector('[data-chart-bar][data-current]') as HTMLElement;
+    expect(lit.textContent).toContain('F');
+  });
+
+  it('counts a repeat played more than twice at its end sign', () => {
+    const syms = ['E', 'A', 'E', 'A', 'E', 'A', 'B', 'B'];
+    const taps: TapMapEntry[] = syms.map((_, i) =>
+      i % 2 === 0 ? { time: i * 2, type: 'section' as const, label: i < 6 ? 'Riff' : 'Out' } : { time: i * 2, type: 'measure' as const });
+    taps.push({ time: 16, type: 'measure' });
+    useSongStore.getState().setSelectedSong({ title: 'Riff', tapMap: taps, timeSignatureMap: ts44 } as unknown as SongConfig);
+    useChordsStore.getState().setChords(syms.map((symbol, i) => ({ symbol, time: i * 2 })));
+    render();
+    act(() => expand().click());
+    const count = dialog()!.querySelector('[data-times]')!;
+    expect(count.textContent).toBe('×3');
+    expect(count.closest('[data-chart-bar]')!.querySelector('[data-repeat="end"]')).not.toBeNull();
+  });
+
+  it('draws a long one-chord stretch as one slot, lit with the bar being played', () => {
+    // Four bars of changes, then E held for twelve.
+    const syms = ['G', 'C', 'D', 'G', 'E', ...Array(11).fill(null)];
+    const taps: TapMapEntry[] = syms.map((_, i) =>
+      i === 0 || i === 4 ? { time: i * 2, type: 'section' as const, label: i ? 'Jam' : 'Intro' } : { time: i * 2, type: 'measure' as const });
+    taps.push({ time: 32, type: 'section', label: 'Out' }, { time: 34, type: 'measure' });
+    useSongStore.getState().setSelectedSong({ title: 'Jam', tapMap: taps, timeSignatureMap: ts44 } as unknown as SongConfig);
+    useChordsStore.getState().setChords([...syms.flatMap((symbol, i) => (symbol ? [{ symbol, time: i * 2 }] : [])), { symbol: 'A', time: 32 }]);
+    useTransportStore.getState().setPosition(18.5); // bar 10, the 6th of the run
+    render();
+    act(() => expand().click());
+    const run = dialog()!.querySelector('[data-run]') as HTMLElement;
+    expect(run.dataset.run).toBe('12');
+    expect(run.querySelector('[data-run-count]')!.textContent).toBe('×12');
+    expect(run.dataset.current).toBeDefined();
+    expect(run.querySelector('[data-run-progress]')!.textContent).toBe('bar 6 of 12');
+    act(() => run.click());
+    expect(seek).toHaveBeenCalledWith(8);
+  });
+
+  it('shows every bar as played with Fold repeats off, and remembers it', () => {
+    repeatSong();
+    render();
+    act(() => expand().click());
+    const toggle = [...dialog()!.querySelectorAll('label')].find((l) => l.textContent === 'Fold repeats')!.querySelector('input')!;
+    expect(toggle.checked).toBe(true);
+    act(() => toggle.click());
+    expect(useChordsStore.getState().fold).toBe(false);
+    expect(dialog()!.querySelectorAll('[data-chart-bar]').length).toBe(11);
+    expect(dialog()!.querySelector('[data-ending]')).toBeNull();
+    act(() => useChordsStore.getState().setFold(true));
+  });
+});
+
+describe('foldRows', () => {
   it('starts a row at each section and after a full row', () => {
     const taps: TapMapEntry[] = Array.from({ length: 7 }, (_, i) =>
       i === 0 || i === 5 ? { time: i * 2, type: 'section' as const, label: i ? 'B' : 'A' } : { time: i * 2, type: 'measure' as const });
-    const rows = chartRows(buildChart([{ symbol: 'C', time: 0 }], taps, ts44), 8);
-    expect(rows.map((r) => (r.kind === 'bars' ? r.bars.map((b) => b.number) : 'free'))).toEqual([[1, 2], [3, 4], [5], [6, 7]]);
+    const chords = [0, 2, 4, 6, 8, 10].map((time, i) => ({ symbol: ['C', 'D', 'E', 'F', 'G', 'A'][i], time }));
+    const rows = foldRows(foldChart(buildChart(chords, taps, ts44), false).items, 8);
+    expect(rows.map((r) => (r.kind === 'bars' ? r.slots.map((s) => s.bar.number) : 'free'))).toEqual([[1, 2], [3, 4], [5], [6, 7]]);
   });
 });

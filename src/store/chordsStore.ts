@@ -11,6 +11,15 @@ export const MAX_LOOK_AHEAD = 60;
 
 const LOOK_AHEAD_KEY = 'practice-portal.chordLookAhead';
 const LAYOUT_KEY = 'practice-portal.chordSheetLayout';
+const FOLD_KEY = 'practice-portal.chordChartFolded';
+
+function loadFold(): boolean {
+  try {
+    return window.localStorage.getItem(FOLD_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
 
 /** How the full-screen chords show: a bar chart, or chords over the lyrics. */
 export type ChordSheetLayout = 'chart' | 'lyrics';
@@ -52,6 +61,9 @@ interface ChordsState {
   /** Remembered per device. */
   layout: ChordSheetLayout;
   setLayout: (layout: ChordSheetLayout) => void;
+  /** The chart shows repeats folded (the default), or every bar as played. Remembered per device. */
+  fold: boolean;
+  setFold: (fold: boolean) => void;
   setChords: (chords: ChordEvent[]) => void;
   clear: () => void;
   /** Clamped to MIN_LOOK_AHEAD..MAX_LOOK_AHEAD. */
@@ -72,6 +84,13 @@ export const useChordsStore = create<ChordsState>((set) => ({
       window.localStorage.setItem(LAYOUT_KEY, layout);
     } catch { /* private mode */ }
     set({ layout });
+  },
+  fold: typeof window === 'undefined' ? true : loadFold(),
+  setFold: (fold) => {
+    try {
+      window.localStorage.setItem(FOLD_KEY, String(fold));
+    } catch { /* private mode */ }
+    set({ fold });
   },
   setChords: (raw) =>
     set({

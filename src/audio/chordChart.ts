@@ -128,32 +128,3 @@ function makeBars(grid: GridLine[], barStarts: number[]): RawBar[] {
 export function chartBars(items: ChartItem[]): ChartBar[] {
   return items.flatMap((it) => (it.kind === 'bar' ? [it.bar] : []));
 }
-
-export type ChartRow = { kind: 'bars'; section?: string; bars: ChartBar[] } | { kind: 'free'; chords: ChordEvent[] };
-
-/**
- * Bars into rows: a section always starts a row, and a row holds `perRow`
- * bars of the song's usual length. A longer bar takes more room, and moves
- * to the next row if it doesn't fit.
- */
-export function chartRows(items: ChartItem[], columns: number): ChartRow[] {
-  const rows: ChartRow[] = [];
-  let row: Extract<ChartRow, { kind: 'bars' }> | null = null;
-  let used = 0;
-  for (const it of items) {
-    if (it.kind === 'free') {
-      rows.push({ kind: 'free', chords: it.free.chords });
-      row = null;
-      continue;
-    }
-    const n = it.bar.cells.length;
-    if (!row || it.bar.section || used + n > columns) {
-      row = { kind: 'bars', section: it.bar.section, bars: [] };
-      rows.push(row);
-      used = 0;
-    }
-    row.bars.push(it.bar);
-    used += n;
-  }
-  return rows;
-}

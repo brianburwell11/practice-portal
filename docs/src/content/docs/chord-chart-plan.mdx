@@ -91,7 +91,7 @@ An expand button on the chord lane opens it full screen, the way the sheet music
 
 **Chart layout**
 - Each section starts a new row with its name in the left margin. 4 bars a row (2 on phones), every beat cell the same width; bars with more beats wrap, as in the editor.
-- Bar numbers in each bar's corner; push marks (›) before pushed chords.
+- Push marks (›) before pushed chords. No bar numbers (taken out Dec 10 2026: clutter on a chord chart).
 - Each chord starts on its beat and has the room up to the next chord in the bar. Names are Real Book style (root full size, quality smaller and raised) and shrink to fit their room rather than being cut off, on screen and in print.
 - Free time is one wide cell with its chords in order.
 - Click a bar to play from it, and the current bar is lit while playing.
@@ -125,13 +125,18 @@ From the Chords view, for **Member access and above** (`song.read`):
 - Free time can't be shown in a grid: free chords at the start and end go in as one bar each, and a warning says so.
 - **Open in iReal Pro** on this device, or **Share** a web link: `/ireal.html#<the link without irealb://>`, a static page (`public/ireal.html`, `public/ireal.js`) with one button that opens it in iReal Pro. Nothing is stored; the song travels in the address. Phones get the share sheet, computers copy the link.
 
-### Folded form (later)
+### Folded form
 
-A recording plays every pass; a chart should show the form once. **On by default** once built, with a toggle back to played order.
+A recording plays every pass; a chart should show the form once. **On by default**, with a **Fold repeats** checkbox for played order (remembered per device). The code is `src/audio/chordFold.ts`.
 
-- Consecutive sections with the same name and the same chords fold into one with `|: :|` and `×N`; sections that match except for their last bars fold with 1st and 2nd endings.
-- Matching allows small differences, so live takes still fold, and a per-section "don't fold" option covers bad guesses.
-- The chart layout, print and iReal export use the folded form.
+- **Same bars:** the same chord sounds on every beat (a chord held from before counts as written) and the pushes match. Strict otherwise, so the folded chart never shows a wrong chord.
+- **Sections:** back-to-back sections with the same name, numbers aside ("Verse 1", "Verse 2"), and the same bars fold into one, played ×N. Sections that differ only in their last bar or two (a quarter of the section at most) fold with endings; passes that share an ending share it ("1, 2.").
+- **Inside a section:** a section that's the same bars twice folds to them repeated, and splits again while the halves match exactly (4 bars ×4), leaving at least 2 bars in a repeat.
+- **Held runs:** 8 or more bars holding one chord (no change, no push) are drawn as one bar-wide slot with the chord and its bar count, "E ×12". While it plays it's lit with "bar 5 of 12". A section that's one chord throughout isn't halved into repeats, so it becomes a run instead. Folded only; played order shows every bar.
+- **The end bar:** the bar of the last tap (where the final chord rings) stands on its own, so the last section can match the one before it.
+- **Drawing:** a repeat gets winged repeat signs on its first and last bars (each bar keeps room clear for its sign, so chords never run into it), and endings get a bracket with their pass numbers. A plain repeat means twice; a section played more than twice gets ×N, in bold at text size, by its end repeat. Each played bar maps to where it's drawn, so the bar being played is lit on every pass, with "pass 2 of 3" by the label (not printed).
+- **iReal Pro** gets the same form: `{` `}` around a repeat, `|N1` and ` |N2` for endings, `<3x>` for more than two passes.
+- Not built: a per-section "don't fold" option. The toggle covers a bad guess for now.
 
 ## Decisions
 
@@ -142,7 +147,7 @@ Made Dec 10 2026.
 | Scope | Print / PDF chart, iReal Pro export, chords over lyrics. Nothing else for now |
 | Where the views live | A full-screen expand on the chord lane, like the sheet music full-screen view |
 | Who can export | Member access and above (`song.read`) |
-| Folding | On by default, with a toggle to played order (built after the three above) |
+| Folding | On by default, with a Fold repeats toggle to played order |
 | iReal Pro format | `irealb://`, the format iReal Pro writes itself (changed Dec 10 2026). The plain `irealbook://` format squeezed the bars together in the app, so it's out. Shared as a web link to a page on our site, since apps don't link `irealb://` |
 
 ## Phases
@@ -152,7 +157,7 @@ Each phase is its own commit.
 **Phase 1: Chart model and the Chart layout, with print**
 - [x] `src/audio/chordChart.ts`: `buildChart(chords, tapMap, timeSignatureMap)` returning bars, cells, pushes, sections and free blocks
 - [x] Expand button on the chord lane (desktop and phone) opens `ChordsFullView` full screen: compact transport at the bottom, Esc closes
-- [x] Chart layout: section rows, 4 bars a row (2 on phones), section names in the margin, bar numbers, push marks, free time cells, held chords dimmed
+- [x] Chart layout: section rows, 4 bars a row (2 on phones), section names in the margin, push marks, free time cells, held chords dimmed
 - [x] Click a bar to play from it; current bar lit
 - [x] Print button and print CSS (black on white, title block, no page breaks inside rows)
 
@@ -179,8 +184,14 @@ Each phase is its own commit.
 - [ ] In the app: a song you know reads right, and prints
 
 **Phase 4: Folded form**
-- [ ] Detect repeated sections and endings; played bar to folded bar map
-- [ ] On by default, with a toggle; chart, print and iReal use it
+- [x] Detect repeated sections and endings; played bar to folded bar map
+- [x] On by default, with a toggle; chart, print and iReal use it
+
+**Test:**
+- [x] Unit: same-name sections, endings (shared too), different names or bodies not folded, halving, held chords, the end bar, the played bar map, free time
+- [x] Render: one repeat drawn with signs, endings, ×2 and the pass; toggle to played order; iReal `{ }`, `N1`/`N2`, `<3x>`
+- [ ] In the app: three real songs (one live take) fold sensibly, the lit bar is right on every pass, and the print shows the signs
+- [ ] In the app: a folded export opens in iReal Pro with its repeats and endings
 
 ## Not planned
 
