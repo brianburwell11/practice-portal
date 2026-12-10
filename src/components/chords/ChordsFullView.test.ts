@@ -2,7 +2,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChordLane } from './ChordLane';
-import { buildChart } from '../../audio/chordChart';
+import { buildChart, pdfTitle } from '../../audio/chordChart';
 import { foldChart, foldRows } from '../../audio/chordFold';
 import { AudioEngineContext } from '../../hooks/useAudioEngine';
 import { useChordsStore } from '../../store/chordsStore';
@@ -208,12 +208,26 @@ describe('iReal Pro export', () => {
     expect(document.querySelector('[aria-label="Export to iReal Pro"]')).toBeNull();
   });
 
-  it('is left out of the Export menu without member access; Print stays', () => {
+  it('is in the Export menu for anyone who can open the song', () => {
     useSessionStore.setState({ can: () => false });
     render();
     act(() => expand().click());
-    expect(exportButton()).toBeUndefined();
+    expect(exportButton()).toBeDefined();
     expect(menuItem('Print')).toBeDefined();
+  });
+
+  it('names the PDF "Song - Artist (Chords)" while printing, then puts the title back', () => {
+    expect(pdfTitle('Here Comes the Sun', 'The Beatles')).toBe('Here Comes the Sun - The Beatles (Chords)');
+    expect(pdfTitle('Jam', undefined)).toBe('Jam (Chords)');
+    expect(pdfTitle('Jam', 'Band', true)).toBe('Jam - Band (Lyrics and Chords)');
+    useSongStore.getState().setSelectedSong({ title: 'Song', artist: 'Band', tapMap, timeSignatureMap: ts44 } as unknown as SongConfig);
+    document.title = 'Practice Portal';
+    render();
+    act(() => expand().click());
+    window.dispatchEvent(new Event('beforeprint'));
+    expect(document.title).toBe('Song - Band (Chords)');
+    window.dispatchEvent(new Event('afterprint'));
+    expect(document.title).toBe('Practice Portal');
   });
 
   it('prints from the Export menu', () => {
