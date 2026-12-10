@@ -590,7 +590,7 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
 - [ ] Decision 2: turn on Managed Payments or Stripe Tax.
 
 ### Phase 1: Schema and the webhook
-- [x] Migration `0017_billing`: `band_subscription`, `stripe_event`, `billing_consent`, `band.storage_bytes`. `band_subscription` also gets `discount_ends_at`, `amount_cents` and `interval` now, since every sync copies them anyway (Phase 4b no longer needs to add the first two).
+- [x] Migration `0019_billing` (first `0017_billing`, renumbered after main's 0017 and 0018): `band_subscription`, `stripe_event`, `billing_consent`, `band.storage_bytes`. `band_subscription` also gets `discount_ends_at`, `amount_cents` and `interval` now, since every sync copies them anyway (Phase 4b no longer needs to add the first two).
 - [x] `server/core/billing/tiers.ts`: the `TIERS` table (ID, name, rank, limits), plus the `lookup_key` allowlist (`tier2_monthly` ↔ tier 2, monthly). The only place tier names appear on the server.
 - [x] `server/core/billing/stripe.ts`:
   - The one place the SDK is created (`stripe@23.2.0`), pinned to `2026-11-18.endive`, 10 s timeout, one retry.
@@ -637,7 +637,7 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
   - Limited routes: `song.config.write` and `song.discography.write` (new songs only), `song.stems.create`, `song.stems.queue`, `song.stems.upload`, `song.audio.presign`, `song.score.convert`, `band.logo.write`, `invite.create`, `invite.accept`, `access_request.decide` (approve only).
 - [x] `storage_bytes`: added when the worker writes a stem's Opus file (the raw upload never counts), and when a score or logo is uploaded. Recounted from R2 after a song or score is deleted, and whenever the storage panel or `/admin` lists the band.
   - **Changed from the plan:** an upload is refused once the band is **at or over** its storage, not by adding the incoming size. A raw WAV is about 10× its Opus copy, so checking the raw size would refuse uploads that fit.
-- [x] `user.free_band_id` and `free_band_changed_at` (migration `0018`). **Changed from the plan:** nothing sets or clears it on create, delete, transfer or purchase. The slot counts as empty when it names a deleted band, a band the user no longer owns, or one with a paid plan, and a Free band claims an empty slot on its first write (compare-and-set). "Make this my Free Band Portal instead" is on the billing page of an Unpaid band, at most once every 30 days.
+- [x] `user.free_band_id` and `free_band_changed_at` (migration `0020`). **Changed from the plan:** nothing sets or clears it on create, delete, transfer or purchase. The slot counts as empty when it names a deleted band, a band the user no longer owns, or one with a paid plan, and a Free band claims an empty slot on its first write (compare-and-set). "Make this my Free Band Portal instead" is on the billing page of an Unpaid band, at most once every 30 days.
 - [x] With billing on, `MAX_OWNED_BANDS` doesn't apply; instead at most 5 new bands a day per account (`MAX_NEW_BANDS_PER_DAY`), deleted ones included. With billing off, the cap of 3 stays.
 - [x] 402 with `{ error, code, limit, used }`. The message tells the Owner what to do in Plan & Billing, and everyone else "Ask the band’s Owner to pick a plan." Existing screens show the server's message as is.
 - [x] `/api/me` gives each band its `plan` (`tierId`, `name`, `state`), for display only, while billing is on.
@@ -663,7 +663,7 @@ Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no r
 - [x] Tests (`server/core/billing/lifecycle.db.test.ts`): transfer moves the customer, detaches cards and emails both; a Stripe outage refuses a transfer or delete and changes nothing; a band with no customer, or a lapsed plan, needs no emails; delete cancels with no proration; admins are emailed on a dispute; revenue counts yearly plans as a twelfth.
 
 ### Phase 4b: Discounts and deals
-- [x] Migration `0019`: `band_comp` (with `ended_at` and `comp_notified`). `discount_ends_at` and `amount_cents` were already added in Phase 1.
+- [x] Migration `0021`: `band_comp` (with `ended_at` and `comp_notified`). `discount_ends_at` and `amount_cents` were already added in Phase 1.
 - [x] `allow_promotion_codes` on Checkout; the `?code=` link (`billing/promotions.ts`). The page keeps the code for the visit; `GET …/billing?code=` and checkout both look it up (rate limited on the `tokens` bucket, 30 per 15 min per address). A live code is sent as `discounts` instead of `allow_promotion_codes`; an unknown, expired, malformed or rate-limited one is just normal Checkout, and the page never says which. A coupon limited to some Products applies only to those plans.
 - [x] Entitlements take the better of subscription and comp, by rank (new state `comp`). A comped band doesn't hold the Free Band Portal slot.
 - [x] `/admin` Billing section (`AdminBillingSection.tsx`, routes `admin.billing`, `admin.comp.grant`, `admin.comp.extend`, `admin.comp.end`): grant (1–12 months, a reason), +3 months, end now, each audited as `support`; comps running; bands on a discount; revenue a month at list price and after discounts. Comped bands show "comp" in the bands table.
@@ -701,7 +701,7 @@ Decisions 1, 3 and 4 settled Dec 1 2026 (see Decisions). Built Dec 1 2026 in thr
 - [ ] **Restricted key permissions this phase adds:** Credit notes **Write**, Checkout Sessions **Read**. Update both the sandbox and the live key.
 - [ ] **Sandbox checks with test clocks (Phase 6):** what the Portal shows for a subscription we set `cancel_at` on (and whether it offers Renew or a plan switch); the credit note's tax split on a taxed invoice; month boundaries against Stripe's billing anchor (cancel in month 4, advance to the end date); `custom_text.submit` showing in subscription mode; the non-US backstop end to end.
 
-**5b. Deleting lapsed bands** (`billing/lapse.ts`, `billing/activity.ts`, migration `0020`)
+**5b. Deleting lapsed bands** (`billing/lapse.ts`, `billing/activity.ts`, migration `0022`)
 - [x] "Used" means: one of the band's own members, its Owner or a guest-link holder read its data or media (`band.last_active_at`, written at most hourly per person), a person's change in `audit_log`, or its guest link opened. Public visitors, strangers, site admins and system actions don't count. Playback served only from the offline cache is seen when the app is next online.
   - `last_active_at` defaults to the migration time, so nothing can be deleted for a year after this ships.
 - [x] The hourly sweep: no live subscription, no comp (even a future one), on Free or Unpaid, over the Free limits (storage rechecked from R2), 12 months unused. Emails at 60, 30 and 7 days, once each (`lapse_notified`); the date (`lapse_deletes_at`) is never sooner than the email said. Then the real `band.delete`, audited as `system` with `{reason:'lapsed'}`. At most 5 per sweep. Runs only with `BILLING=on`; `LAPSED_BAND_DELETION=off` stops it. Any reset clears both columns.
