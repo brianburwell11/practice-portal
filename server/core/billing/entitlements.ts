@@ -212,7 +212,7 @@ export async function requireRoom(band: BandRef, actor: Actor | undefined, kind:
   }
 
   const tier = TIERS[ent.tierId];
-  const planName = ent.tierId === USAGE_TIER ? `${band.name}’s plan` : `the ${tier.name} plan`;
+  const planName = `the ${tier.name} plan`;
 
   // The usage plan has no size: it's priced by the hours kept. What stops it
   // is the Owner's own cap on hours, and a storage backstop per hour.

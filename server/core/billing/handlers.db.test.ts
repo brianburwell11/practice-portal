@@ -184,7 +184,7 @@ describe('GET billing', () => {
     const monthly = body.plans[0].prices[0];
     expect(monthly.amountCents).toBe(599);
     expect(monthly.consentText).toBe(usageConsentText('The Billers', 1));
-    expect(monthly.consentText).toContain('I agree that The Billers’s plan renews every month');
+    expect(monthly.consentText).toContain('I agree that the Paid plan for The Billers renews every month');
     expect(monthly.consentText).toContain('$5.99 a month for 1 hour of music');
     expect(monthly.consentText).not.toMatch(/—/);
     expect(body.hours).toMatchObject({ seconds: 0, billed: 1, priceCents: 599, cap: null });

@@ -131,7 +131,7 @@ export function usageConsentText(bandName: string, hours: number, deal: Deal | n
   const now = usagePriceCents(hours);
   const first = deal ? dealPrice(deal, now) : now;
   const keeps = `The band keeps ${hours === 1 ? 'up to 1 hour' : `${hours} hours`} of music now, so the first charge is ${formatUsd(first)}`;
-  return `I agree that ${bandName}’s plan renews every month until I cancel, at ${rateSentence()}, plus any sales tax`
+  return `I agree that the ${TIERS[USAGE_TIER].name} plan for ${bandName} renews every month until I cancel, at ${rateSentence()}, plus any sales tax`
     + `${deal ? `, with ${dealSummary(deal, 'month')}` : ''}. Each month is charged in advance for the whole hours of music the band keeps `
     + `on its renewal day. ${keeps}. ${cancelTerms('month')}`;
 }

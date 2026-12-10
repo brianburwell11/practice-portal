@@ -56,7 +56,7 @@ export default function PlansAndBilling() {
           and never ends.
         </p>
         <p>
-          The <span className="text-gray-100">paid plan</span>, named for your band, is priced by the hours of music your band keeps: the total
+          The <span className="text-gray-100">Paid plan</span> is priced by the hours of music your band keeps: the total
           length of its songs. It’s $5.99 a month for up to 1 hour, then $2.99 for each additional hour up to 4 hours, and
           $1.99 for each hour after that. Part of an hour counts as a whole one.
         </p>
