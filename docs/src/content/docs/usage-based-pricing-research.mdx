@@ -7,7 +7,7 @@ tags: ["billing", "stripe", "pricing", "research", "interactive"]
 
 import { UsagePricingSandbox } from '../../components/react/UsagePricingSandbox';
 
-**Status: research, nothing decided.** An alternative to the tiers in [Paid Plans with Stripe](/docs/stripe-billing-plan/), which are built (Phases 1 to 5) behind `BILLING=off`. Researched 2026-12-10 from Stripe's docs. Items marked **verify** need a check in a Stripe sandbox before we rely on them.
+**Status: built Dec 10 2026 on `feat/usage-pricing`, behind `BILLING=off`, replacing Starter, Standard and Pro as what's sold.** Monthly only (Annual plans, option C). Retired tiers keep their IDs and limits for comps (founding bands still get Standard). Researched 2026-12-10 from Stripe's docs. Items marked **verify** need a check in a Stripe sandbox before we rely on them.
 
 ## The question
 
@@ -192,18 +192,34 @@ Phases 1 to 5 mostly survive. What changes:
 - **Checkout:** one line item with the current quantity (minimum 1). Portal: plan switching off, quantity editing off, cancel and card updates on.
 - **UI:** the billing page shows hours used, next bill, the cap; the upload dialog shows the bill change. Help guide "Plans and billing" rewritten.
 
-## If we go this way
+## Built
 
-- [ ] Decide: usage pricing, tiers, or both (tiers for annual, usage for monthly).
+What's in the code (Dec 10 2026):
+
+- **`server/core/billing/usage.ts`:** the rates (`USAGE`), `billedHours`, `usagePriceCents`, the Stripe tiers, `priceMatchesUsage` (the catalog leaves out a Price edited to other rates, and checkout refuses), `audioSeconds` (sum of live songs' `config.durationSeconds`, no worker change needed), the quantity sync (`proration_behavior: 'none'`, email to the Owner when it goes up), and a 1-minute debounce per band.
+- **`tiers.ts`:** tier 4 "Band", the only one `forSale`; `band_hours_monthly` lookup key; `compTierIds()` keeps comps on the sized tiers.
+- **Syncs:** after a song config is saved or a song deleted; on `invoice.upcoming` (a few days before each renewal); on return from Checkout or the Portal.
+- **Limits:** no hours limit of its own. The Owner's cap (`band_subscription.hours_cap`, `POST …/billing/hours-cap`) stops new songs at the cap, and stems only once over it. Storage backstop: 2 GB per billed hour, plus an hour of headroom. 50-member fair-use cap unchanged.
+- **Consent:** states the rates, that each renewal charges the hours kept that day, and the first charge (with a deal if one applies).
+- **Schema:** migration `0021_usage_hours` adds `billed_hours` and `hours_cap` to `band_subscription`.
+- **UI:** the billing page offers the Band plan priced for the band's music now, with the rates and a small price table; on the plan it shows the music kept, the next renewal's hours and price, and the limit on hours. Help guide, Terms (version 2026-12-10) and the founding-band email updated.
+- **Stripe sandbox:** Product "Band" `prod_VmmeKxYiUA0u9l` (`metadata.tier_id = 4`, tax code `txcd_10103000`), Price `price_1UlD5hQVzmp7k1DRrOSa4A8y` (`band_hours_monthly`, graduated, exclusive tax). The Portal configuration now allows only promotion codes under subscription updates: no switching to a retired tier, no quantity edits.
+- **Tests:** `usage.test.ts` (prices match Stripe's graduated sum at every quantity), `usage.db.test.ts` (hours, sync, email, cap, backstop), and the handler, deal and refund tests moved to the Band plan.
+
+## Still to do
+
+- [x] Decide: usage pricing, tiers, or both. Usage pricing replaces the tiers; monthly only.
 - [ ] Check real libraries on `/admin`: hours of music per band, and how many bands sit near 48 to 72 songs. That decides how much revenue usage pricing gives up.
 - [ ] Settle the numbers in the sandbox: base, included hours, hourly rates, lossless add-on.
 - [ ] Pick the server setup for launch (always on or not, one machine or more) and check its price on Fly's pricing page.
-- [ ] Sandbox check: graduated licensed Price with quantity in Checkout, quantity updates with `proration_behavior: 'none'`, Portal with quantity editing off.
-- [ ] Store stem duration in the worker and backfill.
-- [ ] Hours and next-bill display in band settings and the upload dialog.
-- [ ] Quantity sync after uploads and deletes, with tests on the scratch database.
-- [ ] Owner's cap and the "your bill is going up" email.
-- [ ] Consent sentence and Terms updated for a rate-based price.
+- [ ] Sandbox check with `stripe listen` and a test clock: Checkout at 3 hours, add songs, see the quantity move with no proration, renew, and see the new price charged.
+- [x] Song length: already in each song's config (`durationSeconds`), so no worker change or backfill.
+- [x] Hours and next bill on Plan & Billing.
+- [ ] The bill change in the upload dialog ("this adds about 0.4 hours").
+- [x] Quantity sync after song saves and deletes, with tests (PGlite).
+- [x] Owner's cap and the "your plan goes up" email.
+- [x] Consent sentence and Terms updated for a rate-based price.
+- [ ] Live mode: the same Product and Price, and the Portal change, before launch.
 - [ ] Update [Paid Plans with Stripe](/docs/stripe-billing-plan/) and the decisions log with the outcome.
 
 ## Sources
