@@ -92,7 +92,9 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
         className="flex flex-wrap items-center gap-2 border-b border-gray-800 px-3 py-1.5"
         style={{ paddingTop: 'max(0.375rem, env(safe-area-inset-top))' }}
       >
-        <h2 className="mr-auto min-w-0 truncate font-medium text-gray-100">{title}</h2>
+        {/* On a phone the title has its own line (cut short with … if long),
+            and the controls wrap onto the lines below it. */}
+        <h2 className="w-full min-w-0 truncate font-medium text-gray-100 sm:mr-auto sm:w-auto">{title}</h2>
         <label className="flex items-center gap-1 text-xs text-gray-400">
           <span className="sr-only sm:not-sr-only">Layout</span>
           <select

@@ -387,6 +387,8 @@ body {
   [data-chords-print-root] [data-bar-number] {
     color: #888 !important;
   }
+  /* Keep a section on one page; one taller than a page still keeps its rows whole. */
+  [data-chords-print-root] [data-print-section],
   [data-chords-print-root] [data-chart-row],
   [data-chords-print-root] [data-lyric-line] {
     break-inside: avoid;

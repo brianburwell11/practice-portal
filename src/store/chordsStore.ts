@@ -21,6 +21,24 @@ function loadFold(): boolean {
   }
 }
 
+const ZOOM_KEY = 'practice-portal.chordSheetZoom';
+/** Full-screen chords zoom: steps of 10%, 50% to 200%. */
+export const MIN_SHEET_ZOOM = 0.5;
+export const MAX_SHEET_ZOOM = 2;
+
+function clampZoom(z: number): number {
+  return Number.isFinite(z) ? Math.round(Math.min(MAX_SHEET_ZOOM, Math.max(MIN_SHEET_ZOOM, z)) * 10) / 10 : 1;
+}
+
+function loadZoom(): number {
+  try {
+    const raw = window.localStorage.getItem(ZOOM_KEY);
+    return raw === null ? 1 : clampZoom(parseFloat(raw));
+  } catch {
+    return 1;
+  }
+}
+
 /** How the full-screen chords show: a bar chart, or chords over the lyrics. */
 export type ChordSheetLayout = 'chart' | 'lyrics';
 
@@ -64,6 +82,10 @@ interface ChordsState {
   /** The chart shows repeats folded (the default), or every bar as played. Remembered per device. */
   fold: boolean;
   setFold: (fold: boolean) => void;
+  /** Size of the full-screen chart or lyrics, on screen and printed; 1 is as designed. */
+  zoom: number;
+  /** Clamped to MIN_SHEET_ZOOM..MAX_SHEET_ZOOM, to the nearest 10%. */
+  setZoom: (zoom: number) => void;
   setChords: (chords: ChordEvent[]) => void;
   clear: () => void;
   /** Clamped to MIN_LOOK_AHEAD..MAX_LOOK_AHEAD. */
@@ -86,6 +108,14 @@ export const useChordsStore = create<ChordsState>((set) => ({
     set({ layout });
   },
   fold: typeof window === 'undefined' ? true : loadFold(),
+  zoom: typeof window === 'undefined' ? 1 : loadZoom(),
+  setZoom: (z) => {
+    const zoom = clampZoom(z);
+    try {
+      window.localStorage.setItem(ZOOM_KEY, String(zoom));
+    } catch { /* private mode */ }
+    set({ zoom });
+  },
   setFold: (fold) => {
     try {
       window.localStorage.setItem(FOLD_KEY, String(fold));

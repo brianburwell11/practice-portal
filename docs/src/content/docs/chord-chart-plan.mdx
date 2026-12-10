@@ -107,12 +107,12 @@ An expand button on the chord lane opens it full screen, the way the sheet music
 - Click a line to play from it; the line being played is lit.
 
 **Print**
-- A Print button calls the browser's print, which also saves as PDF. Print CSS hides the app, toolbar and transport and prints the current layout black on white: title, artist, key, then the chart or the lyrics.
+- **Export → Print or save as PDF** calls the browser's print, which also saves as PDF. Each section is kept on one page where it fits (a longer one keeps its rows whole). A zoom (− 100% +, 50% to 200%, remembered per device) sets the size on screen and printed. Pages have no header; the footer keeps the link and page number (CSS page margins, so Chrome and Edge only). Print CSS hides the app, toolbar and transport and prints the current layout black on white: title, artist, key, then the chart or the lyrics.
 - Rows and lyric lines don't break across pages.
 
 ### iReal Pro export
 
-From the Chords view, for **Member access and above** (`song.read`):
+From the Chords view's **Export** menu (with Print), for **Member access and above** (`song.read`); others see only Print:
 
 - An `irealb://` link: Title, Composer, (unused), Style, Key, Transpose, Music, Groove, BPM, Repeats, split by `=`. The music starts `1r34LbKcu7` and is scrambled in 50-character blocks (characters 0-4 swap with 45-49, 10-23 with 26-39, while more than 51 are left), as [ireal-musicxml](https://github.com/infojunkie/ireal-musicxml)'s reader undoes it. BPM is the song's average from its bars.
 - Titles move a leading "The" or "A" to the end. iReal stores a two-word composer "Last First" and flips it to show, so a two-word artist is written flipped. Key from `song.key` (minor written `A-`), a style picked in the panel (remembered per device).

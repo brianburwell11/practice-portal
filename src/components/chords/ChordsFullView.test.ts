@@ -99,6 +99,62 @@ describe('ChordsFullView', () => {
     expect(bars[1].querySelector('[data-held]')?.textContent).toBe('C');
   });
 
+  it('stops following when the reader scrolls, with a Follow badge to bring it back', () => {
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    render();
+    act(() => expand().click());
+    const d = dialog()!;
+    const scroller = d.querySelector('[data-print-scroll]') as HTMLElement;
+    expect(d.querySelector('[data-follow]')).toBeNull();
+    act(() => { scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 })); });
+    const badge = d.querySelector('[data-follow]') as HTMLButtonElement;
+    expect(badge.textContent).toBe('Follow');
+    // Playing while scrolled away doesn't pull the view back.
+    scrolled.mockClear();
+    act(() => useTransportStore.setState({ playing: true, position: 12.5 }));
+    expect(scrolled).not.toHaveBeenCalled();
+    act(() => badge.click());
+    expect(d.querySelector('[data-follow]')).toBeNull();
+    expect(scrolled).toHaveBeenCalled();
+    // Scrolled away again, playing from a bar brings follow back too.
+    act(() => { scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 })); });
+    act(() => (d.querySelector('[data-chart-bar]') as HTMLElement).click());
+    expect(d.querySelector('[data-follow]')).toBeNull();
+    act(() => useTransportStore.setState({ playing: false }));
+    HTMLElement.prototype.scrollIntoView = () => {};
+  });
+
+  it('zooms the chart in steps, resets, and remembers it', () => {
+    render();
+    act(() => expand().click());
+    const d = dialog()!;
+    const button = (label: string) => d.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement;
+    const sheet = () => d.querySelector('[data-sheet-zoom]') as HTMLElement;
+    act(() => button('Zoom out').click());
+    act(() => button('Zoom out').click());
+    expect(sheet().dataset.sheetZoom).toBe('0.8');
+    expect(sheet().style.zoom).toBe('0.8');
+    expect(d.querySelector('[data-zoom-value]')!.textContent).toBe('80%');
+    expect(window.localStorage.getItem('practice-portal.chordSheetZoom')).toBe('0.8');
+    act(() => (d.querySelector('[data-zoom-value]') as HTMLElement).click());
+    expect(useChordsStore.getState().zoom).toBe(1);
+    act(() => useChordsStore.getState().setZoom(2));
+    expect(button('Zoom in').disabled).toBe(true);
+    act(() => useChordsStore.getState().setZoom(1));
+  });
+
+  it('groups rows by section for printing, and prints a footer but no header', () => {
+    render();
+    act(() => expand().click());
+    const d = dialog()!;
+    const blocks = [...d.querySelectorAll('[data-print-section]')];
+    expect(blocks.map((b) => b.querySelector('[data-chart-section]')?.textContent)).toEqual(['Free time', 'Verse', 'Chorus', '']);
+    const css = d.querySelector('style')!.textContent!;
+    expect(css).toMatch(/@top-center \{ content: ''; \}/);
+    expect(css).toMatch(/@bottom-right \{ content: counter\(page\)/);
+  });
+
   it('plays from a bar when it is clicked, and lights the current bar', () => {
     useTransportStore.getState().setPosition(14.5);
     render();
@@ -117,12 +173,20 @@ describe('ChordsFullView', () => {
 });
 
 describe('iReal Pro export', () => {
-  const exportButton = () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'iReal Pro') as HTMLButtonElement | undefined;
+  const exportMenuButton = () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Export') as HTMLButtonElement;
+  const menuItem = (name: string) => [...dialog()!.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.startsWith(name)) as HTMLButtonElement | undefined;
+  /** Export, then iReal Pro. */
+  const exportButton = () => {
+    act(() => exportMenuButton().click());
+    return menuItem('iReal Pro');
+  };
 
   it('shows for members, with a link to open, a link to share, and the warnings', async () => {
     render();
     act(() => expand().click());
-    act(() => exportButton()!.click());
+    const ireal = exportButton()!;
+    act(() => ireal.click());
+    expect(dialog()!.querySelector('[data-export-menu]')).toBeNull();
     const panel = document.querySelector('[aria-label="Export to iReal Pro"]') as HTMLElement;
     expect(panel).not.toBeNull();
     const open = panel.querySelector('[data-ireal-open]') as HTMLAnchorElement;
@@ -136,19 +200,34 @@ describe('iReal Pro export', () => {
     expect((panel.querySelector('#ireal-key') as HTMLSelectElement).value).toBe('G');
     // The Em before the first tap is free time.
     expect(panel.querySelector('[data-ireal-warnings]')?.textContent).toMatch(/Free time/);
-    // Its button closes it again.
+    // The Export button closes it again.
     act(() => {
-      exportButton()!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-      exportButton()!.click();
+      exportMenuButton().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      exportMenuButton().click();
     });
     expect(document.querySelector('[aria-label="Export to iReal Pro"]')).toBeNull();
   });
 
-  it('is hidden without member access', () => {
+  it('is left out of the Export menu without member access; Print stays', () => {
     useSessionStore.setState({ can: () => false });
     render();
     act(() => expand().click());
     expect(exportButton()).toBeUndefined();
+    expect(menuItem('Print')).toBeDefined();
+  });
+
+  it('prints from the Export menu', () => {
+    // The test window has no print; stand one in.
+    const print = vi.fn();
+    Object.defineProperty(window, 'print', { configurable: true, value: print });
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 0; });
+    render();
+    act(() => expand().click());
+    act(() => exportMenuButton().click());
+    act(() => menuItem('Print')!.click());
+    expect(print).toHaveBeenCalled();
+    expect(dialog()!.querySelector('[data-export-menu]')).toBeNull();
+    raf.mockRestore();
   });
 });
 
@@ -177,6 +256,10 @@ describe('chords over lyrics', () => {
     expect(lines[1].textContent).toBe('GHere Ccomes the sun');
     expect([...lines[1].querySelectorAll('[data-chord-name]')].map((e) => e.textContent)).toEqual(['G', 'C']);
     expect([...d.querySelectorAll('[data-lyric-heading]')].map((e) => e.textContent)).toEqual(['Verse', 'Chorus']);
+    // Each heading starts a section kept together in print, with its lines.
+    const blocks = [...d.querySelectorAll('[data-print-section]')];
+    expect(blocks.map((b) => b.querySelector('[data-lyric-heading]')?.textContent ?? null)).toEqual([null, 'Verse', 'Chorus']);
+    expect(blocks[1].querySelectorAll('[data-lyric-line]').length).toBeGreaterThan(0);
     act(() => lines[2].click());
     expect(seek).toHaveBeenCalledWith(14);
   });

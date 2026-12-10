@@ -142,7 +142,7 @@ export default function PracticingASong() {
           <li>
             If a song has chords, they scroll in from the right just above the lyrics, and each one takes over as it
             sounds. On a computer the current chord lines up with the current lyric. Click a chord to play from there, or hold <Key>Shift</Key> and scroll to look further ahead or back;
-            the <Ui>10s</Ui> button sets how far ahead you see. Section names run along the top of the chords, and
+            the gear sets how far ahead you see. Section names run along the top of the chords, and
             clicking one plays from that section. On a phone the chords button (next to the lyrics
             button) hides or shows them.
           </li>
@@ -152,8 +152,9 @@ export default function PracticingASong() {
             are written once, with repeat signs, endings and how many times they’re played; turn off{' '}
             <Ui>Fold repeats</Ui> to see every bar as played. If the song has
             lyrics, <Ui>Lyrics</Ui> shows the chords over the words instead, with instrumental parts as rows of bars.
-            Lyrics are timed by line, not word, so a chord’s place in a line is a close guess. <Ui>Print</Ui>{' '}
-            prints the chart, or saves it as a PDF. <Ui>iReal Pro</Ui> sends the chart to the iReal Pro app: pick a style
+            Lyrics are timed by line, not word, so a chord’s place in a line is a close guess. It keeps what’s playing in view; scroll away and a <Ui>Follow</Ui> button brings
+            you back. <Ui>−</Ui> and <Ui>+</Ui> zoom it, which also
+            sets the printed size. <Ui>Export</Ui> → <Ui>Print or save as PDF</Ui> prints what’s shown. <Ui>Export</Ui> → <Ui>iReal Pro</Ui> sends the chart to the iReal Pro app: pick a style
             and key, then open it there, or <Ui>Share</Ui> a web link to send to the band. Tapping that link opens a page
             with a button that opens the chart in iReal Pro. Any chord
             iReal Pro has no name for is simplified, and the panel lists them. <Key>Esc</Key> closes it.

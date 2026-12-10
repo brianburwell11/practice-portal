@@ -263,12 +263,21 @@ describe('ChordLane', () => {
     act(() => useTransportStore.setState({ playing: false, position: 0 }));
   });
 
-  it('cycles the look-ahead and remembers it', () => {
+  const gear = () => host.querySelector('[aria-label="Chord settings"]') as HTMLButtonElement;
+
+  it('sets the look-ahead from the gear, and remembers it', () => {
     useChordsStore.getState().setChords([{ symbol: 'G', time: 0 }]);
     render();
-    act(() => (host.querySelector('[aria-label="Show chords 10 seconds ahead"]') as HTMLElement).click());
+    expect(host.querySelector('[data-chord-settings]')).toBeNull();
+    act(() => gear().click());
+    const panel = host.querySelector('[data-chord-settings]') as HTMLElement;
+    expect(panel.textContent).toContain('10s');
+    act(() => (panel.querySelector('[aria-label="Show chords 15 seconds ahead"]') as HTMLElement).click());
     expect(useChordsStore.getState().lookAhead).toBe(15);
     expect(window.localStorage.getItem('practice-portal.chordLookAhead')).toBe('15');
+    // A click outside closes it.
+    act(() => { document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+    expect(host.querySelector('[data-chord-settings]')).toBeNull();
   });
 
   it('cmd + scroll and pinch zoom the look-ahead about the reading point', () => {
@@ -303,17 +312,21 @@ describe('ChordLane', () => {
     expect(useChordsStore.getState().lookAhead).toBe(60);
   });
 
-  it('the look-ahead button steps up from a zoomed value and shows it rounded', () => {
+  it('the gear panel shows a zoomed look-ahead rounded, and its slider sets any value', () => {
     useChordsStore.getState().setChords([{ symbol: 'G', time: 0 }]);
     useChordsStore.getState().setLookAhead(12.4);
     render();
-    const button = host.querySelector('[aria-label="Show chords 12 seconds ahead"]') as HTMLElement;
-    expect(button.textContent).toBe('12s');
-    act(() => button.click());
-    expect(useChordsStore.getState().lookAhead).toBe(15);
-    act(() => useChordsStore.getState().setLookAhead(45));
-    act(() => (host.querySelector('[aria-label="Show chords 45 seconds ahead"]') as HTMLElement).click());
-    expect(useChordsStore.getState().lookAhead).toBe(10);
+    act(() => gear().click());
+    const panel = host.querySelector('[data-chord-settings]') as HTMLElement;
+    expect(panel.textContent).toContain('12s');
+    const slider = panel.querySelector('input[type="range"]') as HTMLInputElement;
+    expect(slider.value).toBe('12');
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(slider, '40');
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(useChordsStore.getState().lookAhead).toBe(40);
   });
 
   it('a two-finger pinch on the phone lane zooms and shows the look-ahead', () => {

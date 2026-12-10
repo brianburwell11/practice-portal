@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { buildChart, type ChartItem } from '../../audio/chordChart';
-import { foldChart, foldRows, slotKey, type ChartSlot, type FoldedChart } from '../../audio/chordFold';
+import { foldChart, foldRows, slotKey, type ChartRow, type ChartSlot, type FoldedChart } from '../../audio/chordFold';
 import { displayChord } from '../../audio/chordSymbols';
 import { ChordName } from './ChordName';
 import type { ChordEvent } from '../../audio/chordsTypes';
@@ -10,7 +10,7 @@ import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
-import { useChordsStore } from '../../store/chordsStore';
+import { MAX_SHEET_ZOOM, MIN_SHEET_ZOOM, useChordsStore } from '../../store/chordsStore';
 import { useLyricsStore } from '../../store/lyricsStore';
 import { useCan } from '../../store/sessionStore';
 import { CompactTransport } from '../transport/CompactTransport';
@@ -39,6 +39,8 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
   const title = song?.title ?? 'Chords';
   // Members and up (anyone who can open the band's songs) can export.
   const canExport = useCan('song.read');
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const { follow, resume } = useFollow(scrollRef);
   const [exportOpen, setExportOpen] = useState(false);
   const lyrics = useLyricsStore((s) => s.lines);
   const hasLyrics = lyrics.some((l) => l.text.trim() && !l.instrumental);
@@ -47,6 +49,8 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
   const layout = hasLyrics ? savedLayout : 'chart';
   const fold = useChordsStore((s) => s.fold);
   const setFold = useChordsStore((s) => s.setFold);
+  const zoom = useChordsStore((s) => s.zoom);
+  const setZoom = useChordsStore((s) => s.setZoom);
   const folded = useMemo(() => foldChart(items, fold), [items, fold]);
 
   const btn = 'rounded px-2 py-1 bg-gray-800 text-gray-200 hover:bg-gray-700';
@@ -62,18 +66,22 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
       data-chords-print-root
       className="fixed inset-0 z-[90] flex flex-col bg-gray-950 text-sm text-gray-200 outline-none animate-screen-in"
     >
+      <PrintPage />
       <div
         data-print-hide
         className="relative flex flex-wrap items-center gap-2 border-b border-gray-800 px-3 py-1.5"
         style={{ paddingTop: 'max(0.375rem, env(safe-area-inset-top))' }}
       >
-        <h2 className="mr-auto min-w-0 truncate font-medium text-gray-100">{title}</h2>
+        {/* On a phone the title has its own line (cut short with … if long),
+            and the controls wrap onto the lines below it. */}
+        <h2 className="w-full min-w-0 truncate font-medium text-gray-100 sm:mr-auto sm:w-auto" data-sheet-title>{title}</h2>
         {layout === 'chart' && (
           <label className="flex cursor-pointer items-center gap-1.5 text-gray-300" data-help="Fold repeats, or show every bar as played">
             <input type="checkbox" checked={fold} onChange={(e) => setFold(e.target.checked)} className="accent-blue-500" />
             Fold repeats
           </label>
         )}
+        <ZoomControl zoom={zoom} onZoom={setZoom} />
         {hasLyrics && (
           <div className="flex overflow-hidden rounded bg-gray-800" role="group" aria-label="Layout" data-help="Bars, or chords over the lyrics">
             {(['chart', 'lyrics'] as const).map((l) => (
@@ -88,20 +96,13 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
             ))}
           </div>
         )}
-        {canExport && (
-          <button
-            className={`${btn} ${exportOpen ? 'bg-gray-700' : ''}`}
-            onClick={() => setExportOpen((o) => !o)}
-            aria-expanded={exportOpen}
-            data-ireal-toggle
-            data-help="Send the chart to the iReal Pro app"
-          >
-            iReal Pro
-          </button>
-        )}
-        <button className={btn} onClick={() => window.print()} title="Print, or save as PDF" data-help="Print the chart, or save it as a PDF">
-          Print
-        </button>
+        <ExportMenu
+          buttonClass={btn}
+          canIreal={canExport}
+          irealOpen={exportOpen}
+          onIreal={() => setExportOpen(true)}
+          onCloseIreal={() => setExportOpen(false)}
+        />
         <button
           className="rounded p-1.5 text-gray-400 hover:bg-gray-800 hover:text-gray-100"
           onClick={onClose}
@@ -116,8 +117,19 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
         {exportOpen && <IrealExportPanel items={items} fold={fold} onClose={() => setExportOpen(false)} />}
       </div>
 
-      <div data-print-scroll className="min-h-0 flex-1 overflow-auto px-3 py-4 sm:px-6">
-        <div className="mx-auto max-w-5xl">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scrollRef}
+        data-print-scroll
+        className="min-h-0 flex-1 overflow-auto px-3 py-4 sm:px-6"
+        // Playing from a bar or line brings follow back.
+        onClickCapture={(e) => {
+          if ((e.target as HTMLElement).closest('[data-chart-bar], [data-lyric-line]')) resume();
+        }}
+      >
+        {/* Zoom scales the chart or lyrics, on screen and printed; the width it
+            fills stays the page's, so zooming in fits fewer words a line. */}
+        <div className="mx-auto max-w-5xl" style={{ zoom }} data-sheet-zoom={zoom}>
           <header className="mb-4">
             <h1 className="text-xl font-semibold text-gray-100">{title}</h1>
             <p className="text-gray-400">
@@ -125,9 +137,21 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
             </p>
           </header>
           {layout === 'lyrics'
-            ? <ChordLyricsSheet chords={chords} lines={lyrics} tapMap={song?.tapMap} />
-            : <ChordChart items={items} folded={folded} fold={fold} />}
+            ? <ChordLyricsSheet chords={chords} lines={lyrics} tapMap={song?.tapMap} follow={follow} />
+            : <ChordChart items={items} folded={folded} fold={fold} follow={follow} />}
         </div>
+      </div>
+      {!follow && (
+        <button
+          type="button"
+          onClick={resume}
+          className="absolute bottom-3 right-3 rounded-full bg-cyan-600 px-3 py-1.5 text-sm font-medium text-white shadow-lg hover:bg-cyan-500"
+          data-print-hide
+          data-follow
+        >
+          Follow
+        </button>
+      )}
       </div>
 
       <div
@@ -176,7 +200,7 @@ function usualBeats(items: ChartItem[]): number {
   return best;
 }
 
-function ChordChart({ items, folded, fold }: { items: ChartItem[]; folded: FoldedChart; fold: boolean }) {
+function ChordChart({ items, folded, fold, follow = true }: { items: ChartItem[]; folded: FoldedChart; fold: boolean; follow?: boolean }) {
   const engine = useAudioEngine();
   const wide = useMediaQuery('(min-width: 640px)');
   const columns = usualBeats(items) * (wide ? 4 : 2);
@@ -190,16 +214,19 @@ function ChordChart({ items, folded, fold }: { items: ChartItem[]; folded: Folde
   const spot = current?.kind === 'bar' ? folded.at.get(current.bar.number) : undefined;
   const currentKey = spot ? slotKey(spot) : null;
 
-  // Keep the bar being played in view.
+  // Keep the bar being played in view, unless the reader has scrolled away.
   useEffect(() => {
-    if (playing) currentRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [currentKey, playing]);
+    if (playing && follow) currentRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [currentKey, playing, follow]);
 
   if (items.length === 0) return <p className="text-gray-400">No chords yet.</p>;
 
   return (
-    <div className="flex flex-col gap-1.5" data-chord-chart>
-      {rows.map((row, r) => (
+    <div className="flex flex-col gap-5" data-chord-chart>
+      {sectionsOf(rows).map((block, b) => (
+        // A section's rows together, so a page break falls between sections.
+        <div key={b} data-print-section className="flex flex-col gap-1.5">
+        {block.map(({ row, r }) => (
         <div key={r} data-chart-row className="flex flex-col gap-0.5 sm:flex-row sm:items-stretch sm:gap-2">
           <div className="shrink-0 sm:w-20 sm:pt-2 sm:text-right" data-chart-section>
             {row.kind === 'free' ? (
@@ -241,6 +268,8 @@ function ChordChart({ items, folded, fold }: { items: ChartItem[]; folded: Folde
               })}
             </div>
           )}
+        </div>
+      ))}
         </div>
       ))}
     </div>
@@ -376,4 +405,185 @@ function RepeatSign({ side }: { side: 'start' | 'end' }) {
       <path d="M1 51 Q8 51.5 14 55.25" fill="none" strokeWidth="2.25" strokeLinecap="round" />
     </svg>
   );
+}
+
+/**
+ * Export: a menu of the ways out. Print (or save as PDF) for everyone;
+ * iReal Pro for members, which opens its own panel. The button is marked
+ * as the iReal panel's toggle, so a click on it isn't taken as a click
+ * outside the panel.
+ */
+function ExportMenu({ buttonClass, canIreal, irealOpen, onIreal, onCloseIreal }: {
+  buttonClass: string;
+  canIreal: boolean;
+  irealOpen: boolean;
+  onIreal: () => void;
+  onCloseIreal: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [open]);
+
+  const item = 'block w-full rounded px-2 py-1.5 text-left hover:bg-gray-800';
+  return (
+    <div ref={ref} className="relative">
+      <button
+        className={`${buttonClass} flex items-center gap-1 ${open || irealOpen ? 'bg-gray-700' : ''}`}
+        onClick={() => {
+          if (irealOpen) onCloseIreal();
+          else setOpen((o) => !o);
+        }}
+        aria-haspopup="menu"
+        aria-expanded={open || irealOpen}
+        data-ireal-toggle
+        data-help="Print the chart, save it as a PDF, or send it to iReal Pro"
+      >
+        Export
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full z-10 mt-1 w-56 rounded-lg border border-gray-700 bg-gray-900 p-1 shadow-xl" data-export-menu>
+          <button
+            role="menuitem"
+            className={item}
+            onClick={() => {
+              setOpen(false);
+              // After the menu closes, so it isn't in the way of the dialog.
+              requestAnimationFrame(() => window.print());
+            }}
+          >
+            <div className="text-gray-100">Print or save as PDF</div>
+            <div className="text-xs text-gray-400">The chart or lyrics, as shown</div>
+          </button>
+          {canIreal && (
+            <button
+              role="menuitem"
+              className={item}
+              onClick={() => {
+                setOpen(false);
+                onIreal();
+              }}
+            >
+              <div className="text-gray-100">iReal Pro</div>
+              <div className="text-xs text-gray-400">Open it in the app, or share a link</div>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The chart's rows in sections: a new one at each group's first row, and each free row alone. */
+function sectionsOf(rows: ChartRow[]): { row: ChartRow; r: number }[][] {
+  const out: { row: ChartRow; r: number }[][] = [];
+  rows.forEach((row, r) => {
+    if (out.length === 0 || row.kind === 'free' || row.first) out.push([]);
+    out[out.length - 1].push({ row, r });
+  });
+  return out;
+}
+
+/**
+ * Printed pages: no header across the top; along the bottom, the link and the
+ * page number, as the browser's own footer has. Where the browser draws page
+ * margins from CSS (Chrome, Edge), these replace its header and footer.
+ */
+function PrintPage() {
+  const url = JSON.stringify(window.location.href);
+  return (
+    <style>{`@media print {
+  @page {
+    @top-left { content: ''; }
+    @top-center { content: ''; }
+    @top-right { content: ''; }
+    @bottom-left { content: ${url}; font: 8pt system-ui, sans-serif; color: #444; }
+    @bottom-right { content: counter(page) '/' counter(pages); font: 8pt system-ui, sans-serif; color: #444; }
+  }
+}`}</style>
+  );
+}
+
+/** − 100% +, for the chart or lyrics size. The percentage resets to 100%. */
+function ZoomControl({ zoom, onZoom }: { zoom: number; onZoom: (z: number) => void }) {
+  const step = 'px-2 py-0.5 text-gray-300 hover:bg-gray-700 disabled:opacity-40 disabled:hover:bg-transparent';
+  return (
+    <div className="flex items-center overflow-hidden rounded bg-gray-800" role="group" aria-label="Zoom" data-help="Zoom the chart or lyrics, on screen and printed">
+      <button type="button" className={step} onClick={() => onZoom(zoom - 0.1)} disabled={zoom <= MIN_SHEET_ZOOM} aria-label="Zoom out">−</button>
+      <button
+        type="button"
+        className="min-w-[3.25rem] px-1 py-0.5 text-center tabular-nums text-gray-200 hover:bg-gray-700"
+        onClick={() => onZoom(1)}
+        title="Reset to 100%"
+        data-zoom-value
+      >
+        {Math.round(zoom * 100)}%
+      </button>
+      <button type="button" className={step} onClick={() => onZoom(zoom + 0.1)} disabled={zoom >= MAX_SHEET_ZOOM} aria-label="Zoom in">+</button>
+    </div>
+  );
+}
+
+/** Follow comes back on its own this long after the last scroll, while playing. */
+const FOLLOW_RESUME_MS = 3000;
+
+/**
+ * Follow, as the full-screen sheet music has it: the view keeps what's
+ * playing in sight until the reader scrolls (wheel, swipe, keys or the
+ * scrollbar). Then a Follow badge shows; it, playing from a bar, or three
+ * seconds of playing without scrolling brings follow back.
+ */
+function useFollow(scrollRef: React.RefObject<HTMLDivElement | null>) {
+  const [follow, setFollow] = useState(true);
+  const lastScrollRef = useRef(0);
+  const playing = useTransportStore((s) => s.playing);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const pause = () => {
+      lastScrollRef.current = Date.now();
+      setFollow(false);
+    };
+    const onWheel = (e: WheelEvent) => { if (!e.ctrlKey && !e.metaKey) pause(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) pause();
+    };
+    // A press on the scrollbar (outside the content box).
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.offsetX > el.clientWidth || e.offsetY > el.clientHeight) pause();
+    };
+    el.addEventListener('wheel', onWheel, { passive: true });
+    el.addEventListener('touchmove', pause, { passive: true });
+    el.addEventListener('keydown', onKey);
+    el.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchmove', pause);
+      el.removeEventListener('keydown', onKey);
+      el.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [scrollRef]);
+
+  // While playing, follow comes back once the reader has left the view alone.
+  useEffect(() => {
+    if (follow || !playing) return;
+    const id = window.setInterval(() => {
+      if (Date.now() - lastScrollRef.current > FOLLOW_RESUME_MS) setFollow(true);
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [follow, playing]);
+
+  const resume = useCallback(() => setFollow(true), []);
+  return { follow, resume };
 }

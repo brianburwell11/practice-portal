@@ -26,7 +26,13 @@ function words(pieces: LyricPiece[]): Word[] {
  * start on, instrumental stretches as rows of bars, and section headings.
  * Click a line to play from it; the line being sung is lit.
  */
-export function ChordLyricsSheet({ chords, lines, tapMap }: { chords: ChordEvent[]; lines: LyricsLine[]; tapMap?: TapMapEntry[] }) {
+export function ChordLyricsSheet({ chords, lines, tapMap, follow = true }: {
+  chords: ChordEvent[];
+  lines: LyricsLine[];
+  tapMap?: TapMapEntry[];
+  /** Keep the line being played in view; off while the reader has scrolled away. */
+  follow?: boolean;
+}) {
   const engine = useAudioEngine();
   const rows = useMemo(() => chordsOverLyrics(chords, lines, tapMap), [chords, lines, tapMap]);
   const position = useTransportStore((s) => s.position);
@@ -41,8 +47,8 @@ export function ChordLyricsSheet({ chords, lines, tapMap }: { chords: ChordEvent
   });
 
   useEffect(() => {
-    if (playing) currentRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [current, playing]);
+    if (playing && follow) currentRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [current, playing, follow]);
 
   if (rows.length === 0) return <p className="text-gray-400">No chords yet.</p>;
 
@@ -52,10 +58,13 @@ export function ChordLyricsSheet({ chords, lines, tapMap }: { chords: ChordEvent
         Chords line up with the lyrics approximately. Lyrics are timed by line, not by word, so where a chord falls
         in a line is a close guess.
       </p>
-      {rows.map((row, i) => {
+      {sectionsOf(rows).map((block, b) => (
+        // A section's heading and lines together, so a page break falls between sections.
+        <div key={b} className="mt-5 first-of-type:mt-0" data-print-section>
+        {block.map(({ row, i }) => {
         if (row.kind === 'heading') {
           return (
-            <h3 key={i} className="mt-5 mb-1 text-xs font-semibold uppercase tracking-wide text-amber-300 first:mt-0" data-lyric-heading>
+            <h3 key={i} className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-300" data-lyric-heading>
               {row.text}
             </h3>
           );
@@ -79,6 +88,8 @@ export function ChordLyricsSheet({ chords, lines, tapMap }: { chords: ChordEvent
           </div>
         );
       })}
+        </div>
+      ))}
     </div>
   );
 }
@@ -133,4 +144,14 @@ function ChordRow({ row }: { row: Extract<LyricRow, { kind: 'chords' }> }) {
       ))}
     </div>
   );
+}
+
+/** Rows in sections: a new one at each heading. */
+function sectionsOf(rows: LyricRow[]): { row: LyricRow; i: number }[][] {
+  const out: { row: LyricRow; i: number }[][] = [];
+  rows.forEach((row, i) => {
+    if (out.length === 0 || row.kind === 'heading') out.push([]);
+    out[out.length - 1].push({ row, i });
+  });
+  return out;
 }
