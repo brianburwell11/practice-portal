@@ -4,12 +4,13 @@ import { displayChord } from '../../audio/chordSymbols';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useTransportStore } from '../../store/transportStore';
 import { useSongStore } from '../../store/songStore';
-import { useChordsStore, LOOK_AHEAD_OPTIONS } from '../../store/chordsStore';
+import { useChordsStore, LOOK_AHEAD_OPTIONS, MAX_LOOK_AHEAD, MIN_LOOK_AHEAD } from '../../store/chordsStore';
 import { usePanelMinimizeStore } from '../../store/panelMinimizeStore';
 import { useIsTablet, useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePanelShortcut } from '../../hooks/usePanelShortcut';
 import { beatGrid, lastAtOrBefore, type GridLine } from '../../audio/chordGrid';
 import type { ChordEvent } from '../../audio/chordsTypes';
+import { ChordsFullView } from './ChordsFullView';
 
 /** Pixels to nudge the reading point right of the waveform's left edge.
  *  Keep in sync with `LyricsDisplay.tsx`, `NotesLayer.tsx` and
@@ -91,17 +92,48 @@ export function ChordLane({ overrideChords }: { overrideChords?: ChordEvent[] })
   // the chords editor previews here, since that shows regardless.
   const isDesktop = useMediaQuery('(min-width: 768px)');
   usePanelShortcut('k', 'chords', isDesktop && !overrideChords && chords.length > 0);
+  const fullViewOpen = useChordsStore((s) => s.fullViewOpen);
   if (chords.length === 0) return null;
   return (
     <>
-      {(overrideChords || !desktopMinimized) && <PinnedLane chords={chords} className="hidden md:block" />}
-      {(overrideChords || mobileVisible) && <SlotLane chords={chords} className="md:hidden" />}
+      {(overrideChords || !desktopMinimized) && <PinnedLane chords={chords} expandable={!overrideChords} className="hidden md:block" />}
+      {(overrideChords || mobileVisible) && <SlotLane chords={chords} expandable={!overrideChords} className="md:hidden" />}
+      {!overrideChords && fullViewOpen && <ChordsFullView chords={chords} onClose={closeFullView} />}
     </>
+  );
+}
+
+function openFullView() {
+  useChordsStore.getState().setFullViewOpen(true);
+}
+
+function closeFullView() {
+  useChordsStore.getState().setFullViewOpen(false);
+}
+
+/** Opens the whole song as a chart, full screen. */
+function ExpandButton({ className = '' }: { className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={openFullView}
+      className={`flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 ${className}`}
+      title="Show the whole chart"
+      aria-label="Show chords full screen"
+      data-help="Whole chart, full screen (print or export from there)"
+      data-help-at="left"
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" /><line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+      </svg>
+    </button>
   );
 }
 
 interface LaneProps {
   chords: ChordEvent[];
+  /** Shows the full-screen button (not while the chords editor previews here). */
+  expandable?: boolean;
   className?: string;
 }
 
@@ -368,7 +400,7 @@ function SectionMarks({
  * its edge reaches the reading point exactly when it sounds. The previous
  * chord fades out to the left, like the previous lyric.
  */
-function PinnedLane({ chords, className }: LaneProps) {
+function PinnedLane({ chords, expandable, className }: LaneProps) {
   const engine = useAudioEngine();
   const seek = (t: number) => engine.seek(t);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -431,7 +463,7 @@ function PinnedLane({ chords, className }: LaneProps) {
           </>
         )}
       </div>
-      <LaneControls />
+      <LaneControls expandable={expandable} />
     </div>
   );
 }
@@ -441,7 +473,7 @@ function PinnedLane({ chords, className }: LaneProps) {
  * line where chords take over; upcoming chords scroll in from the right and
  * replace it as they reach that line.
  */
-function SlotLane({ chords, className }: LaneProps) {
+function SlotLane({ chords, expandable, className }: LaneProps) {
   const engine = useAudioEngine();
   const seek = (t: number) => engine.seek(t);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -475,6 +507,7 @@ function SlotLane({ chords, className }: LaneProps) {
           ))}
         </>
       )}
+      {expandable && <ExpandButton className="absolute top-0.5 right-0.5 z-10" />}
       {/* No look-ahead button here, so show the value while pinching. */}
       {pinching && (
         <div
@@ -574,41 +607,105 @@ function ChordTick({ chord, left, top = 0, laneHeight = LANE_HEIGHT }: { chord: 
   );
 }
 
-/** Look-ahead and minimize, top right, like the lyrics' minimize button. */
-function LaneControls() {
-  const lookAhead = useChordsStore((s) => s.lookAhead);
-  const setLookAhead = useChordsStore((s) => s.setLookAhead);
-  // Steps to the next preset up from wherever zooming left it, then wraps.
-  const cycle = () => {
-    setLookAhead(LOOK_AHEAD_OPTIONS.find((o) => o > lookAhead + 0.5) ?? LOOK_AHEAD_OPTIONS[0]);
-  };
-  const shown = Math.round(lookAhead);
+/**
+ * Top right, like the sheet music strip: full screen, settings (the gear:
+ * look-ahead), minimize.
+ */
+function LaneControls({ expandable }: { expandable?: boolean }) {
   return (
-    <div className="absolute top-1 right-1 z-10 flex items-center gap-0.5">
-      <button
-        type="button"
-        onClick={cycle}
-        className="rounded px-1 text-[11px] tabular-nums text-gray-500 hover:bg-gray-800 hover:text-gray-200"
-        title="How far ahead the chords show (Cmd + scroll or pinch on the lane to zoom)"
-        aria-label={`Show chords ${shown} seconds ahead`}
-        data-help="Adjust chord lookahead time"
-        data-help-at="left"
-      >
-        {shown}s
-      </button>
+    // Above the sheet music strip's controls (z-40), which sit below the
+    // lyrics: the settings panel drops down over them.
+    <div className="absolute top-1 right-1 z-50 flex items-center gap-1 text-xs">
+      {expandable && <ExpandButton />}
+      <LaneSettings />
       <button
         type="button"
         onClick={() => usePanelMinimizeStore.getState().minimizePanel('chords')}
-        className="flex items-center justify-center rounded p-1 text-gray-500 hover:bg-gray-800 hover:text-gray-200"
+        className="flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200"
         title="Minimize chords"
         aria-label="Minimize chords"
         data-help="Show/hide chords {K}"
         data-help-at="top-left"
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
           <line x1="5" y1="19" x2="19" y2="19" />
         </svg>
       </button>
+    </div>
+  );
+}
+
+/** The gear and its panel: how far ahead the lane shows. */
+function LaneSettings() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const lookAhead = useChordsStore((s) => s.lookAhead);
+  const setLookAhead = useChordsStore((s) => s.setLookAhead);
+  const shown = Math.round(lookAhead);
+
+  // A click outside closes it.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200"
+        title="Chord settings"
+        aria-label="Chord settings"
+        aria-expanded={open}
+        data-help="Chord settings: how far ahead they show"
+        data-help-at="left"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          className="theme-default absolute right-0 top-full z-50 mt-1 w-56 rounded border border-gray-700 bg-gray-900 p-2 text-gray-200 shadow-lg"
+          role="menu"
+          data-chord-settings
+        >
+          <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide text-gray-500">
+            <span>Look-ahead</span>
+            <span className="tabular-nums text-gray-300">{shown}s</span>
+          </div>
+          <div className="mb-2 flex gap-1">
+            {LOOK_AHEAD_OPTIONS.map((o) => (
+              <button
+                key={o}
+                type="button"
+                onClick={() => setLookAhead(o)}
+                className={`flex-1 rounded px-2 py-0.5 ${shown === o ? 'bg-blue-600 text-accent-ink' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
+                aria-label={`Show chords ${o} seconds ahead`}
+              >
+                {o}s
+              </button>
+            ))}
+          </div>
+          <input
+            type="range"
+            min={MIN_LOOK_AHEAD}
+            max={MAX_LOOK_AHEAD}
+            step={1}
+            value={shown}
+            onChange={(e) => setLookAhead(parseFloat(e.target.value))}
+            className="w-full"
+            aria-label="Seconds of chords ahead"
+          />
+          <div className="mt-1 text-[10px] text-gray-500">Cmd + scroll or pinch on the chords to zoom.</div>
+        </div>
+      )}
     </div>
   );
 }

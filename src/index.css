@@ -351,3 +351,49 @@ body {
   outline-offset: -3px;
   box-shadow: none;
 }
+
+/* Chords full screen: Print (or save as PDF) prints just the chart, black on white. */
+@media print {
+  html:has([data-chords-print-root]),
+  body:has([data-chords-print-root]) {
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+  body:has([data-chords-print-root]) > :not([data-chords-print-root]) {
+    display: none !important;
+  }
+  [data-chords-print-root] {
+    position: static !important;
+    display: block !important;
+    animation: none !important;
+    background: white !important;
+    color: black !important;
+  }
+  [data-chords-print-root] [data-print-hide] {
+    display: none !important;
+  }
+  [data-chords-print-root] [data-print-scroll] {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+  [data-chords-print-root] * {
+    color: black !important;
+    background: transparent !important;
+    border-color: #888 !important;
+    box-shadow: none !important;
+  }
+  [data-chords-print-root] [data-held],
+  [data-chords-print-root] [data-bar-number] {
+    color: #888 !important;
+  }
+  /* Keep a section on one page; one taller than a page still keeps its rows whole. */
+  [data-chords-print-root] [data-print-section],
+  [data-chords-print-root] [data-chart-row],
+  [data-chords-print-root] [data-lyric-line] {
+    break-inside: avoid;
+  }
+  [data-chords-print-root] [data-lyric-heading] {
+    break-after: avoid;
+  }
+}

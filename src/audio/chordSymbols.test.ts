@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordsFromText, displayChord, normalizeChord } from './chordSymbols';
+import { chordParts, chordsFromText, displayChord, normalizeChord } from './chordSymbols';
 
 describe('normalizeChord', () => {
   it.each([
@@ -178,5 +178,15 @@ describe('displayChord', () => {
 
   it('leaves the stored spelling alone for round trips', () => {
     expect(normalizeChord(displayChord('F#m7b5'))).toBe('F#m7b5');
+  });
+});
+
+describe('chordParts', () => {
+  it('splits root, quality and bass, with real flat and sharp signs', () => {
+    expect(chordParts('F#m7b5')).toEqual({ root: 'F♯', quality: 'm7♭5', bass: '' });
+    expect(chordParts('Bbmaj7#11/D')).toEqual({ root: 'B♭', quality: 'maj7♯11', bass: 'D' });
+    expect(chordParts('Ebsus4/Bb')).toEqual({ root: 'E♭', quality: 'sus4', bass: 'B♭' });
+    expect(chordParts('C')).toEqual({ root: 'C', quality: '', bass: '' });
+    expect(chordParts('N.C.')).toEqual({ root: 'N.C.', quality: '', bass: '' });
   });
 });

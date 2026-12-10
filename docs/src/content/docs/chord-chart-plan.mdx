@@ -1,0 +1,202 @@
+---
+title: "Chord Charts: Views and Exports Plan"
+description: "Turn the timed chord track into a whole-song chart: a play-along Chart view, folded repeats, print, and exports to iReal Pro, ChordPro and MusicXML."
+pubDate: "Dec 10 2026"
+tags: ["chords", "ireal-pro", "chordpro", "musicxml", "export", "research", "plan"]
+---
+
+The chord lane shows the next few seconds. That's good for catching the next change, but you can't see the song's form, find your place in it, or take it anywhere else. This page covers the chord chart formats other tools use and a plan to show and export our chords as a chart. It builds on [Synced Chord Symbols](/docs/chord-symbols-research/), which parked a bar grid view for later.
+
+## Summary
+
+- **Musicians want the whole form on one screen.** iReal Pro, Capo, Chordify and Moises all offer a bar grid that keeps your place, not just a lane.
+- **Every view and export needs the same first step:** turning chords stored in seconds into bars and beats. We already have the parts (`beatGrid`, section taps, the editor's grid placement).
+- **Folding repeats is the hard part.** A recording plays every pass. A chart writes the form once, with repeat signs and endings.
+- **Chords over lyrics is something we can do that others can't** do automatically, because chords and lyrics are both timed to the same recording.
+
+## Formats
+
+| Format | What it is | What our data keeps | Effort |
+|---|---|---|---|
+| **iReal Pro** | A text string in a link. 16 cells per row (4 bars of 4 beats), sections, repeats, endings, segno and coda, a fixed list of chord qualities. | Beat placement, sections and repeats. Loses the tempo map (one BPM) and section names other than A to D, Verse and Intro. | Small |
+| **ChordPro** | The standard text format: `{title}`, `{key}`, `{tempo}`, sections, inline `[C]` chords, and a `{start_of_grid}` bar grid. | Nearly everything, as a grid. Few apps draw grids; most show chords over lyrics. | Small. We already parse it. |
+| **MusicXML `<harmony>`** | Chord symbols inside measures, with rehearsal marks, repeats, endings and tempo marks. | The most of any format. Opens in MuseScore and Dorico as a slash-notation lead sheet. | Medium |
+| **Nashville / Roman numerals** | A way of writing chords, not a file format. | Needs the key, per section if the song modulates. | A display option |
+| Band-in-a-Box, OnSong, plain text | Closed binary; a ChordPro superset with no bars; chords over lyrics with no timing. | Little | Not worth it yet |
+
+### iReal Pro
+
+Spec: [irealpro.com/ireal-pro-file-format](https://www.irealpro.com/ireal-pro-file-format).
+
+- `irealbook://Title=Composer=Style=Key=n=Progression`, percent-encoded. Several songs joined by `=` make a playlist. Sharing is a plain `<a href>` link; tapping it imports into the app.
+- **Barlines:** `|`, `[ ]` double, `{ }` repeat, `Z` final. **Time:** `T44`, `T34`, `T68`, `T12`, written before a barline.
+- **Sections:** `*A` to `*D`, `*V` verse, `*i` intro. `S` segno, `Q` coda, `f` fermata. **Endings:** `N1`, `N2`, `N3`, `N0`.
+- **Text:** `<D.S. al Coda>`, `<Fine>`, `<8x>`. **Repeat signs:** `x` repeats one bar, `r` repeats two.
+- **Chords:** a space moves to the next cell, a comma fits two chords in one cell, `p` is a slash, `n` is N.C., `(...)` is a small alternate chord above. `s` / `l` switch narrow and normal size.
+- **Qualities:** a fixed list (`^7`, `-7`, `h7`, `o7`, `7b9`, `7alt`, `sus` and so on). Ours need mapping to it.
+- The newer `irealb://` form adds BPM, transpose and repeat count fields, and scrambles the music field (marker `1r34LbKcu7`, swaps inside 50-character blocks). It isn't officially documented; [ireal-musicxml](https://github.com/infojunkie/ireal-musicxml) (GPL) and [ireal-reader](https://github.com/pianosnake/ireal-reader) (MIT) decode it. Writing plain `irealbook://` avoids the scrambling, but has no BPM field.
+
+### ChordPro
+
+Spec: [chordpro.org directives](https://www.chordpro.org/chordpro/chordpro-directives/), [grids](https://www.chordpro.org/chordpro/directives-env_grid/).
+
+- Metadata: `{title}`, `{artist}`, `{composer}`, `{key}`, `{time}`, `{tempo}`, `{duration}`. Custom `{x_...}` directives are ignored by apps that don't know them.
+- Grid: `{start_of_grid shape="1+4x4+1" label="Intro"}`, one token per beat, `.` empty, `/` slash, `~` two chords in a cell, `%` / `%%` repeat bars, barlines `| || |. |: :| :|:`, endings `|1` / `:|2`. Text before the first barline goes in the margin.
+- Read by SongBook ChordPro, Song One, BandBinder, Setlist Helper and OnSong (which treats it as a subset of its own format). Not confirmed: SongbookPro, Planning Center. forScore is PDF only.
+
+### MusicXML
+
+Spec: [harmony element](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/harmony), [chord symbols tutorial](https://www.w3.org/2021/06/musicxml40/tutorial/chord-symbols-and-diagrams).
+
+- `<root>`, `<kind text="...">`, optional `<bass>` and `<degree>` alterations, positioned between notes or `<forward>`s, so beat positions survive. Add slash notes for a readable lead sheet.
+- `<rehearsal>` for sections, `<repeat>` and `<ending>` for folded form, `<sound tempo>` for approximate per-bar tempo.
+
+## How other apps show chords
+
+- **iReal Pro:** the whole form on one page, 4 bars per row, section letters in the left margin, real repeat signs and endings, a Real Book font, the current bar lit. Transpose and numbers are one tap away.
+- **Capo:** a Chords view built from its bar structure, with Compact, Full-Width (up to 8 bars a line) and Grid-Aligned (fixed beat-width cells, 1 to 4 bars a line) layouts. [Its docs](https://supermegaultragroovy.com/products/capo/user-guide/latest/reference/chords-song-view.html) call Grid-Aligned the easiest to follow while playing.
+- **Chordify:** beat boxes in rows of bars, the current beat lit, autoscroll, plus diagrams and a chords-over-lyrics mode.
+- **Moises:** a Grid view of bars and beats, alongside a list, which can pair with lyrics.
+
+**Worth copying:** the whole form at once, a fixed number of bars per row, section labels in the margin, the current bar and beat lit, bar numbers, repeats folded but still knowing which pass is playing, click a bar to seek or loop.
+
+## Proposal
+
+**Scope (decided Dec 10 2026):** three things only: a **printable chart** (print or save as PDF), **iReal Pro export**, and **chords over lyrics**. A play-along grid, ChordPro and MusicXML exports, transpose and numerals are out for now (see [Not planned](#not-planned)).
+
+### The chart model
+
+One function builds a chart from what's already stored, and the chart layout and the iReal Pro export both read it:
+
+```ts
+interface ChartBar {
+  start: number;            // seconds, from the tapMap
+  end: number;
+  cells: ChartCell[];       // one per beat
+  section?: string;         // set on a section's first bar
+}
+interface ChartCell { time: number; symbol?: string; push?: boolean }
+interface FreeBlock { start: number; end: number; chords: ChordEvent[] }
+type ChartItem = { kind: 'bar'; bar: ChartBar } | { kind: 'free'; free: FreeBlock };
+```
+
+- Bars and beats come from `beatGrid` (the same as the Chords Editor grid), and each chord goes in its cell with `cellFor`. A chord on an "and" is written on the next beat with a push mark, as the editor shows it.
+- A chord still ringing from the bar before leaves its cells empty; the chart shows the held chord's name dimmed at the start of a bar it fills, so no bar reads as blank.
+- Before the first tap, after the last, and with no tapMap: free blocks holding their chords in order.
+- Chords stay stored in seconds. The chart is built on the fly, so a tapMap edit just changes the chart.
+
+### The full-screen Chords view
+
+An expand button on the chord lane opens it full screen, the way the sheet music strip opens `ScoreFullView`: the compact transport docked at the bottom, Esc to close. It has two layouts, and both print.
+
+**Chart layout**
+- Each section starts a new row with its name in the left margin. 4 bars a row (2 on phones), every beat cell the same width; bars with more beats wrap, as in the editor.
+- Push marks (›) before pushed chords. No bar numbers (taken out Dec 10 2026: clutter on a chord chart).
+- Each chord starts on its beat and has the room up to the next chord in the bar. Names are Real Book style (root full size, quality smaller and raised) and shrink to fit their room rather than being cut off, on screen and in print.
+- Free time is one wide cell with its chords in order.
+- Click a bar to play from it, and the current bar is lit while playing.
+
+**Lyrics layout (chords over lyrics)**
+- Each lyric line with the chords that fall in its time span written above it, at an estimated character. Lyrics are timed by line, not word, so a chord's place in the line is a guess: its time through the line's sung span, snapped to the start of a word.
+- A line's sung span ends at the next line, or sooner when the gap is long (an estimate from the line's length), so chords in an instrumental gap don't pile onto the line before it. Those chords get a line of their own.
+- Section names from the tapMap as headings, chords before the first lyric as an intro line.
+- A line that starts up to a bar before a section (4 s at most, 2.5 s with no bars) and is still being sung when the section starts is a pickup or a line cued in early: the section's heading goes above it.
+- The lyrics' marker lines (`#VERSE`, `[Chorus]`, `#INSTRUMENTAL`, `#END`) are hidden, as in the song view, but still end the line before them. When the tapMap names no sections, timed section markers are the headings.
+- A few chords (two at most) in a short gap after a line (under 4 s) go at the end of that line; more, or a longer gap, get a row of bars, eight bars to a line.
+- A Chart / Lyrics switch in the toolbar, shown when the song has lyrics, remembered per device.
+- Click a line to play from it; the line being played is lit.
+
+**Print**
+- **Export → Print or save as PDF** calls the browser's print, which also saves as PDF. Each section is kept on one page where it fits (a longer one keeps its rows whole). A zoom (− 100% +, 50% to 200%, remembered per device) sets the size on screen and printed. Pages have no header; the footer keeps the link and page number (CSS page margins, so Chrome and Edge only). Print CSS hides the app, toolbar and transport and prints the current layout black on white: title, artist, key, then the chart or the lyrics.
+- Rows and lyric lines don't break across pages.
+
+### iReal Pro export
+
+From the Chords view's **Export** menu (with Print), for **Member access and above** (`song.read`); others see only Print:
+
+- An `irealb://` link: Title, Composer, (unused), Style, Key, Transpose, Music, Groove, BPM, Repeats, split by `=`. The music starts `1r34LbKcu7` and is scrambled in 50-character blocks (characters 0-4 swap with 45-49, 10-23 with 26-39, while more than 51 are left), as [ireal-musicxml](https://github.com/infojunkie/ireal-musicxml)'s reader undoes it. BPM is the song's average from its bars.
+- Titles move a leading "The" or "A" to the end. iReal stores a two-word composer "Last First" and flips it to show, so a two-word artist is written flipped. Key from `song.key` (minor written `A-`), a style picked in the panel (remembered per device).
+- Cells: each beat is a cell, a chord or a space. A chord right after a chord in the next cell is joined with a comma. Rows of 16 cells start a new line in iReal, so each section starts with a section mark and 4/4 bars land four to a row.
+- Sections: `*A`, `*B`, `*C`, `*D` by first appearance of each name (`*V` for verses, `*i` for an intro), with the full name as staff text above (`<Chorus>`), since iReal's marks are letters only.
+- A bar of the same single chord as the bar before is written `x` (repeat the bar); a bar with no new chord after a busier bar writes the held chord again. Pushes are written on their beat, since iReal has no push mark.
+- Sections named A to D keep their letter; other names take the letters left.
+- Time signature changes as `T34` and so on. Odd numerators iReal can't show (`T94`) fall back to the nearest it has, with a warning.
+- Chord qualities mapped to iReal's list (`maj7` → `^7`, `m7` → `-7`, `m7b5` → `h7`, `dim7` → `o7`, `sus4` → `sus`, `m(maj7)` → `-^7`). One it doesn't have is simplified to the nearest it does, and the dialog lists them.
+- Free time can't be shown in a grid: free chords at the start and end go in as one bar each, and a warning says so.
+- **Open in iReal Pro** on this device, or **Share** a web link: `/ireal.html#<the link without irealb://>`, a static page (`public/ireal.html`, `public/ireal.js`) with one button that opens it in iReal Pro. Nothing is stored; the song travels in the address. Phones get the share sheet, computers copy the link.
+
+### Folded form
+
+A recording plays every pass; a chart should show the form once. **On by default**, with a **Fold repeats** checkbox for played order (remembered per device). The code is `src/audio/chordFold.ts`.
+
+- **Same bars:** the same chord sounds on every beat (a chord held from before counts as written) and the pushes match. Strict otherwise, so the folded chart never shows a wrong chord.
+- **Sections:** back-to-back sections with the same name, numbers aside ("Verse 1", "Verse 2"), and the same bars fold into one, played ×N. Sections that differ only in their last bar or two (a quarter of the section at most) fold with endings; passes that share an ending share it ("1, 2.").
+- **Inside a section:** a section that's the same bars twice folds to them repeated, and splits again while the halves match exactly (4 bars ×4), leaving at least 2 bars in a repeat.
+- **Held runs:** 8 or more bars holding one chord (no change, no push) are drawn as one bar-wide slot with the chord and its bar count, "E ×12". While it plays it's lit with "bar 5 of 12". A section that's one chord throughout isn't halved into repeats, so it becomes a run instead. Folded only; played order shows every bar.
+- **The end bar:** the bar of the last tap (where the final chord rings) stands on its own, so the last section can match the one before it.
+- **Drawing:** a repeat gets winged repeat signs on its first and last bars (each bar keeps room clear for its sign, so chords never run into it), and endings get a bracket with their pass numbers. A plain repeat means twice; a section played more than twice gets ×N, in bold at text size, by its end repeat. Each played bar maps to where it's drawn, so the bar being played is lit on every pass, with "pass 2 of 3" by the label (not printed).
+- **iReal Pro** gets the same form: `{` `}` around a repeat, `|N1` and ` |N2` for endings, `<3x>` for more than two passes.
+- Not built: a per-section "don't fold" option. The toggle covers a bad guess for now.
+
+## Decisions
+
+Made Dec 10 2026.
+
+| Question | Decision |
+|---|---|
+| Scope | Print / PDF chart, iReal Pro export, chords over lyrics. Nothing else for now |
+| Where the views live | A full-screen expand on the chord lane, like the sheet music full-screen view |
+| Who can export | Member access and above (`song.read`) |
+| Folding | On by default, with a Fold repeats toggle to played order |
+| iReal Pro format | `irealb://`, the format iReal Pro writes itself (changed Dec 10 2026). The plain `irealbook://` format squeezed the bars together in the app, so it's out. Shared as a web link to a page on our site, since apps don't link `irealb://` |
+
+## Phases
+
+Each phase is its own commit.
+
+**Phase 1: Chart model and the Chart layout, with print**
+- [x] `src/audio/chordChart.ts`: `buildChart(chords, tapMap, timeSignatureMap)` returning bars, cells, pushes, sections and free blocks
+- [x] Expand button on the chord lane (desktop and phone) opens `ChordsFullView` full screen: compact transport at the bottom, Esc closes
+- [x] Chart layout: section rows, 4 bars a row (2 on phones), section names in the margin, push marks, free time cells, held chords dimmed
+- [x] Click a bar to play from it; current bar lit
+- [x] Print button and print CSS (black on white, title block, no page breaks inside rows)
+
+**Test:**
+- [x] Unit: `buildChart` with pushes, odd meters, untapped bars, free time before and after, no tapMap
+- [x] Render: expand opens and Esc closes; bars and sections show; click seeks
+- [ ] In the app: print preview of a full song fits cleanly; save as PDF
+
+**Phase 2: iReal Pro export**
+- [x] `src/audio/irealExport.ts`: chord quality mapping, chart to progression, sections, time signatures, `irealb://` scrambling, share link
+- [x] Share page `public/ireal.html` (reserved route)
+- [x] Export panel in the Chords view (Member and above): style, key, warnings; open, share a web link
+
+**Test:**
+- [x] Unit: progressions for known charts; every quality our parser produces maps to an iReal quality
+- [ ] In the app: open an exported link on a device with iReal Pro; it imports with the right form, key and sections
+
+**Phase 3: Chords over lyrics**
+- [x] `src/audio/chordsOverLyrics.ts`: chords to lyric lines, column estimate snapped to word starts, instrumental chord lines, section headings
+- [x] Lyrics layout in the Chords view, click a line to play from it, print
+
+**Test:**
+- [x] Unit: placement in a line, chords in a long gap, before the first lyric, after the last, songs with no lyrics
+- [ ] In the app: a song you know reads right, and prints
+
+**Phase 4: Folded form**
+- [x] Detect repeated sections and endings; played bar to folded bar map
+- [x] On by default, with a toggle; chart, print and iReal use it
+
+**Test:**
+- [x] Unit: same-name sections, endings (shared too), different names or bodies not folded, halving, held chords, the end bar, the played bar map, free time
+- [x] Render: one repeat drawn with signs, endings, ×2 and the pass; toggle to played order; iReal `{ }`, `N1`/`N2`, `<3x>`
+- [ ] In the app: three real songs (one live take) fold sensibly, the lit bar is right on every pass, and the print shows the signs
+- [ ] In the app: a folded export opens in iReal Pro with its repeats and endings
+
+## Not planned
+
+Kept here in case they come back:
+
+- A play-along grid with a beat marker and drag to loop.
+- ChordPro (grid and over lyrics) and MusicXML lead sheet exports.
+- Transpose, Nashville and Roman numerals, a Real Book chord font.
