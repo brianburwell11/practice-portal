@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { buildChart, type ChartItem } from '../../audio/chordChart';
+import { buildChart, pdfTitle, type ChartItem } from '../../audio/chordChart';
 import { foldChart, foldRows, slotKey, type ChartRow, type ChartSlot, type FoldedChart } from '../../audio/chordFold';
 import { displayChord } from '../../audio/chordSymbols';
 import { ChordName } from './ChordName';
@@ -12,7 +12,6 @@ import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
 import { MAX_SHEET_ZOOM, MIN_SHEET_ZOOM, useChordsStore } from '../../store/chordsStore';
 import { useLyricsStore } from '../../store/lyricsStore';
-import { useCan } from '../../store/sessionStore';
 import { CompactTransport } from '../transport/CompactTransport';
 import { IrealExportPanel } from './IrealExportPanel';
 import { ChordLyricsSheet } from './ChordLyricsSheet';
@@ -37,8 +36,6 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
     [chords, song?.tapMap, song?.timeSignatureMap],
   );
   const title = song?.title ?? 'Chords';
-  // Members and up (anyone who can open the band's songs) can export.
-  const canExport = useCan('song.read');
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const { follow, resume } = useFollow(scrollRef);
   const [exportOpen, setExportOpen] = useState(false);
@@ -47,6 +44,7 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
   const savedLayout = useChordsStore((s) => s.layout);
   const setLayout = useChordsStore((s) => s.setLayout);
   const layout = hasLyrics ? savedLayout : 'chart';
+  usePrintTitle(pdfTitle(song?.title, song?.artist, layout === 'lyrics'));
   const fold = useChordsStore((s) => s.fold);
   const setFold = useChordsStore((s) => s.setFold);
   const zoom = useChordsStore((s) => s.zoom);
@@ -98,7 +96,6 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
         )}
         <ExportMenu
           buttonClass={btn}
-          canIreal={canExport}
           irealOpen={exportOpen}
           onIreal={() => setExportOpen(true)}
           onCloseIreal={() => setExportOpen(false)}
@@ -251,7 +248,7 @@ function ChordChart({ items, folded, fold, follow = true }: { items: ChartItem[]
               ))}
             </div>
           ) : (
-            <div className="grid flex-1" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+            <div className="grid flex-1 pr-6" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
               {row.slots.map((slot) => {
                 const isCurrent = slot.key === currentKey || (!!currentKey && !!slot.run?.keys.includes(currentKey));
                 return (
@@ -307,10 +304,7 @@ function Bar({ slot, current, runIndex, span, buttonRef, onSeek }: {
       )}
       {slot.repeatStart && <RepeatSign side="start" />}
       {slot.repeatEnd && <RepeatSign side="end" />}
-      {/* Played more than twice: how many times, by the end repeat. */}
-      {slot.times && (
-        <span className="absolute top-0 right-5 text-base font-bold leading-6 text-gray-100" data-times>×{slot.times}</span>
-      )}
+      {slot.times && <Times slot={slot} />}
       {starts.map((i, k) => {
         const cell = bar.cells[i];
         const held = !cell.symbol;
@@ -368,10 +362,24 @@ function RunBar({ slot, run, current, runIndex, span, buttonRef, onSeek }: {
           bar {runIndex + 1} of {run.bars}
         </span>
       )}
-      {slot.times && (
-        <span className="absolute top-0 right-5 text-base font-bold leading-6 text-gray-100" data-times>×{slot.times}</span>
-      )}
+      {slot.times && <Times slot={slot} />}
     </button>
+  );
+}
+
+/**
+ * Played more than twice: how many times, just right of the end repeat, at
+ * the top of the next bar (clear of its chord, which sits low). When the
+ * next bar is an ending, past its bracket's number.
+ */
+function Times({ slot }: { slot: ChartSlot }) {
+  return (
+    <span
+      className={`pointer-events-none absolute top-0 left-full z-10 text-base font-bold leading-6 text-gray-100 ${slot.ending ? 'ml-5' : 'ml-1'}`}
+      data-times
+    >
+      ×{slot.times}
+    </span>
   );
 }
 
@@ -408,14 +416,13 @@ function RepeatSign({ side }: { side: 'start' | 'end' }) {
 }
 
 /**
- * Export: a menu of the ways out. Print (or save as PDF) for everyone;
- * iReal Pro for members, which opens its own panel. The button is marked
+ * Export: a menu of the ways out, for anyone who can open the song: Print
+ * (or save as PDF), and iReal Pro, which opens its own panel. The button is marked
  * as the iReal panel's toggle, so a click on it isn't taken as a click
  * outside the panel.
  */
-function ExportMenu({ buttonClass, canIreal, irealOpen, onIreal, onCloseIreal }: {
+function ExportMenu({ buttonClass, irealOpen, onIreal, onCloseIreal }: {
   buttonClass: string;
-  canIreal: boolean;
   irealOpen: boolean;
   onIreal: () => void;
   onCloseIreal: () => void;
@@ -465,19 +472,17 @@ function ExportMenu({ buttonClass, canIreal, irealOpen, onIreal, onCloseIreal }:
             <div className="text-gray-100">Print or save as PDF</div>
             <div className="text-xs text-gray-400">The chart or lyrics, as shown</div>
           </button>
-          {canIreal && (
-            <button
-              role="menuitem"
-              className={item}
-              onClick={() => {
-                setOpen(false);
-                onIreal();
-              }}
-            >
-              <div className="text-gray-100">iReal Pro</div>
-              <div className="text-xs text-gray-400">Open it in the app, or share a link</div>
-            </button>
-          )}
+          <button
+            role="menuitem"
+            className={item}
+            onClick={() => {
+              setOpen(false);
+              onIreal();
+            }}
+          >
+            <div className="text-gray-100">iReal Pro</div>
+            <div className="text-xs text-gray-400">Open it in the app, or share a link</div>
+          </button>
         </div>
       )}
     </div>
@@ -586,4 +591,29 @@ function useFollow(scrollRef: React.RefObject<HTMLDivElement | null>) {
 
   const resume = useCallback(() => setFollow(true), []);
   return { follow, resume };
+}
+
+/**
+ * Browsers name a saved PDF after the page title: while printing from here
+ * (Export or Cmd + P), the title is the chart's, then it goes back.
+ */
+function usePrintTitle(title: string) {
+  useEffect(() => {
+    let saved: string | null = null;
+    const before = () => {
+      saved = document.title;
+      document.title = title;
+    };
+    const after = () => {
+      if (saved !== null) document.title = saved;
+      saved = null;
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      after();
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, [title]);
 }

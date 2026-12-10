@@ -107,12 +107,12 @@ An expand button on the chord lane opens it full screen, the way the sheet music
 - Click a line to play from it; the line being played is lit.
 
 **Print**
-- **Export → Print or save as PDF** calls the browser's print, which also saves as PDF. Each section is kept on one page where it fits (a longer one keeps its rows whole). A zoom (− 100% +, 50% to 200%, remembered per device) sets the size on screen and printed. Pages have no header; the footer keeps the link and page number (CSS page margins, so Chrome and Edge only). Print CSS hides the app, toolbar and transport and prints the current layout black on white: title, artist, key, then the chart or the lyrics.
+- **Export → Print or save as PDF** calls the browser's print, which also saves as PDF. Each section is kept on one page where it fits (a longer one keeps its rows whole). A zoom (− 100% +, 50% to 200%, remembered per device) sets the size on screen and printed. A saved PDF is named "Song - Artist (Chords)", or "(Lyrics and Chords)" from the Lyrics layout (the page title is swapped in while printing). Pages have no header; the footer keeps the link and page number (CSS page margins, so Chrome and Edge only). Print CSS hides the app, toolbar and transport and prints the current layout black on white: title, artist, key, then the chart or the lyrics.
 - Rows and lyric lines don't break across pages.
 
 ### iReal Pro export
 
-From the Chords view's **Export** menu (with Print), for **Member access and above** (`song.read`); others see only Print:
+From the Chords view's **Export** menu (with Print), for anyone who can open the song (changed Dec 10 2026 from Member and above):
 
 - An `irealb://` link: Title, Composer, (unused), Style, Key, Transpose, Music, Groove, BPM, Repeats, split by `=`. The music starts `1r34LbKcu7` and is scrambled in 50-character blocks (characters 0-4 swap with 45-49, 10-23 with 26-39, while more than 51 are left), as [ireal-musicxml](https://github.com/infojunkie/ireal-musicxml)'s reader undoes it. BPM is the song's average from its bars.
 - Titles move a leading "The" or "A" to the end. iReal stores a two-word composer "Last First" and flips it to show, so a two-word artist is written flipped. Key from `song.key` (minor written `A-`), a style picked in the panel (remembered per device).
@@ -134,7 +134,7 @@ A recording plays every pass; a chart should show the form once. **On by default
 - **Inside a section:** a section that's the same bars twice folds to them repeated, and splits again while the halves match exactly (4 bars ×4), leaving at least 2 bars in a repeat.
 - **Held runs:** 8 or more bars holding one chord (no change, no push) are drawn as one bar-wide slot with the chord and its bar count, "E ×12". While it plays it's lit with "bar 5 of 12". A section that's one chord throughout isn't halved into repeats, so it becomes a run instead. Folded only; played order shows every bar.
 - **The end bar:** the bar of the last tap (where the final chord rings) stands on its own, so the last section can match the one before it.
-- **Drawing:** a repeat gets winged repeat signs on its first and last bars (each bar keeps room clear for its sign, so chords never run into it), and endings get a bracket with their pass numbers. A plain repeat means twice; a section played more than twice gets ×N, in bold at text size, by its end repeat. Each played bar maps to where it's drawn, so the bar being played is lit on every pass, with "pass 2 of 3" by the label (not printed).
+- **Drawing:** a repeat gets winged repeat signs on its first and last bars (each bar keeps room clear for its sign, so chords never run into it), and endings get a bracket with their pass numbers. A plain repeat means twice; a section played more than twice gets ×N, in bold at text size, just right of its end repeat. Each played bar maps to where it's drawn, so the bar being played is lit on every pass, with "pass 2 of 3" by the label (not printed).
 - **iReal Pro** gets the same form: `{` `}` around a repeat, `|N1` and ` |N2` for endings, `<3x>` for more than two passes.
 - Not built: a per-section "don't fold" option. The toggle covers a bad guess for now.
 
@@ -146,7 +146,7 @@ Made Dec 10 2026.
 |---|---|
 | Scope | Print / PDF chart, iReal Pro export, chords over lyrics. Nothing else for now |
 | Where the views live | A full-screen expand on the chord lane, like the sheet music full-screen view |
-| Who can export | Member access and above (`song.read`) |
+| Who can export | Anyone who can open the song (was Member and above until Dec 10 2026) |
 | Folding | On by default, with a Fold repeats toggle to played order |
 | iReal Pro format | `irealb://`, the format iReal Pro writes itself (changed Dec 10 2026). The plain `irealbook://` format squeezed the bars together in the app, so it's out. Shared as a web link to a page on our site, since apps don't link `irealb://` |
 
@@ -169,7 +169,7 @@ Each phase is its own commit.
 **Phase 2: iReal Pro export**
 - [x] `src/audio/irealExport.ts`: chord quality mapping, chart to progression, sections, time signatures, `irealb://` scrambling, share link
 - [x] Share page `public/ireal.html` (reserved route)
-- [x] Export panel in the Chords view (Member and above): style, key, warnings; open, share a web link
+- [x] Export panel in the Chords view (anyone with the song): style, key, warnings; open, share a web link
 
 **Test:**
 - [x] Unit: progressions for known charts; every quality our parser produces maps to an iReal quality

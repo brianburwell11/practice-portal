@@ -128,3 +128,12 @@ function makeBars(grid: GridLine[], barStarts: number[]): RawBar[] {
 export function chartBars(items: ChartItem[]): ChartBar[] {
   return items.flatMap((it) => (it.kind === 'bar' ? [it.bar] : []));
 }
+
+/**
+ * A printed or saved PDF's name: "Song - Artist (Chords)", or "(Lyrics and
+ * Chords)" for chords over lyrics; with no artist, "Song (Chords)".
+ */
+export function pdfTitle(title: string | undefined, artist: string | undefined, lyrics = false): string {
+  const name = [title?.trim() || 'Chords', artist?.trim()].filter(Boolean).join(' - ');
+  return `${name} (${lyrics ? 'Lyrics and Chords' : 'Chords'})`;
+}
