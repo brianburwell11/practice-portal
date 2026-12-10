@@ -12,7 +12,7 @@
  *     moves only by transfer;
  *   - anyone can leave a band they're in, except its Owner.
  */
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { bandByLegacyId, effectiveRole, isAssignable, requireCan, roleIn, roleRank, type BandRef } from '../auth/can';
@@ -98,7 +98,7 @@ export async function listMembers(req: CoreRequest): Promise<CoreResponse> {
     eq(schema.invite.bandId, band.id),
     isNull(schema.invite.acceptedAt),
     isNull(schema.invite.revokedAt),
-    gt(schema.invite.expiresAt, new Date()),
+    or(isNull(schema.invite.expiresAt), gt(schema.invite.expiresAt, new Date())),
   )).orderBy(desc(schema.invite.createdAt));
 
   return json({
@@ -283,10 +283,10 @@ export async function revokeInvite(req: CoreRequest): Promise<CoreResponse> {
 
 type InviteStatus = 'valid' | 'expired' | 'used' | 'revoked';
 
-function inviteStatus(i: { acceptedAt: Date | null; revokedAt: Date | null; expiresAt: Date }): InviteStatus {
+function inviteStatus(i: { acceptedAt: Date | null; revokedAt: Date | null; expiresAt: Date | null }): InviteStatus {
   if (i.revokedAt) return 'revoked';
   if (i.acceptedAt) return 'used';
-  if (i.expiresAt.getTime() < Date.now()) return 'expired';
+  if (i.expiresAt && i.expiresAt.getTime() < Date.now()) return 'expired';
   return 'valid';
 }
 

@@ -1,6 +1,6 @@
 {
-  "id": "ec8105c6-582d-47ca-9a99-1137f307ef1b",
-  "prevId": "ca588790-fc2b-44a7-94d3-e31b44450a4b",
+  "id": "cc67f02d-f459-404a-adfc-8fb75a69a3b8",
+  "prevId": "ebb48116-9577-4771-8c75-6532a565423e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -213,18 +213,6 @@
         },
         "terms_accepted_at": {
           "name": "terms_accepted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "free_band_id": {
-          "name": "free_band_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "free_band_changed_at": {
-          "name": "free_band_changed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -455,13 +443,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "storage_bytes": {
-          "name": "storage_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -543,241 +524,6 @@
         "band_visibility_check": {
           "name": "band_visibility_check",
           "value": "\"band\".\"visibility\" in ('private','public')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.band_subscription": {
-      "name": "band_subscription",
-      "schema": "",
-      "columns": {
-        "band_id": {
-          "name": "band_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "stripe_customer_id": {
-          "name": "stripe_customer_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "stripe_subscription_id": {
-          "name": "stripe_subscription_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tier_id": {
-          "name": "tier_id",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'none'"
-        },
-        "current_period_end": {
-          "name": "current_period_end",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancel_at_period_end": {
-          "name": "cancel_at_period_end",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "discount_ends_at": {
-          "name": "discount_ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "amount_cents": {
-          "name": "amount_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "interval": {
-          "name": "interval",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "band_subscription_band_id_band_id_fk": {
-          "name": "band_subscription_band_id_band_id_fk",
-          "tableFrom": "band_subscription",
-          "tableTo": "band",
-          "columnsFrom": [
-            "band_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "band_subscription_stripe_customer_id_unique": {
-          "name": "band_subscription_stripe_customer_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "stripe_customer_id"
-          ]
-        },
-        "band_subscription_stripe_subscription_id_unique": {
-          "name": "band_subscription_stripe_subscription_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "stripe_subscription_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.billing_consent": {
-      "name": "billing_consent",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "band_id": {
-          "name": "band_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tier_id": {
-          "name": "tier_id",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tier_name": {
-          "name": "tier_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "consent_text": {
-          "name": "consent_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "price_cents": {
-          "name": "price_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "interval": {
-          "name": "interval",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "terms_version": {
-          "name": "terms_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "at": {
-          "name": "at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "billing_consent_band_idx": {
-          "name": "billing_consent_band_idx",
-          "columns": [
-            {
-              "expression": "band_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "billing_consent_band_id_band_id_fk": {
-          "name": "billing_consent_band_id_band_id_fk",
-          "tableFrom": "billing_consent",
-          "tableTo": "band",
-          "columnsFrom": [
-            "band_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "billing_consent_user_id_app_user_id_fk": {
-          "name": "billing_consent_user_id_app_user_id_fk",
-          "tableFrom": "billing_consent",
-          "tableTo": "app_user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "billing_consent_interval_check": {
-          "name": "billing_consent_interval_check",
-          "value": "\"billing_consent\".\"interval\" in ('month','year')"
         }
       },
       "isRLSEnabled": false
@@ -1032,7 +778,7 @@
           "name": "expires_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "accepted_at": {
           "name": "accepted_at",
@@ -2049,54 +1795,6 @@
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.stripe_event": {
-      "name": "stripe_event",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "type": {
-          "name": "type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "received_at": {
-          "name": "received_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "stripe_event_received_idx": {
-          "name": "stripe_event_received_idx",
-          "columns": [
-            {
-              "expression": "received_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

@@ -172,7 +172,8 @@ export async function memberCount(bandId: string): Promise<number> {
 async function pendingInviteCount(bandId: string, now: number): Promise<number> {
   const rows = await db().select({ expiresAt: schema.invite.expiresAt, acceptedAt: schema.invite.acceptedAt, revokedAt: schema.invite.revokedAt })
     .from(schema.invite).where(eq(schema.invite.bandId, bandId));
-  return rows.filter((i) => !i.acceptedAt && !i.revokedAt && i.expiresAt.getTime() > now).length;
+  // No expiry: it holds the seat until it's accepted or revoked.
+  return rows.filter((i) => !i.acceptedAt && !i.revokedAt && (i.expiresAt === null || i.expiresAt.getTime() > now)).length;
 }
 
 async function storageBytes(bandId: string): Promise<number> {

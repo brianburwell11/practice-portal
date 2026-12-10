@@ -1,6 +1,6 @@
 {
-  "id": "2f3c5578-340e-48c6-8f74-581d35a3217f",
-  "prevId": "92058dcf-97de-44ae-b004-c7d79063d422",
+  "id": "ec8105c6-582d-47ca-9a99-1137f307ef1b",
+  "prevId": "ca588790-fc2b-44a7-94d3-e31b44450a4b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -462,25 +462,6 @@
           "notNull": true,
           "default": 0
         },
-        "last_active_at": {
-          "name": "last_active_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "lapse_deletes_at": {
-          "name": "lapse_deletes_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lapse_notified": {
-          "name": "lapse_notified",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -562,130 +543,6 @@
         "band_visibility_check": {
           "name": "band_visibility_check",
           "value": "\"band\".\"visibility\" in ('private','public')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.band_comp": {
-      "name": "band_comp",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "band_id": {
-          "name": "band_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tier_id": {
-          "name": "tier_id",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "granted_by": {
-          "name": "granted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "comp_notified": {
-          "name": "comp_notified",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "band_comp_band_idx": {
-          "name": "band_comp_band_idx",
-          "columns": [
-            {
-              "expression": "band_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "band_comp_band_id_band_id_fk": {
-          "name": "band_comp_band_id_band_id_fk",
-          "tableFrom": "band_comp",
-          "tableTo": "band",
-          "columnsFrom": [
-            "band_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "band_comp_granted_by_app_user_id_fk": {
-          "name": "band_comp_granted_by_app_user_id_fk",
-          "tableFrom": "band_comp",
-          "tableTo": "app_user",
-          "columnsFrom": [
-            "granted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "band_comp_ends_after_start": {
-          "name": "band_comp_ends_after_start",
-          "value": "\"band_comp\".\"ends_at\" > \"band_comp\".\"starts_at\""
         }
       },
       "isRLSEnabled": false
@@ -777,7 +634,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -817,7 +674,7 @@
           "name": "band_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "user_id": {
           "name": "user_id",
@@ -897,7 +754,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "billing_consent_user_id_app_user_id_fk": {
@@ -1175,7 +1032,7 @@
           "name": "expires_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "accepted_at": {
           "name": "accepted_at",

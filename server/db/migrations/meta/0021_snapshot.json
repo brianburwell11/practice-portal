@@ -1,6 +1,6 @@
 {
-  "id": "d477afff-4de7-41e3-aeb0-543f995445a4",
-  "prevId": "2f3c5578-340e-48c6-8f74-581d35a3217f",
+  "id": "92058dcf-97de-44ae-b004-c7d79063d422",
+  "prevId": "ec8105c6-582d-47ca-9a99-1137f307ef1b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -462,25 +462,6 @@
           "notNull": true,
           "default": 0
         },
-        "last_active_at": {
-          "name": "last_active_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "lapse_deletes_at": {
-          "name": "lapse_deletes_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lapse_notified": {
-          "name": "lapse_notified",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -662,7 +643,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "band_comp_granted_by_app_user_id_fk": {
@@ -757,18 +738,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "billed_hours": {
-          "name": "billed_hours",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hours_cap": {
-          "name": "hours_cap",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -789,7 +758,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -829,7 +798,7 @@
           "name": "band_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "user_id": {
           "name": "user_id",
@@ -909,7 +878,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "billing_consent_user_id_app_user_id_fk": {
@@ -1187,7 +1156,7 @@
           "name": "expires_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "accepted_at": {
           "name": "accepted_at",

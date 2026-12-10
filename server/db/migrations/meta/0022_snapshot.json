@@ -1,6 +1,6 @@
 {
-  "id": "fbba86c5-1dd4-48b2-b797-9393a5606c6a",
-  "prevId": "d477afff-4de7-41e3-aeb0-543f995445a4",
+  "id": "2f3c5578-340e-48c6-8f74-581d35a3217f",
+  "prevId": "92058dcf-97de-44ae-b004-c7d79063d422",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -757,30 +757,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "billed_hours": {
-          "name": "billed_hours",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "plan_hours": {
-          "name": "plan_hours",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hours_cap": {
-          "name": "hours_cap",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hours_warned_limit": {
-          "name": "hours_warned_limit",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -1199,7 +1175,7 @@
           "name": "expires_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "accepted_at": {
           "name": "accepted_at",

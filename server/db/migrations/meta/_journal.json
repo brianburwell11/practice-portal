@@ -124,43 +124,57 @@
     {
       "idx": 17,
       "version": "7",
-      "when": 1796143329871,
-      "tag": "0017_billing",
+      "when": 1796057236424,
+      "tag": "0017_contributor_role",
       "breakpoints": true
     },
     {
       "idx": 18,
       "version": "7",
-      "when": 1796148777353,
-      "tag": "0018_free_band_portal",
+      "when": 1796059646645,
+      "tag": "0018_invites_never_expire",
       "breakpoints": true
     },
     {
       "idx": 19,
       "version": "7",
-      "when": 1796150467659,
-      "tag": "0019_band_comp",
+      "when": 1796143329871,
+      "tag": "0019_billing",
       "breakpoints": true
     },
     {
       "idx": 20,
       "version": "7",
-      "when": 1796155933129,
-      "tag": "0020_lapsed_bands",
+      "when": 1796148777353,
+      "tag": "0020_free_band_portal",
       "breakpoints": true
     },
     {
       "idx": 21,
       "version": "7",
-      "when": 1796930729480,
-      "tag": "0021_usage_hours",
+      "when": 1796150467659,
+      "tag": "0021_band_comp",
       "breakpoints": true
     },
     {
       "idx": 22,
       "version": "7",
+      "when": 1796155933129,
+      "tag": "0022_lapsed_bands",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796930729480,
+      "tag": "0023_usage_hours",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
       "when": 1796936261874,
-      "tag": "0022_hours_ahead",
+      "tag": "0024_hours_ahead",
       "breakpoints": true
     }
   ]
