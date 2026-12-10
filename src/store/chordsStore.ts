@@ -34,6 +34,9 @@ interface ChordsState {
   lookAhead: number;
   /** Phones: the lane shows when its button is on (open unless this device turned it off). */
   mobileVisible: boolean;
+  /** The full-screen chart (opened from the lane's expand button). */
+  fullViewOpen: boolean;
+  setFullViewOpen: (open: boolean) => void;
   setChords: (chords: ChordEvent[]) => void;
   clear: () => void;
   /** Clamped to MIN_LOOK_AHEAD..MAX_LOOK_AHEAD. */
@@ -46,12 +49,14 @@ export const useChordsStore = create<ChordsState>((set) => ({
   loaded: false,
   lookAhead: typeof window === 'undefined' ? 10 : loadLookAhead(),
   mobileVisible: phonePanelOpen('chords'),
+  fullViewOpen: false,
+  setFullViewOpen: (fullViewOpen) => set({ fullViewOpen }),
   setChords: (raw) =>
     set({
       chords: raw.filter((c) => c.symbol.trim() !== '').sort((a, b) => a.time - b.time),
       loaded: true,
     }),
-  clear: () => set({ chords: [], loaded: false }),
+  clear: () => set({ chords: [], loaded: false, fullViewOpen: false }),
   setLookAhead: (s) => {
     const lookAhead = clampLookAhead(s);
     try {

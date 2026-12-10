@@ -147,6 +147,11 @@ export default function PracticingASong() {
             button) hides or shows them.
           </li>
           <li>
+            The expand button at the top right of the chords opens the whole song as a chart, full screen: a row per
+            section, four bars to a row, with the bar that’s playing lit. Click a bar to play from it. <Ui>Print</Ui>{' '}
+            prints the chart, or saves it as a PDF. <Key>Esc</Key> closes it.
+          </li>
+          <li>
             Some songs have YouTube videos. They play in a small window that stays in sync with the song, and start
             muted. Drag the window wherever you like.
           </li>

@@ -272,3 +272,20 @@ export function displayChord(symbol: string): string {
     .replace(/b(?=\d)/g, '♭')
     .replace(/#(?=\d)/g, '♯');
 }
+
+/**
+ * A stored chord name split for Real Book style display: the root at full
+ * size, then the quality (m7♭5, maj7♯11) smaller and raised, then any /bass.
+ * Each part already has real flat and sharp signs.
+ */
+export function chordParts(symbol: string): { root: string; quality: string; bass: string } {
+  const m = /^([A-G][b#]?)(.*?)(?:\/([A-G][b#]?))?$/.exec(symbol);
+  if (!m) return { root: displayChord(symbol), quality: '', bass: '' };
+  const signs = (s: string) => s.replace(/b/g, '♭').replace(/#/g, '♯');
+  return {
+    root: signs(m[1]),
+    // Only flats and sharps before a digit: "sus", "add", "dim" keep their letters.
+    quality: m[2].replace(/b(?=\d)/g, '♭').replace(/#(?=\d)/g, '♯'),
+    bass: m[3] ? signs(m[3]) : '',
+  };
+}

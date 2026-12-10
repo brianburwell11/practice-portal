@@ -10,6 +10,7 @@ import { useIsTablet, useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePanelShortcut } from '../../hooks/usePanelShortcut';
 import { beatGrid, lastAtOrBefore, type GridLine } from '../../audio/chordGrid';
 import type { ChordEvent } from '../../audio/chordsTypes';
+import { ChordsFullView } from './ChordsFullView';
 
 /** Pixels to nudge the reading point right of the waveform's left edge.
  *  Keep in sync with `LyricsDisplay.tsx`, `NotesLayer.tsx` and
@@ -91,17 +92,48 @@ export function ChordLane({ overrideChords }: { overrideChords?: ChordEvent[] })
   // the chords editor previews here, since that shows regardless.
   const isDesktop = useMediaQuery('(min-width: 768px)');
   usePanelShortcut('k', 'chords', isDesktop && !overrideChords && chords.length > 0);
+  const fullViewOpen = useChordsStore((s) => s.fullViewOpen);
   if (chords.length === 0) return null;
   return (
     <>
-      {(overrideChords || !desktopMinimized) && <PinnedLane chords={chords} className="hidden md:block" />}
-      {(overrideChords || mobileVisible) && <SlotLane chords={chords} className="md:hidden" />}
+      {(overrideChords || !desktopMinimized) && <PinnedLane chords={chords} expandable={!overrideChords} className="hidden md:block" />}
+      {(overrideChords || mobileVisible) && <SlotLane chords={chords} expandable={!overrideChords} className="md:hidden" />}
+      {!overrideChords && fullViewOpen && <ChordsFullView chords={chords} onClose={closeFullView} />}
     </>
+  );
+}
+
+function openFullView() {
+  useChordsStore.getState().setFullViewOpen(true);
+}
+
+function closeFullView() {
+  useChordsStore.getState().setFullViewOpen(false);
+}
+
+/** Opens the whole song as a chart, full screen. */
+function ExpandButton({ className = '' }: { className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={openFullView}
+      className={`flex items-center justify-center rounded p-1 text-gray-500 hover:bg-gray-800 hover:text-gray-200 ${className}`}
+      title="Show the whole chart"
+      aria-label="Show chords full screen"
+      data-help="Whole chart, full screen (print or export from there)"
+      data-help-at="left"
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" /><line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+      </svg>
+    </button>
   );
 }
 
 interface LaneProps {
   chords: ChordEvent[];
+  /** Shows the full-screen button (not while the chords editor previews here). */
+  expandable?: boolean;
   className?: string;
 }
 
@@ -368,7 +400,7 @@ function SectionMarks({
  * its edge reaches the reading point exactly when it sounds. The previous
  * chord fades out to the left, like the previous lyric.
  */
-function PinnedLane({ chords, className }: LaneProps) {
+function PinnedLane({ chords, expandable, className }: LaneProps) {
   const engine = useAudioEngine();
   const seek = (t: number) => engine.seek(t);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -431,7 +463,7 @@ function PinnedLane({ chords, className }: LaneProps) {
           </>
         )}
       </div>
-      <LaneControls />
+      <LaneControls expandable={expandable} />
     </div>
   );
 }
@@ -441,7 +473,7 @@ function PinnedLane({ chords, className }: LaneProps) {
  * line where chords take over; upcoming chords scroll in from the right and
  * replace it as they reach that line.
  */
-function SlotLane({ chords, className }: LaneProps) {
+function SlotLane({ chords, expandable, className }: LaneProps) {
   const engine = useAudioEngine();
   const seek = (t: number) => engine.seek(t);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -475,6 +507,7 @@ function SlotLane({ chords, className }: LaneProps) {
           ))}
         </>
       )}
+      {expandable && <ExpandButton className="absolute top-0.5 right-0.5 z-10" />}
       {/* No look-ahead button here, so show the value while pinching. */}
       {pinching && (
         <div
@@ -575,7 +608,7 @@ function ChordTick({ chord, left, top = 0, laneHeight = LANE_HEIGHT }: { chord: 
 }
 
 /** Look-ahead and minimize, top right, like the lyrics' minimize button. */
-function LaneControls() {
+function LaneControls({ expandable }: { expandable?: boolean }) {
   const lookAhead = useChordsStore((s) => s.lookAhead);
   const setLookAhead = useChordsStore((s) => s.setLookAhead);
   // Steps to the next preset up from wherever zooming left it, then wraps.
@@ -596,6 +629,7 @@ function LaneControls() {
       >
         {shown}s
       </button>
+      {expandable && <ExpandButton />}
       <button
         type="button"
         onClick={() => usePanelMinimizeStore.getState().minimizePanel('chords')}
