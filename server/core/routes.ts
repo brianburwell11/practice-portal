@@ -60,7 +60,9 @@ import {
 } from './billing/limits';
 import { cancelBeforeBandDelete } from './billing/lifecycle';
 import { adminBilling, endComp, extendComp, grantComp } from './billing/comps';
-import { billingPrecheck, cancelPlan, getBilling, makeFreeBandPortal, openPortal, setHoursCap, startCheckout, syncBilling } from './billing/handlers';
+import {
+  askOwnerForHours, billingPrecheck, cancelPlan, getBilling, makeFreeBandPortal, openPortal, setPlanHours, startCheckout, syncBilling,
+} from './billing/handlers';
 import { deleteMixerTemplate, listMixerTemplates, putMixerTemplate, setDefaultMixerTemplate } from './handlers/mixerTemplates';
 import { createNote, deleteNote, updateNote } from './handlers/notes';
 import { deleteSetlist, saveSetlist } from './handlers/setlists';
@@ -724,16 +726,27 @@ export const routes: RouteDef[] = [
     errorMessage: 'Couldn’t cancel the plan',
   },
   {
-    name: 'billing.hours_cap',
+    name: 'billing.hours',
     writes: 'self',
     access: 'band.billing',
     method: 'POST',
-    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/hours-cap$/,
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/hours$/,
     body: 'json',
     maxBodyBytes: 1024,
     precheck: billingPrecheck,
-    handler: setHoursCap,
-    errorMessage: 'Couldn’t change the limit on hours',
+    handler: setPlanHours,
+    errorMessage: 'Couldn’t change the plan’s hours',
+  },
+  {
+    // A member stopped by the band's hours asks the Owner to add some.
+    name: 'billing.ask_owner',
+    writes: 'self',
+    access: 'song.audio.write',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/ask-owner$/,
+    precheck: billingPrecheck,
+    handler: askOwnerForHours,
+    errorMessage: 'Couldn’t let the Owner know',
   },
   {
     name: 'band.storage.read',

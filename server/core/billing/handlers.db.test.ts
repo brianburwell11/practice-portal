@@ -21,6 +21,11 @@ import type { Actor, RouteTarget } from '../types';
 const pg = await PGlite.create({ extensions: { citext } });
 const testDb = drizzle(pg, { schema });
 vi.mock('../../db/client', () => ({ db: () => testDb }));
+const sent = vi.hoisted(() => [] as { to: string; replyTo?: string; subject: string; text: string }[]);
+vi.mock('../email', async (original) => ({
+  ...(await original<typeof import('../email')>()),
+  sendEmailLater: (e: { to: string; subject: string; text: string }) => { sent.push(e); return true; },
+}));
 
 const { matchRoute, runRoute } = await import('../router');
 const { setStripeForTests } = await import('./stripe');
@@ -101,6 +106,8 @@ afterAll(() => {
 
 beforeEach(async () => {
   for (const f of stripeCalls()) f.mockClear();
+  sent.length = 0;
+  await testDb.delete(schema.auditLog);
   clearCatalog();
   subs = [];
   catalogPrices = [
@@ -173,7 +180,7 @@ describe('GET billing', () => {
     const body = res.body as {
       tier: { name: string }; subscription: unknown; canManage: boolean; usage: { members: number; songs: number };
       plans: { name: string; prices: { interval: string; amountCents: number; consentText: string }[] }[];
-      hours: { seconds: number; billed: number; priceCents: number; cap: null };
+      hours: { seconds: number; billed: number; priceCents: number; plan: null; growTo: null };
     };
     expect(body.tier.name).toBe('Free');
     expect(body.subscription).toBeNull();
@@ -181,24 +188,34 @@ describe('GET billing', () => {
     expect(body.usage).toMatchObject({ members: 4, songs: 0 });
     expect(body.plans.map((p) => p.name)).toEqual(['Paid']);
     expect(body.plans[0].prices.map((p) => p.interval)).toEqual(['month']);
-    const monthly = body.plans[0].prices[0];
-    expect(monthly.amountCents).toBe(599);
-    expect(monthly.consentText).toBe(usageConsentText('The Billers', 1));
+    // Priced at the hours suggested: what the band keeps, and one spare.
+    const monthly = body.plans[0].prices[0] as typeof body.plans[0]['prices'][0] & {
+      hourOptions: { hours: number; amountCents: number; consentText: string }[];
+    };
+    expect(monthly.amountCents).toBe(898);
+    expect(monthly.consentText).toBe(usageConsentText('The Billers', 2));
     expect(monthly.consentText).toContain('I agree that the Paid plan for The Billers renews every month');
-    expect(monthly.consentText).toContain('$5.99 a month for 1 hour of music');
+    expect(monthly.consentText).toContain('$8.98 a month for 2 hours of music');
+    expect(monthly.consentText).toContain('If hours are added later, each renewal charges for the hours on the plan that day');
     expect(monthly.consentText).not.toMatch(/—/);
-    expect(body.hours).toMatchObject({ seconds: 0, billed: 1, priceCents: 599, cap: null });
+    // Each number of hours the Owner can pick, with its own sentence.
+    expect(monthly.hourOptions.map((o) => o.hours)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(monthly.hourOptions[0]).toEqual(expect.objectContaining({ hours: 1, amountCents: 599, consentText: usageConsentText('The Billers', 1) }));
+    expect(body.hours).toMatchObject({ seconds: 0, billed: 1, priceCents: 599, plan: null, growTo: null, offer: { min: 1, max: 20, suggested: 2 } });
   });
 
   it('prices the plan at the band’s whole hours of music, stems not counted', async () => {
     // 5 hours and a minute: billed as 6.
     for (let i = 0; i < 61; i++) await song(5);
     const body = (await call('GET', `/api/bands/${LEGACY}/billing`, as('owner'))).body as {
-      plans: { prices: { amountCents: number; consentText: string }[] }[]; hours: { billed: number; priceCents: number };
+      plans: { prices: { amountCents: number; consentText: string; hourOptions: { hours: number; amountCents: number; consentText: string }[] }[] }[];
+      hours: { billed: number; priceCents: number; offer: { min: number } };
     };
-    expect(body.hours).toMatchObject({ billed: 6, priceCents: 599 + 3 * 299 + 2 * 199 });
-    expect(body.plans[0].prices[0].amountCents).toBe(1894);
-    expect(body.plans[0].prices[0].consentText).toContain('keeps 6 hours of music now, so the first charge is $18.94');
+    expect(body.hours).toMatchObject({ billed: 6, priceCents: 599 + 3 * 299 + 2 * 199, offer: { min: 6 } });
+    const six = body.plans[0].prices[0].hourOptions[0];
+    expect(six).toMatchObject({ hours: 6, amountCents: 1894 });
+    expect(six.consentText).toContain('$18.94 a month for 6 hours of music, plus any sales tax, so the first charge is $18.94');
+    expect(body.plans[0].prices[0].amountCents).toBe(2093);
   });
 
   it('leaves out a usage Price whose tiers don’t match our rates', async () => {
@@ -210,36 +227,110 @@ describe('GET billing', () => {
   });
 });
 
-describe('hours cap', () => {
-  const live = async () => {
+describe('plan hours', () => {
+  const live = async (extra: Partial<typeof schema.bandSubscription.$inferInsert> = {}) => {
     await testDb.insert(schema.bandSubscription).values({
-      bandId, stripeCustomerId: 'cus_cap', stripeSubscriptionId: 'sub_cap', status: 'active', tierId: 4, billedHours: 1,
+      bandId, stripeCustomerId: 'cus_cap', stripeSubscriptionId: 'sub_cap', status: 'active', tierId: 4, billedHours: 1, planHours: 1, ...extra,
     });
+    subs = [{ id: 'sub_cap', items: { data: [{ id: 'si_cap', quantity: extra.billedHours ?? 1 }] } } as unknown as Stripe.Subscription];
   };
+  const set = (body: unknown, who = 'owner') => call('POST', `/api/bands/${LEGACY}/billing/hours`, as(who), body);
 
   it('is for a live usage plan only', async () => {
-    expect((await call('POST', `/api/bands/${LEGACY}/billing/hours-cap`, as('owner'), { hours: 3 })).status).toBe(409);
+    expect((await set({ hours: 3, growTo: null })).status).toBe(409);
     await testDb.insert(schema.bandSubscription).values({ bandId, stripeCustomerId: 'cus_old', status: 'active', tierId: 2 });
-    expect((await call('POST', `/api/bands/${LEGACY}/billing/hours-cap`, as('owner'), { hours: 3 })).status).toBe(409);
+    expect((await set({ hours: 3, growTo: null })).status).toBe(409);
   });
 
-  it('sets and clears the cap, audited, for the Owner only', async () => {
+  it('adds hours with no proration, audited, for the Owner only', async () => {
     await live();
-    expect((await call('POST', `/api/bands/${LEGACY}/billing/hours-cap`, as('manager'), { hours: 3 })).status).toBe(403);
-    const set = await call('POST', `/api/bands/${LEGACY}/billing/hours-cap`, as('owner'), { hours: 3 });
-    expect(set.status).toBe(200);
-    expect((set.body as { hours: { cap: number } }).hours.cap).toBe(3);
-    const cleared = await call('POST', `/api/bands/${LEGACY}/billing/hours-cap`, as('owner'), { hours: null });
-    expect((cleared.body as { hours: { cap: null } }).hours.cap).toBeNull();
-    const audits = await testDb.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'billing.hours_cap'));
-    expect(audits.at(-1)?.diff).toEqual({ from: 3, to: null });
+    expect((await set({ hours: 3, growTo: null }, 'manager')).status).toBe(403);
+    const res = await set({ hours: 3, growTo: null });
+    expect(res.status).toBe(200);
+    expect((res.body as { hours: { plan: number; limit: number; growTo: null } }).hours).toMatchObject({ plan: 3, limit: 3, growTo: null });
+    expect(stub.subscriptionItems.update).toHaveBeenCalledWith('si_cap', { quantity: 3, proration_behavior: 'none' });
+    const audits = await testDb.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'billing.hours'));
+    expect(audits.at(-1)?.diff).toEqual({ from: { hours: 1, growTo: null }, to: { hours: 3, growTo: null } });
+    expect(sent.filter((e) => e.subject.includes('goes up'))).toHaveLength(0);
   });
 
-  it('refuses anything but a whole number of hours or null', async () => {
+  it('turns growing on and off', async () => {
+    await live({ planHours: 2, billedHours: 2 });
+    const on = await set({ hours: 2, growTo: 6 });
+    expect((on.body as { hours: { plan: number; limit: number; growTo: number } }).hours).toMatchObject({ plan: 2, limit: 6, growTo: 6 });
+    const off = await set({ hours: 2, growTo: null });
+    expect((off.body as { hours: { growTo: null; limit: number } }).hours).toMatchObject({ growTo: null, limit: 2 });
+  });
+
+  it('won’t go below the music the band keeps', async () => {
+    await live({ planHours: 3, billedHours: 3 });
+    await song(150); // 2.5 hours
+    const res = await set({ hours: 2, growTo: null });
+    expect(res.status).toBe(409);
+    expect((res.body as { error: string }).error).toContain('keeps 3 hours of music');
+    expect((await set({ hours: 3, growTo: null })).status).toBe(200);
+  });
+
+  it('refuses a ceiling at or under the plan, and anything but whole hours', async () => {
     await live();
+    expect((await set({ hours: 3, growTo: 3 })).status).toBe(400);
     for (const hours of [0, -1, 1.5, '3', 5000]) {
-      expect((await call('POST', `/api/bands/${LEGACY}/billing/hours-cap`, as('owner'), { hours })).status, String(hours)).toBe(400);
+      expect((await set({ hours, growTo: null })).status, String(hours)).toBe(400);
     }
+    expect((await set({ hours: 2 })).status).toBe(400);
+  });
+
+  it('changes nothing when Stripe can’t be reached', async () => {
+    await live();
+    stub.subscriptionItems.update.mockRejectedValueOnce(new Error('down'));
+    expect((await set({ hours: 4, growTo: null })).status).toBe(503);
+    const [row] = await testDb.select().from(schema.bandSubscription);
+    expect(row.planHours).toBe(1);
+  });
+});
+
+describe('asking the Owner for hours', () => {
+  const ask = (who: string) => call('POST', `/api/bands/${LEGACY}/billing/ask-owner`, as(who));
+  const live = () => testDb.insert(schema.bandSubscription).values({
+    bandId, stripeCustomerId: 'cus_ask', stripeSubscriptionId: 'sub_ask', status: 'active', tierId: 4, billedHours: 2, planHours: 2,
+  });
+
+  it('is for people who can add music, and not the Owner', async () => {
+    await live();
+    expect(matchRoute('POST', `/api/bands/${LEGACY}/billing/ask-owner`)?.route.access).toBe('song.audio.write');
+    expect((await ask('member')).status).toBe(403);
+    expect((await ask('stranger')).status).toBe(403);
+    expect((await call('POST', `/api/bands/${LEGACY}/billing/ask-owner`, {})).status).toBe(401);
+    expect((await ask('owner')).status).toBe(400);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('emails the Owner, naming who asked, once a day per person', async () => {
+    await live();
+    await testDb.update(schema.appUser).set({ displayName: 'Ed Itor' }).where(eq(schema.appUser.id, people.editor.userId));
+    const first = await ask('editor');
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ ok: true, alreadyAsked: false });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      to: 'owner@example.com', replyTo: 'editor@example.com', subject: 'Ed Itor requested an upgraded plan for The Billers',
+    });
+    expect(sent[0].text).toContain('Ed Itor (editor@example.com) tried to add music to The Billers');
+    expect(sent[0].text).toContain('used all 2 hours of music on its plan');
+    expect(sent[0].text).toContain('/the-billers/billing');
+    expect(sent[0].text).not.toMatch(/—/);
+
+    const again = await ask('editor');
+    expect(again.body).toMatchObject({ ok: true, alreadyAsked: true });
+    expect(sent).toHaveLength(1);
+
+    // Someone else asking is their own request.
+    expect((await ask('manager')).body).toMatchObject({ alreadyAsked: false });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('needs a live usage plan', async () => {
+    expect((await ask('editor')).status).toBe(409);
   });
 });
 
@@ -258,7 +349,7 @@ describe('checkout', () => {
       mode: 'subscription',
       customer: 'cus_new',
       client_reference_id: bandId,
-      line_items: [{ price: 'price_band_m', quantity: 1 }],
+      line_items: [{ price: 'price_band_m', quantity: 2 }],
       subscription_data: { description: 'The Billers', metadata: { band_id: bandId, band_slug: 'the-billers' } },
       allow_promotion_codes: true,
       success_url: 'https://localhost:5173/the-billers/billing?checkout=done',
@@ -267,8 +358,8 @@ describe('checkout', () => {
     expect(params).not.toHaveProperty('automatic_tax');
 
     const [consent] = await testDb.select().from(schema.billingConsent);
-    expect(consent).toMatchObject({ bandId, userId: people.owner.userId, tierId: 4, tierName: 'Paid', priceCents: 599, interval: 'month' });
-    expect(consent.consentText).toContain(usageConsentText('The Billers', 1));
+    expect(consent).toMatchObject({ bandId, userId: people.owner.userId, tierId: 4, tierName: 'Paid', priceCents: 898, interval: 'month' });
+    expect(consent.consentText).toContain(usageConsentText('The Billers', 2));
     expect(consent.consentText).toContain('18 or older');
   });
 
@@ -295,13 +386,19 @@ describe('checkout', () => {
     }
   });
 
-  it('starts the subscription at the band’s whole hours, and records that price', async () => {
+  it('starts the subscription at the hours the Owner picked, at least what the band keeps', async () => {
     await song(150); // 2.5 hours: billed as 3
-    expect((await call('POST', `/api/bands/${LEGACY}/billing/checkout`, as('owner'), goodCheckout)).status).toBe(200);
-    expect(stub.checkout.sessions.create.mock.calls[0][0].line_items).toEqual([{ price: 'price_band_m', quantity: 3 }]);
+    const go = (hours: number) => call('POST', `/api/bands/${LEGACY}/billing/checkout`, as('owner'), { ...goodCheckout, hours });
+    expect((await go(2)).status).toBe(400);
+    expect((await go(24)).status).toBe(400);
+    expect(stub.checkout.sessions.create).not.toHaveBeenCalled();
+    expect((await go(4)).status).toBe(200);
+    expect(stub.checkout.sessions.create.mock.calls[0][0].line_items).toEqual([{ price: 'price_band_m', quantity: 4 }]);
     const [consent] = await testDb.select().from(schema.billingConsent);
-    expect(consent.priceCents).toBe(1197);
-    expect(consent.consentText).toContain(usageConsentText('The Billers', 3));
+    expect(consent.priceCents).toBe(1496);
+    expect(consent.consentText).toContain(usageConsentText('The Billers', 4));
+    const [row] = await testDb.select().from(schema.bandSubscription);
+    expect(row).toMatchObject({ planHours: 4, hoursCap: null });
   });
 
   it('won’t sell a retired tier, or the usage plan yearly', async () => {

@@ -56,9 +56,9 @@ export default function PlansAndBilling() {
           and never ends.
         </p>
         <p>
-          The <span className="text-gray-100">Paid plan</span> is priced by the hours of music your band keeps: the total
-          length of its songs. It’s $5.99 a month for up to 1 hour, then $2.99 for each additional hour up to 4 hours, and
-          $1.99 for each hour after that. Part of an hour counts as a whole one.
+          The <span className="text-gray-100">Paid plan</span> is priced by hours of music: the total length of your
+          band’s songs. You choose how many hours to start with. It’s $5.99 a month for 1 hour, then $2.99 for each
+          additional hour up to 4 hours, and $1.99 for each hour after that. Part of an hour counts as a whole one.
         </p>
         <PriceTable />
         <Bullets>
@@ -68,13 +68,21 @@ export default function PlansAndBilling() {
             your band needs more, email us. Guests never count.
           </li>
           <li>
-            Each month is charged at the start, for the hours your band keeps that day. Adding songs during the month
-            costs nothing extra until the next renewal, and deleting songs lowers it. We email you when your price goes
-            up.
+            Each month is charged at the start, for the hours on your plan that day. Your price never changes unless you
+            change it.
           </li>
           <li>
-            Want to cap it? Set a <Ui>Spending limit</Ui> in Plan &amp; Billing. At the limit, nothing is deleted; the
-            band just can’t add new songs until you raise it.
+            When the band fills its hours, nothing is deleted; new songs just wait until there’s room. We email you when
+            the band is close. Members who try to add a song can ask you for more hours, and we email you who asked.
+          </li>
+          <li>
+            Add hours any time in <Ui>Hours</Ui> on Plan &amp; Billing. They can be used right away and are charged from
+            your next renewal. You can also remove hours you don’t need, down to the music the band keeps.
+          </li>
+          <li>
+            Rather not think about it? Turn on <Ui>Grow automatically</Ui> and choose how far. The plan then adds hours as
+            the band needs them, up to that number, and each renewal charges for the hours the band keeps that day, never
+            fewer than your plan’s. We email you when it grows.
           </li>
           <li>
             Prices are in US dollars, plus sales tax where it applies. Plan &amp; Billing always shows the current
@@ -139,7 +147,7 @@ export default function PlansAndBilling() {
           <li>cancel. You don’t need to contact us, and there’s nothing to fill in.</li>
         </Bullets>
         <p>
-          There’s nothing to switch between: the plan follows the music your band keeps. The spending limit is
+          There’s nothing to switch between: there’s one plan, sized in hours. Hours, and growing automatically, are
           set on Plan &amp; Billing itself.
         </p>
       </HelpSection>

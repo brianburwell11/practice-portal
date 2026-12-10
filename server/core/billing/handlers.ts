@@ -7,20 +7,21 @@
  *   POST /api/bands/:bandId/billing/portal    → { url } (Stripe's Customer Portal)
  *   POST /api/bands/:bandId/billing/sync      re-fetch from Stripe, after Checkout or the Portal
  *   POST /api/bands/:bandId/billing/cancel    { confirm } a yearly plan: ends this month, the rest refunded
- *   POST /api/bands/:bandId/billing/hours-cap { hours } the most hours of music the usage plan may keep (null: no limit)
+ *   POST /api/bands/:bandId/billing/hours     { hours, growTo } the usage plan's hours, and how far it may grow (null: it doesn't)
+ *   POST /api/bands/:bandId/billing/ask-owner a member out of hours asks the Owner to add some (any member who can add music)
  *
  * The client never names a price, an amount or a Stripe ID: it sends a tier
  * and an interval, and the server looks up the Price by its `lookup_key`.
  * Card details only ever go to Stripe's own pages.
  */
-import { and, count, eq, isNull } from 'drizzle-orm';
+import { and, count, eq, gt, isNull } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import { z } from 'zod';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { TERMS_VERSION } from '../../../src/config/legal';
 import { bandByLegacyId, type BandRef } from '../auth/can';
-import { emailLinkOrigin } from '../email';
+import { emailLinkOrigin, emailText, escapeHtml, htmlEmail, sendEmailLater } from '../email';
 import { HttpError, json } from '../http';
 import { auditActorKind } from '../store';
 import type { CoreRequest, CoreResponse } from '../types';
@@ -35,7 +36,7 @@ import {
   type BillingInterval, type TierId,
 } from './tiers';
 import {
-  audioSeconds, billedHours, priceMatchesUsage, rateSentence, syncUsageQuantity, USAGE, usagePriceCents, usageStorageLimit,
+  audioSeconds, billedHours, planHours, priceMatchesUsage, rateSentence, syncUsageQuantity, USAGE, usagePriceCents, usageStorageLimit,
 } from './usage';
 
 /** Statuses where the band has a subscription to manage, not one to start. */
@@ -123,17 +124,18 @@ export function renewalConsentText(tierId: TierId, interval: BillingInterval, am
 }
 
 /**
- * The usage plan's sentence: the rates, not just a price, since what each
- * renewal charges follows the hours kept (the auto-renewal laws treat the
- * amount of each charge, and how it can change, as material terms).
+ * The usage plan's sentence: the hours chosen and their price, and the rates,
+ * since hours added later change what each renewal charges (the auto-renewal
+ * laws treat the amount of each charge, and how it can change, as material
+ * terms).
  */
 export function usageConsentText(bandName: string, hours: number, deal: Deal | null = null): string {
   const now = usagePriceCents(hours);
   const first = deal ? dealPrice(deal, now) : now;
-  const keeps = `The band keeps ${hours === 1 ? 'up to 1 hour' : `${hours} hours`} of music now, so the first charge is ${formatUsd(first)}`;
-  return `I agree that the ${TIERS[USAGE_TIER].name} plan for ${bandName} renews every month until I cancel, at ${rateSentence()}, plus any sales tax`
-    + `${deal ? `, with ${dealSummary(deal, 'month')}` : ''}. Each month is charged in advance for the whole hours of music the band keeps `
-    + `on its renewal day. ${keeps}. ${cancelTerms('month')}`;
+  const size = hours === 1 ? '1 hour' : `${hours} hours`;
+  return `I agree that the ${TIERS[USAGE_TIER].name} plan for ${bandName} renews every month until I cancel, at ${formatUsd(now)} a month `
+    + `for ${size} of music, plus any sales tax${deal ? `, with ${dealSummary(deal, 'month')}` : ''}, so the first charge is ${formatUsd(first)}. `
+    + `If hours are added later, each renewal charges for the hours on the plan that day, at ${rateSentence()}. ${cancelTerms('month')}`;
 }
 
 export const ADULT_CONSENT_TEXT = 'I’m 18 or older.';
@@ -234,22 +236,33 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal
   const [owner] = await db().select({ changedAt: schema.appUser.freeBandChangedAt }).from(schema.appUser)
     .where(eq(schema.appUser.id, band.ownerUserId));
   const switchAt = freeBand && owner?.changedAt ? owner.changedAt.getTime() + FREE_BAND_SWITCH_MS : null;
+  const offer = offerHours(hours);
   const plans = paidTierIds().map((id) => ({
     ...tierView(id, seconds),
     prices: intervalsFor(id).flatMap((interval) => {
       const p = prices.find((x) => x.tierId === id && x.interval === interval);
       if (!p) return [];
       const withDeal = deal && dealApplies(deal, p.productId);
-      const amount = priceNow(p, hours);
+      const at = (h: number) => {
+        const amount = priceNow(p, h);
+        return {
+          amountCents: amount,
+          // What the first period costs with a promotion link's deal, if it applies here.
+          dealAmountCents: withDeal ? dealPrice(deal, amount) : null,
+          consentText: consentFor(band.name, p, deal, h),
+        };
+      };
       return [{
         interval,
-        amountCents: amount,
-        // What the first period costs with a promotion link's deal, if it applies here.
-        dealAmountCents: withDeal ? dealPrice(deal, amount) : null,
-        consentText: consentFor(band.name, p, deal, hours),
+        ...at(offer.suggested),
+        // The usage plan: each number of hours the Owner can start with, and its exact sentence.
+        hourOptions: p.tierId === USAGE_TIER
+          ? Array.from({ length: offer.max - offer.min + 1 }, (_, i) => ({ hours: offer.min + i, ...at(offer.min + i) }))
+          : null,
       }];
     }),
   }));
+  const chosen = row?.tierId === USAGE_TIER ? planHours(row, seconds) : null;
   return {
     tier: tierView(tierId, seconds),
     // The hours of music the band keeps, and what the usage plan charges for them.
@@ -259,7 +272,14 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal
       priceCents: usagePriceCents(hours),
       // What Stripe has, on a usage plan: what the next renewal charges for.
       subscribed: row?.tierId === USAGE_TIER ? row.billedHours : null,
-      cap: row?.hoursCap ?? null,
+      // The hours the Owner chose, and how far the band may keep music.
+      plan: chosen?.plan ?? null,
+      limit: chosen?.limit ?? null,
+      // "Grow automatically, up to": null when it doesn't grow.
+      growTo: chosen?.growing ? chosen.limit : null,
+      // The hours a band can start with, from what it keeps now.
+      offer,
+      maxHours: MAX_HOURS_CAP,
       rates: {
         baseCents: USAGE.baseCents, includedHours: USAGE.includedHours, perHourCents: USAGE.perHourCents,
         breakAtHours: USAGE.breakAtHours, afterCents: USAGE.afterCents,
@@ -325,6 +345,8 @@ const CheckoutBody = z.object({
   confirmAdult: z.literal(true),
   /** From a promotion link. Looked up again here; an unknown one is just no deal. */
   promotionCode: z.string().max(64).optional(),
+  /** The usage plan: the hours to start with, at least what the band keeps. */
+  hours: z.number().int().min(1).optional(),
 }).strict();
 
 export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
@@ -365,9 +387,19 @@ export async function startCheckout(req: CoreRequest): Promise<CoreResponse> {
 
   const found = await lookupDeal(body.promotionCode, req.ip ?? 'unknown');
   const deal = found && dealApplies(found, price.productId) ? found : null;
-  // The usage plan starts at the hours the band keeps now (at least 1).
-  const hours = billedHours(await audioSeconds(band.id));
+  // The usage plan starts at the hours the Owner chose: at least what the band keeps now.
+  const kept = billedHours(await audioSeconds(band.id));
+  const offer = offerHours(kept);
+  const hours = body.hours ?? offer.suggested;
+  if (price.tierId === USAGE_TIER && (hours < offer.min || hours > offer.max)) {
+    throw new HttpError(400, `Pick between ${offer.min} and ${offer.max} hours. You can add more once the plan starts.`);
+  }
   const quantity = price.tierId === USAGE_TIER ? hours : 1;
+  if (price.tierId === USAGE_TIER) {
+    // The Owner's choice, ready for when the subscription arrives: no growing until they turn it on.
+    await db().update(schema.bandSubscription).set({ planHours: hours, hoursCap: null, hoursWarnedLimit: null, updatedAt: new Date() })
+      .where(eq(schema.bandSubscription.bandId, band.id));
+  }
   const consentText = consentFor(band.name, price, deal, hours);
   await db().insert(schema.billingConsent).values({
     bandId: band.id,
@@ -457,28 +489,116 @@ export async function syncBilling(req: CoreRequest): Promise<CoreResponse> {
   return json(await billingView(band, row));
 }
 
-/** The highest cap an Owner can set: far past any real library, small enough for a smallint. */
+/** The most hours an Owner can choose: far past any real library, small enough for a smallint. */
 export const MAX_HOURS_CAP = 1000;
 
-const HoursCapBody = z.object({ hours: z.number().int().min(1).max(MAX_HOURS_CAP).nullable() }).strict();
+/** How many hours past what it keeps a band can start with at checkout. More can be added after. */
+const OFFER_SPAN = 19;
+
+/** The hours a band can start the usage plan with: what it keeps, up to a few more. Suggests one spare. */
+export function offerHours(kept: number): { min: number; max: number; suggested: number } {
+  const min = Math.max(1, kept);
+  const max = Math.min(MAX_HOURS_CAP, min + OFFER_SPAN);
+  return { min, max, suggested: Math.min(max, min + 1) };
+}
+
+const PlanHoursBody = z.object({
+  /** The hours each renewal charges for, and the most the band keeps unless it grows. */
+  hours: z.number().int().min(1).max(MAX_HOURS_CAP),
+  /** "Grow automatically, up to": more than `hours`, or null to stay at `hours`. */
+  growTo: z.number().int().min(2).max(MAX_HOURS_CAP).nullable(),
+}).strict();
 
 /**
- * `POST …/billing/hours-cap`: the most hours of music the band may keep on
- * the usage plan, so its bill can't grow past what the Owner expects. Below
- * what the band keeps now is allowed: nothing is deleted, nothing new can be
- * added until it's back under.
+ * `POST …/billing/hours`: the Owner adds or removes hours, or turns growing
+ * on or off. Never prorated: access changes now, the next renewal charges the
+ * new amount. Can't go below the music the band keeps (delete songs first).
  */
-export async function setHoursCap(req: CoreRequest): Promise<CoreResponse> {
-  const body = HoursCapBody.parse(req.body ?? {});
+export async function setPlanHours(req: CoreRequest): Promise<CoreResponse> {
+  const body = PlanHoursBody.parse(req.body ?? {});
   const band = await bandByLegacyId(req.params.bandId);
   const row = await subscriptionRow(band.id);
   if (!row || row.tierId !== USAGE_TIER || !LIVE_STATUSES.has(row.status)) {
-    throw new HttpError(409, 'A spending limit is only for bands paying by the hour');
+    throw new HttpError(409, 'Hours are only for bands on the paid plan');
   }
-  await db().update(schema.bandSubscription).set({ hoursCap: body.hours, updatedAt: new Date() })
+  const kept = billedHours(await audioSeconds(band.id));
+  if (body.hours < kept) {
+    throw new HttpError(409, `The band keeps ${kept === 1 ? '1 hour' : `${kept} hours`} of music, so the plan can’t be smaller than that. Delete songs first to go lower.`);
+  }
+  if (body.growTo !== null && body.growTo <= body.hours) {
+    throw new HttpError(400, 'To grow automatically, pick more hours than the plan has');
+  }
+  const before = { hours: row.planHours, growTo: row.hoursCap };
+  await db().update(schema.bandSubscription).set({ planHours: body.hours, hoursCap: body.growTo, updatedAt: new Date() })
     .where(eq(schema.bandSubscription.bandId, band.id));
-  await audit(req, band, 'billing.hours_cap', { from: row.hoursCap, to: body.hours });
+  try {
+    await syncUsageQuantity(band.id, { notify: false });
+  } catch (err) {
+    console.error(`[billing] hours change for ${band.id} failed:`, err);
+    await db().update(schema.bandSubscription).set({ planHours: before.hours, hoursCap: before.growTo, updatedAt: new Date() })
+      .where(eq(schema.bandSubscription.bandId, band.id));
+    throw new HttpError(503, 'Can’t reach our payment provider right now, so nothing was changed. Try again in a few minutes.');
+  }
+  await audit(req, band, 'billing.hours', { from: before, to: { hours: body.hours, growTo: body.growTo } });
   return json(await billingView(band, await subscriptionRow(band.id)));
+}
+
+/** A member may ask the Owner for more hours once a day per band. */
+const ASK_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * `POST …/billing/ask-owner`: a member who can add music, stopped because
+ * the band is out of hours, asks the Owner to add some. Emails the Owner,
+ * naming who asked. Once a day per member and band; a repeat is a quiet
+ * success, so the member sees the same "we let them know".
+ */
+export async function askOwnerForHours(req: CoreRequest): Promise<CoreResponse> {
+  const band = await bandByLegacyId(req.params.bandId);
+  const actor = req.actor!;
+  if (actor.userId === band.ownerUserId) throw new HttpError(400, 'You’re the Owner: add hours in Plan & Billing');
+  const row = await subscriptionRow(band.id);
+  if (!row || row.tierId !== USAGE_TIER || !LIVE_STATUSES.has(row.status)) {
+    throw new HttpError(409, 'This band isn’t on a plan with hours');
+  }
+  const [recent] = await db().select({ at: schema.auditLog.at }).from(schema.auditLog)
+    .where(and(
+      eq(schema.auditLog.bandId, band.id),
+      eq(schema.auditLog.actorId, actor.userId),
+      eq(schema.auditLog.action, 'billing.ask_owner'),
+      gt(schema.auditLog.at, new Date(Date.now() - ASK_EVERY_MS)),
+    )).limit(1);
+  if (recent) return json({ ok: true, emailed: false, alreadyAsked: true });
+
+  const seconds = await audioSeconds(band.id);
+  const { limit } = planHours(row, seconds);
+  const [asker] = await db().select({ name: schema.appUser.displayName, email: schema.appUser.email })
+    .from(schema.appUser).where(eq(schema.appUser.id, actor.userId));
+  const [owner] = await db().select({ email: schema.appUser.email }).from(schema.appUser)
+    .where(eq(schema.appUser.id, band.ownerUserId));
+  if (!asker || !owner) throw new HttpError(404, 'Not found');
+  // Names are user input: no links, at most 100 characters (emailText).
+  const name = emailText(asker.name);
+  const who = name ? `${name} (${asker.email})` : asker.email;
+  const bandName = emailText(band.name, 'your band');
+  const size = limit === 1 ? '1 hour' : `${limit} hours`;
+  const url = billingUrl(req, band);
+  await audit(req, band, 'billing.ask_owner', { limit, seconds: Math.round(seconds) });
+  const emailed = sendEmailLater({
+    to: owner.email,
+    replyTo: asker.email,
+    subject: `${name || asker.email} requested an upgraded plan for ${bandName}`,
+    text: [
+      `${who} tried to add music to ${bandName}, but the band has used all ${size} of music on its plan, so nothing new can be added.`,
+      `They requested an upgraded plan. You can add hours in Plan & Billing: each one is ${formatUsd(USAGE.perHourCents)} a month (${formatUsd(USAGE.afterCents)} past ${USAGE.breakAtHours} hours), starting at your next renewal: ${url}`,
+      'Reply to this email to write back to them.',
+    ].join('\n\n'),
+    html: htmlEmail([
+      `<strong>${escapeHtml(who)}</strong> tried to add music to <strong>${escapeHtml(bandName)}</strong>, but the band has used all ${size} of music on its plan, so nothing new can be added.`,
+      `They requested an upgraded plan. You can add hours in Plan &amp; Billing: each one is ${formatUsd(USAGE.perHourCents)} a month (${formatUsd(USAGE.afterCents)} past ${USAGE.breakAtHours} hours), starting at your next renewal.`,
+      'Reply to this email to write back to them.',
+    ], { label: 'Add hours', url }),
+  });
+  return json({ ok: true, emailed, alreadyAsked: false });
 }
 
 const CancelBody = z.object({ confirm: z.boolean() }).strict();

@@ -119,10 +119,11 @@ describe('promotion links', () => {
     const body = res.body as { deal: { month: string }; plans: { name: string; prices: { interval: string; dealAmountCents: number | null; consentText: string }[] }[] };
     expect(body.deal.month).toBe('25% off for the first 3 months');
     const monthly = body.plans.find((p) => p.name === 'Paid')!.prices.find((p) => p.interval === 'month')!;
-    expect(monthly.dealAmountCents).toBe(449);
-    expect(monthly.consentText).toContain('$5.99 a month for 1 hour of music');
+    // Priced at the hours suggested: what the band keeps (1) and one spare.
+    expect(monthly.dealAmountCents).toBe(674);
+    expect(monthly.consentText).toContain('$8.98 a month for 2 hours of music');
     expect(monthly.consentText).toContain('with 25% off for the first 3 months');
-    expect(monthly.consentText).toContain('so the first charge is $4.49');
+    expect(monthly.consentText).toContain('so the first charge is $6.74');
 
     const go = await call('POST', `/api/bands/${b.legacyId}/billing/checkout`, people.owner, { ...checkout, promotionCode: 'GIGSEASON' });
     expect(go.status).toBe(200);
@@ -155,7 +156,7 @@ describe('promotion links', () => {
     promos.BANDONLY = promo('BANDONLY', { percent_off: 50, applies_to: { products: ['prod_band'] } });
     const res2 = await call('GET', `/api/bands/${b.legacyId}/billing?code=BANDONLY`, people.owner);
     const plans2 = (res2.body as { plans: { name: string; prices: { dealAmountCents: number | null }[] }[] }).plans;
-    expect(plans2.find((p) => p.name === 'Paid')!.prices[0].dealAmountCents).toBe(300);
+    expect(plans2.find((p) => p.name === 'Paid')!.prices[0].dealAmountCents).toBe(449);
   });
 
   it('lookups are rate limited per address, so codes can’t be guessed through us', async () => {

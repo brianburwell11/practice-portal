@@ -475,11 +475,20 @@ export const bandSubscription = pgTable('band_subscription', {
    */
   billedHours: smallint('billed_hours'),
   /**
-   * The most hours of music the Owner lets the band keep, so the bill can't
-   * grow past what they expect. Null for no cap. Ours, not Stripe's: sync
-   * never writes it.
+   * The hours of music the Owner chose for the usage plan: what each renewal
+   * charges for, and the most the band may keep. Ours, not Stripe's: sync
+   * never writes it. Null on other plans.
+   */
+  planHours: smallint('plan_hours'),
+  /**
+   * "Grow automatically, up to": the band may keep more than `planHours`, up
+   * to this many, and each renewal charges for the hours kept that day (never
+   * fewer than `planHours`). Null: no growing, `planHours` is the limit. Ours,
+   * not Stripe's.
    */
   hoursCap: smallint('hours_cap'),
+  /** The limit, in hours, the Owner was last warned the band is close to. Null once back under. */
+  hoursWarnedLimit: smallint('hours_warned_limit'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

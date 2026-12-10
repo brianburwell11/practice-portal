@@ -35,7 +35,13 @@ export async function limitStorage(req: Pick<CoreRequest, 'params' | 'actor'>): 
   const [exists] = await db().select({ id: schema.band.id }).from(schema.band)
     .where(and(eq(schema.band.legacyId, req.params.bandId), isNull(schema.band.deletedAt)));
   if (!exists) return;
-  await requireRoom(await bandByLegacyId(req.params.bandId), req.actor, 'storage');
+  const band = await bandByLegacyId(req.params.bandId);
+  // Stems for a song not saved yet (the Add Song wizard uploads them first)
+  // are for a new song: refuse them before they upload, not after.
+  if (req.params.songId && (await storedConfig(band, req.params.songId)) === null) {
+    await requireRoom(band, req.actor, 'song');
+  }
+  await requireRoom(band, req.actor, 'storage');
 }
 
 /** `POST /api/r2/presign` names its band in the body. */

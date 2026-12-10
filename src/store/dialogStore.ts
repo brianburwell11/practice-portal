@@ -25,11 +25,21 @@ interface PendingConfirm extends ConfirmOptions {
   resolve: (ok: boolean) => void;
 }
 
+/** A band out of hours on its plan: what was being added was refused (`OutOfRoomDialog`). */
+export interface OutOfRoom {
+  /** The band's id as API paths use it. */
+  bandId: string;
+  /** The server said this person can add hours (the Owner, or a site admin on support). */
+  owner: boolean;
+}
+
 interface DialogState {
   toasts: Toast[];
   pending: PendingConfirm | null;
+  outOfRoom: OutOfRoom | null;
   dismissToast: (id: number) => void;
   settleConfirm: (ok: boolean) => void;
+  closeOutOfRoom: () => void;
 }
 
 const TOAST_MS = 5000;
@@ -38,6 +48,8 @@ let nextId = 1;
 export const useDialogStore = create<DialogState>((set, get) => ({
   toasts: [],
   pending: null,
+  outOfRoom: null,
+  closeOutOfRoom: () => set({ outOfRoom: null }),
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
   settleConfirm: (ok) => {
     get().pending?.resolve(ok);
@@ -62,4 +74,9 @@ export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
 /** The common case: unsaved edits, about to be thrown away. */
 export function confirmDiscard(message = 'You have unsaved changes.'): Promise<boolean> {
   return confirmDialog({ title: 'Discard changes?', message, confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true });
+}
+
+/** Say the band is out of hours. Several refusals at once (a batch of stems) show one dialog. */
+export function showOutOfRoom(info: OutOfRoom): void {
+  useDialogStore.setState({ outOfRoom: info });
 }

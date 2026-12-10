@@ -1,12 +1,14 @@
 import { useDialogStore } from '../../store/dialogStore';
 import { Modal } from './Modal';
+import { OutOfRoomDialog } from '../billing/OutOfRoomDialog';
 
-/** Renders `confirmDialog()` and `toast()`. Mounted once, in main.tsx. */
+/** Renders `confirmDialog()`, `toast()` and `showOutOfRoom()`. Mounted once, in main.tsx. */
 export function DialogHost() {
   const { toasts, pending, dismissToast, settleConfirm } = useDialogStore();
 
   return (
     <>
+      <OutOfRoomDialog />
       {pending && (
         <Modal onClose={() => settleConfirm(false)} title={pending.title} zClassName="z-[70]">
           {pending.message && <p className="text-sm text-gray-300">{pending.message}</p>}

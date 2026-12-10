@@ -26,6 +26,7 @@ import { StemColorPicker } from './StemColorPicker';
 import { MixerOrderEditor, shouldShowMixerOrderEditor } from './components/MixerOrderEditor';
 import { confirmDiscard, toast } from '../store/dialogStore';
 import { fetchDoc, saveDoc } from '../utils/docRevs';
+import { reportLimit } from '../utils/planLimit';
 import { onlineOrSay } from '../offline/connectivity';
 
 const groupColors = [
@@ -368,6 +369,7 @@ export default function EditSongPage() {
           });
           if (!presignRes.ok) {
             const err = await presignRes.json().catch(() => ({}));
+            reportLimit('/api/r2/presign', presignRes.status, err, currentBand.id);
             throw new Error(err.error ?? 'Sheet music presign failed');
           }
           const { urls, contentTypes } = (await presignRes.json()) as {

@@ -2,8 +2,9 @@
 /**
  * Usage pricing against a migrated in-process Postgres (PGlite), with Stripe
  * and email stubbed: hours of music from song lengths, the quantity sync to
- * Stripe (no proration, an email when it goes up), and the limits a usage
- * band meets (the Owner's cap and the storage backstop).
+ * Stripe (the plan's hours, growing only when the Owner lets it, no
+ * proration), the emails to the Owner, and the limits a usage band meets (its
+ * hours and the storage backstop).
  */
 import { PGlite } from '@electric-sql/pglite';
 import { citext } from '@electric-sql/pglite/contrib/citext';
@@ -25,8 +26,9 @@ vi.mock('../email', async (original) => ({
 }));
 
 const { setStripeForTests } = await import('./stripe');
-const { audioSeconds, flushUsageSyncs, scheduleUsageSync, syncUsageQuantity, USAGE } = await import('./usage');
+const { audioSeconds, flushUsageSyncs, planHours, scheduleUsageSync, syncUsageQuantity, USAGE } = await import('./usage');
 const { requireRoom } = await import('./entitlements');
+const { limitStorage } = await import('./limits');
 const { bandByLegacyId } = await import('../auth/can');
 
 let quantity = 1;
@@ -105,40 +107,82 @@ describe('hours of music', () => {
   });
 });
 
+describe('plan hours', () => {
+  it('is the hours chosen, or what Stripe bills before one was chosen', () => {
+    expect(planHours({ planHours: 3, hoursCap: null, billedHours: 2 }, 0)).toEqual({ plan: 3, limit: 3, quantity: 3, growing: false });
+    expect(planHours({ planHours: null, hoursCap: null, billedHours: 2 }, 0)).toMatchObject({ plan: 2, limit: 2 });
+    expect(planHours(undefined, 2.5 * 3600)).toMatchObject({ plan: 3, limit: 3 });
+  });
+
+  it('bills the plan’s hours however little music there is', () => {
+    expect(planHours({ planHours: 4, hoursCap: null, billedHours: 4 }, 600).quantity).toBe(4);
+  });
+
+  it('grows between the plan and the ceiling when the Owner lets it', () => {
+    const row = { planHours: 2, hoursCap: 5, billedHours: 2 };
+    expect(planHours(row, 3600)).toEqual({ plan: 2, limit: 5, quantity: 2, growing: true });
+    expect(planHours(row, 3.2 * 3600).quantity).toBe(4);
+    expect(planHours(row, 9 * 3600).quantity).toBe(5);
+    // A ceiling at or under the plan isn't growing.
+    expect(planHours({ planHours: 3, hoursCap: 3, billedHours: 3 }, 0)).toMatchObject({ limit: 3, growing: false });
+  });
+});
+
 describe('quantity sync', () => {
-  it('sets Stripe’s quantity to the whole hours, with no proration, and records it', async () => {
-    const b = await newBand();
-    for (let i = 0; i < 30; i++) await song(b.id, 5); // 2.5 hours
+  it('sets Stripe’s quantity to the plan’s hours, with no proration, and records it', async () => {
+    const b = await newBand({ planHours: 3 });
+    await song(b.id, 20);
     expect(await syncUsageQuantity(b.id)).toEqual({ from: 1, to: 3 });
     expect(stub.subscriptionItems.update).toHaveBeenCalledWith('si_u', { quantity: 3, proration_behavior: 'none' });
     const [row] = await testDb.select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, b.id));
     expect(row).toMatchObject({ billedHours: 3, amountCents: 1197 });
   });
 
-  it('emails the Owner when the bill goes up, and not when it goes down', async () => {
-    const b = await newBand();
-    for (let i = 0; i < 30; i++) await song(b.id, 5);
+  it('doesn’t grow with the music unless the Owner turned growing on', async () => {
+    const b = await newBand({ planHours: 1 });
+    for (let i = 0; i < 30; i++) await song(b.id, 5); // 2.5 hours, over the plan
+    expect(await syncUsageQuantity(b.id)).toBeNull();
+    expect(quantity).toBe(1);
+  });
+
+  it('records the plan’s hours on a row from before they were chosen', async () => {
+    const b = await newBand({ planHours: null, billedHours: 2 });
+    quantity = 2;
     await syncUsageQuantity(b.id);
-    expect(sent).toHaveLength(1);
-    expect(sent[0].to).toBe('owner@example.com');
-    expect(sent[0].subject).toBe(`Band ${b.legacyId}’s plan goes up to $11.97 a month`);
-    expect(sent[0].text).toContain('renews on April 1, 2027 at $11.97 a month');
-    expect(sent[0].text).not.toMatch(/—/);
+    const [row] = await testDb.select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, b.id));
+    expect(row.planHours).toBe(2);
+  });
+
+  it('growing: emails the Owner when the bill goes up, and not when it goes down', async () => {
+    const b = await newBand({ planHours: 1, hoursCap: 10, hoursWarnedLimit: 10 });
+    for (let i = 0; i < 30; i++) await song(b.id, 5);
+    expect(await syncUsageQuantity(b.id)).toEqual({ from: 1, to: 3 });
+    const up = sent.filter((e) => e.subject.includes('goes up'));
+    expect(up).toHaveLength(1);
+    expect(up[0].to).toBe('owner@example.com');
+    expect(up[0].subject).toBe(`Band ${b.legacyId}’s plan goes up to $11.97 a month`);
+    expect(up[0].text).toContain('renews on April 1, 2027 at $11.97 a month');
+    expect(up[0].text).not.toMatch(/—/);
 
     await testDb.update(schema.song).set({ deletedAt: new Date() }).where(eq(schema.song.bandId, b.id));
     expect(await syncUsageQuantity(b.id)).toEqual({ from: 3, to: 1 });
-    expect(sent).toHaveLength(1);
+    expect(sent.filter((e) => e.subject.includes('goes up'))).toHaveLength(1);
+  });
+
+  it('sends no price email when the Owner changed the hours themselves', async () => {
+    const b = await newBand({ planHours: 4 });
+    expect(await syncUsageQuantity(b.id, { notify: false })).toEqual({ from: 1, to: 4 });
+    expect(sent).toHaveLength(0);
   });
 
   it('calls Stripe only to read when nothing changed', async () => {
-    const b = await newBand();
+    const b = await newBand({ planHours: 1 });
     expect(await syncUsageQuantity(b.id)).toBeNull();
     expect(stub.subscriptionItems.update).not.toHaveBeenCalled();
   });
 
   it('keeps a discount’s share when the price changes', async () => {
-    const b = await newBand({ amountCents: 449 }); // 25% off $5.99
-    for (let i = 0; i < 30; i++) await song(b.id, 5);
+    const b = await newBand({ amountCents: 449, planHours: 3 }); // 25% off $5.99
     await syncUsageQuantity(b.id);
     const [row] = await testDb.select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, b.id));
     expect(row.amountCents).toBe(Math.round(1197 * (449 / 599)));
@@ -156,7 +200,7 @@ describe('quantity sync', () => {
   it('batches changes: one sync per band, a minute after the last', async () => {
     vi.useFakeTimers();
     try {
-      const b = await newBand();
+      const b = await newBand({ planHours: 1, hoursCap: 5 });
       await song(b.id, 90);
       for (let i = 0; i < 5; i++) scheduleUsageSync(b.id);
       expect(stub.subscriptions.retrieve).not.toHaveBeenCalled();
@@ -169,17 +213,58 @@ describe('quantity sync', () => {
   });
 });
 
-describe('limits on the usage plan', () => {
-  it('has no hours limit of its own', async () => {
-    const b = await newBand();
-    await song(b.id, 600);
-    const band = await bandByLegacyId(b.legacyId!);
-    expect(await code(requireRoom(band, people.owner, 'song'))).toBe('ok');
-    expect(await code(requireRoom(band, people.owner, 'storage'))).toBe('ok');
+describe('the “almost out of room” email', () => {
+  const warnings = () => sent.filter((e) => /out of room/.test(e.subject));
+
+  it('goes to the Owner once at 80% of the plan’s hours, and again only for a new limit', async () => {
+    const b = await newBand({ planHours: 2, billedHours: 2 });
+    quantity = 2;
+    await song(b.id, 90); // 75%
+    await syncUsageQuantity(b.id);
+    expect(warnings()).toHaveLength(0);
+
+    await song(b.id, 6); // 80%
+    await syncUsageQuantity(b.id);
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]).toMatchObject({ to: 'owner@example.com', subject: `Band ${b.legacyId} is almost out of room for music` });
+    expect(warnings()[0].text).toContain('has used 1.6 hours of the 2 hours of music on its plan');
+    expect(warnings()[0].text).not.toMatch(/—/);
+
+    await song(b.id, 5);
+    await syncUsageQuantity(b.id);
+    expect(warnings()).toHaveLength(1);
+
+    // More hours, nearly full again: a new warning.
+    await testDb.update(schema.bandSubscription).set({ planHours: 3 }).where(eq(schema.bandSubscription.bandId, b.id));
+    await song(b.id, 45);
+    await syncUsageQuantity(b.id);
+    expect(warnings()).toHaveLength(2);
   });
 
-  it('stops new songs at the Owner’s cap, and stems only once over it', async () => {
-    const b = await newBand({ hoursCap: 2 });
+  it('says when the band is full, and warns again after it drops back under', async () => {
+    const b = await newBand({ planHours: 1 });
+    await song(b.id, 60);
+    await syncUsageQuantity(b.id);
+    expect(warnings()[0].subject).toBe(`Band ${b.legacyId} is out of room for music`);
+
+    await testDb.update(schema.song).set({ deletedAt: new Date() }).where(eq(schema.song.bandId, b.id));
+    await syncUsageQuantity(b.id);
+    await song(b.id, 50);
+    await syncUsageQuantity(b.id);
+    expect(warnings()).toHaveLength(2);
+  });
+
+  it('measures against the ceiling when the plan grows', async () => {
+    const b = await newBand({ planHours: 1, hoursCap: 4 });
+    await song(b.id, 150); // past the plan, 62% of the ceiling
+    await syncUsageQuantity(b.id);
+    expect(warnings()).toHaveLength(0);
+  });
+});
+
+describe('limits on the usage plan', () => {
+  it('stops new songs once the plan’s hours are full, and stems only once over them', async () => {
+    const b = await newBand({ planHours: 2 });
     const band = await bandByLegacyId(b.legacyId!);
     await song(b.id, 119);
     expect(await code(requireRoom(band, people.owner, 'song'))).toBe('ok');
@@ -191,8 +276,46 @@ describe('limits on the usage plan', () => {
     expect(await code(requireRoom(band, people.owner, 'storage'))).toBe('hours');
   });
 
+  it('tells the Owner to add hours, and anyone else to ask the Owner', async () => {
+    const b = await newBand({ planHours: 1 });
+    const band = await bandByLegacyId(b.legacyId!);
+    await song(b.id, 60);
+    const err = async (who: Actor) => {
+      try {
+        await requireRoom(band, who, 'song');
+      } catch (e) {
+        return e as { message: string; extra?: Record<string, unknown> };
+      }
+      throw new Error('not refused');
+    };
+    const owner = await err(people.owner);
+    expect(owner.message).toContain('Add hours in Plan & Billing');
+    expect(owner.extra).toMatchObject({ code: 'hours', limit: 1, owner: true });
+    const member = await err(people.member);
+    expect(member.message).toBe('This band is out of room for music. Request an upgraded plan from the band’s Owner.');
+    expect(member.extra).toMatchObject({ code: 'hours', owner: false });
+  });
+
+  it('refuses uploads for a song not saved yet once full, before any stems go up', async () => {
+    const b = await newBand({ planHours: 1 });
+    await song(b.id, 60, { mediaPrefix: `${b.legacyId}/songs/kept` });
+    const upload = (songId: string, who = people.owner) => limitStorage({ params: { bandId: b.legacyId!, songId }, actor: who });
+    expect(await code(upload('kept'))).toBe('ok');
+    expect(await code(upload('brand-new'))).toBe('hours');
+    expect(await code(upload('brand-new', people.member))).toBe('hours');
+  });
+
+  it('lets a growing plan keep music up to its ceiling', async () => {
+    const b = await newBand({ planHours: 1, hoursCap: 3 });
+    const band = await bandByLegacyId(b.legacyId!);
+    await song(b.id, 170);
+    expect(await code(requireRoom(band, people.owner, 'song'))).toBe('ok');
+    await song(b.id, 10);
+    expect(await code(requireRoom(band, people.owner, 'song'))).toBe('hours');
+  });
+
   it('holds storage to the backstop per hour, plus an hour of headroom', async () => {
-    const b = await newBand();
+    const b = await newBand({ planHours: 2 });
     const band = await bandByLegacyId(b.legacyId!);
     await song(b.id, 60);
     await testDb.update(schema.band).set({ storageBytes: 2 * USAGE.backstopBytesPerHour - 1 }).where(eq(schema.band.id, b.id));

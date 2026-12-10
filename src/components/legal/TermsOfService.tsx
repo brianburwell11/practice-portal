@@ -56,9 +56,9 @@ export function TermsOfService() {
         </SubSection>
 
         <SubSection title="The Paid plan">
-          <p>Our Paid plan is priced by the hours of music a band keeps: the total length of its songs, however many stems each one has. The price includes a first hour, and each further whole hour, or part of one, costs more, at the rates on the band’s Plan &amp; Billing page. Prices are in US dollars.</p>
+          <p>Our Paid plan is priced by hours of music: the total length of a band’s songs, however many stems each one has. The Owner chooses how many hours the plan has. The price includes a first hour, and each further hour costs more, at the rates on the band’s Plan &amp; Billing page. A part of an hour of music counts as a whole one. Prices are in US dollars.</p>
           <p>The plan includes the whole band, up to 50 members as a fair-use limit; if your band needs more, email us. Guests never count as members. To keep storage fair, a band can keep up to about 2 GB of audio for each hour of music; if yours needs more, email us.</p>
-          <p>The Owner can set a spending limit, in hours of music, in Plan &amp; Billing, so the price can’t go past what they expect. A band at its limit keeps everything, but can’t add new songs until the limit is raised or songs are deleted.</p>
+          <p>A band can keep as much music as its plan’s hours. A band that has used them all keeps everything, but can’t add new songs until the Owner adds hours or songs are deleted. The Owner can instead let the plan grow automatically, up to a number of hours they choose.</p>
           <p>A free period we give a band may be on one of our sized plans, Starter, Standard or Pro, which hold a set amount of audio instead. The band keeps that plan’s limits until the free period ends.</p>
         </SubSection>
 
@@ -69,7 +69,7 @@ export function TermsOfService() {
 
         <SubSection title="Renewal and canceling">
           <p>A paid plan renews automatically, every month or every year, whichever you chose, until you cancel. The Paid plan is monthly. Each renewal is charged to the card on file at the start of the new period. Before you pay, Plan &amp; Billing shows the price, how often the plan renews and how to cancel, and asks you to agree to it.</p>
-          <p>On the Paid plan, each renewal charges for the whole hours of music the band keeps on that day. Adding songs during a month doesn’t charge anything extra until the next renewal, and deleting songs lowers the next one. When the hours go up, we email the Owner the new monthly price before the renewal that charges it.</p>
+          <p>On the Paid plan, each renewal charges for the hours on the plan that day. Hours the Owner adds during a month can be used right away and are charged from the next renewal; nothing extra is charged before then. If the plan grows automatically, each renewal charges for the whole hours of music the band keeps that day, never fewer than the plan’s hours, and when they go up we email the Owner the new monthly price before the renewal that charges it.</p>
           <p>We’ll email you a reminder before a yearly plan renews.</p>
           <p>You can cancel online at any time, without contacting us: open Plan &amp; Billing and choose Manage billing. Canceling stops the next renewal. The plan stays on until the end of the time you’ve paid for (see “Refunds” for yearly plans), and then the band moves to the Free plan.</p>
         </SubSection>

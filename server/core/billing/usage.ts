@@ -7,16 +7,18 @@
  * "Hours of music" is the sum of each song's length (`config.durationSeconds`),
  * whatever its number of stems, rounded up to whole hours. In Stripe it's one
  * graduated, licensed Price (`band_hours_monthly`), and the subscription item's
- * quantity is the band's whole hours. We set the quantity whenever the library
- * changes, with no proration, so each renewal bills the hours kept on that day,
- * in advance. Our database is the source of truth for the hours; Stripe's
- * quantity follows it.
+ * quantity is the hours the Owner chose (`plan_hours`), bought ahead. The band
+ * can keep up to that much music; when it's full, the Owner adds hours. If
+ * the Owner turns on "grow automatically, up to N hours" (`hours_cap`), the
+ * quantity follows the hours kept, between the two. Changes are never
+ * prorated: each renewal bills the quantity on that day, in advance. Our
+ * database is the source of truth; Stripe's quantity follows it.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
-import { emailLinkOrigin, escapeHtml, htmlEmail, sendEmailLater } from '../email';
+import { emailLinkOrigin, emailText, escapeHtml, htmlEmail, sendEmailLater } from '../email';
 import { billingEnabled, stripe } from './stripe';
 import { USAGE_TIER } from './tiers';
 
@@ -113,34 +115,70 @@ export function isLiveUsage(row: Pick<SubscriptionRow, 'tierId' | 'status' | 'st
   return !!row?.stripeSubscriptionId && row.tierId === USAGE_TIER && LIVE.has(row.status);
 }
 
+/** Share of the limit at which the Owner gets a warning email. */
+export const WARN_AT = 0.8;
+
+/**
+ * The Owner's choices, as numbers. `plan`: the hours each renewal charges for
+ * at least. `limit`: the most the band may keep (the plan, or the "grow up
+ * to" ceiling). `quantity`: what Stripe should bill at the next renewal for
+ * this much music.
+ */
+export interface PlanHours {
+  plan: number;
+  limit: number;
+  quantity: number;
+  growing: boolean;
+}
+
+export function planHours(row: Pick<SubscriptionRow, 'planHours' | 'hoursCap' | 'billedHours'> | undefined, seconds: number): PlanHours {
+  const used = billedHours(seconds);
+  // A row from before the Owner chose hours: what Stripe bills, or what it keeps.
+  const plan = Math.max(1, row?.planHours ?? row?.billedHours ?? used);
+  const growing = row?.hoursCap != null && row.hoursCap > plan;
+  const limit = growing ? row!.hoursCap! : plan;
+  const quantity = growing ? Math.min(limit, Math.max(plan, used)) : plan;
+  return { plan, limit, quantity, growing };
+}
+
 export interface QuantityChange {
   from: number;
   to: number;
 }
 
 /**
- * Set the band's Stripe quantity to its whole hours now, if it differs. No
- * proration: the next renewal bills the new quantity. Records it on our row,
- * and when it went up, emails the Owner the new monthly price.
+ * Bring the band's Stripe quantity in line with the Owner's choices and the
+ * music it keeps, if it differs. No proration: the next renewal bills the new
+ * quantity. Records it on our row. When it grew on its own (the Owner chose
+ * to grow automatically), emails the Owner the new monthly price. Also sends
+ * the "close to the limit" email, once per limit.
+ *
+ * `notify: false` when the Owner changed it themselves on the billing page.
  */
-export async function syncUsageQuantity(bandId: string): Promise<QuantityChange | null> {
+export async function syncUsageQuantity(bandId: string, { notify = true } = {}): Promise<QuantityChange | null> {
   if (!billingEnabled()) return null;
   const [row] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, bandId));
   if (!row || !isLiveUsage(row)) return null;
-  const hours = billedHours(await audioSeconds(bandId));
+  const seconds = await audioSeconds(bandId);
+  const hours = planHours(row, seconds);
+  await warnNearLimit(bandId, row, seconds, hours.limit, notify);
   const sub = await stripe().subscriptions.retrieve(row.stripeSubscriptionId!);
   const item = sub.items.data[0];
   if (!item) return null;
   const from = item.quantity ?? 1;
-  if (from !== hours) {
-    await stripe().subscriptionItems.update(item.id, { quantity: hours, proration_behavior: 'none' });
+  const to = hours.quantity;
+  if (from !== to) {
+    await stripe().subscriptionItems.update(item.id, { quantity: to, proration_behavior: 'none' });
   }
   await db().update(schema.bandSubscription)
-    .set({ billedHours: hours, amountCents: discounted(row, usagePriceCents(hours)), updatedAt: new Date() })
+    .set({
+      billedHours: to, amountCents: discounted(row, usagePriceCents(to)), updatedAt: new Date(),
+      ...(row.planHours === null ? { planHours: hours.plan } : {}),
+    })
     .where(eq(schema.bandSubscription.bandId, bandId));
-  if (from === hours) return null;
-  if (hours > from) await emailHoursUp(bandId, row, from, hours);
-  return { from, to: hours };
+  if (from === to) return null;
+  if (to > from && notify) await emailHoursUp(bandId, row, from, to);
+  return { from, to };
 }
 
 /** Keep a discount's share when the price changes: the same fraction off. */
@@ -150,25 +188,84 @@ function discounted(row: SubscriptionRow, fullCents: number): number {
   return Math.round(fullCents * (row.amountCents / before));
 }
 
-async function emailHoursUp(bandId: string, row: SubscriptionRow, from: number, to: number): Promise<void> {
+/** The Owner's email, and the band's name and billing link, for the emails below. */
+export async function ownerContact(bandId: string): Promise<{ name: string; email: string; link: string } | null> {
   const [b] = await db().select({ name: schema.band.name, slug: schema.band.slug, email: schema.appUser.email })
     .from(schema.band).innerJoin(schema.appUser, eq(schema.appUser.id, schema.band.ownerUserId))
     .where(eq(schema.band.id, bandId));
-  if (!b) return;
-  const link = `${emailLinkOrigin('https://practiceportal.app')}/${b.slug}/billing`;
+  if (!b) return null;
+  return {
+    name: emailText(b.name, 'Your band'),
+    email: b.email,
+    link: `${emailLinkOrigin('https://practiceportal.app')}/${encodeURIComponent(b.slug)}/billing`,
+  };
+}
+
+/** "45 minutes", "1 hour", "2.5 hours": music kept, for emails. */
+export function musicLength(seconds: number): string {
+  if (seconds < 3600) {
+    const m = Math.max(1, Math.round(seconds / 60));
+    return m === 1 ? '1 minute' : `${m} minutes`;
+  }
+  const h = Math.round((seconds / 3600) * 10) / 10;
+  return h === 1 ? '1 hour' : `${h} hours`;
+}
+
+const hoursWord = (n: number) => (n === 1 ? '1 hour' : `${n} hours`);
+
+/**
+ * Email the Owner once when the band reaches `WARN_AT` of its limit. Sent
+ * again only for a new limit, or after the band drops back under the mark.
+ * Not for a limit the Owner just set themselves (`notify: false`).
+ */
+async function warnNearLimit(bandId: string, row: SubscriptionRow, seconds: number, limit: number, notify: boolean): Promise<void> {
+  const near = seconds >= limit * 3600 * WARN_AT;
+  if (!near) {
+    if (row.hoursWarnedLimit !== null) {
+      await db().update(schema.bandSubscription).set({ hoursWarnedLimit: null })
+        .where(eq(schema.bandSubscription.bandId, bandId));
+    }
+    return;
+  }
+  if (row.hoursWarnedLimit === limit) return;
+  await db().update(schema.bandSubscription).set({ hoursWarnedLimit: limit })
+    .where(eq(schema.bandSubscription.bandId, bandId));
+  // The Owner just chose this limit on the billing page, which shows how full it is.
+  if (!notify) return;
+  const o = await ownerContact(bandId);
+  if (!o) return;
+  const full = seconds >= limit * 3600;
+  const lines = [
+    full
+      ? `${o.name} has used all ${hoursWord(limit)} of music on its plan, so no new songs can be added.`
+      : `${o.name} has used ${musicLength(seconds)} of the ${hoursWord(limit)} of music on its plan.`
+        + ' Once it’s full, no new songs can be added.',
+    `To make room, add hours in Plan & Billing (${usd(USAGE.perHourCents)} a month each, or ${usd(USAGE.afterCents)} past ${hoursWord(USAGE.breakAtHours)}), or delete songs the band no longer needs.`,
+  ];
+  sendEmailLater({
+    to: o.email,
+    subject: full ? `${o.name} is out of room for music` : `${o.name} is almost out of room for music`,
+    text: `${lines.join('\n\n')}\n\n${o.link}`,
+    html: htmlEmail(lines.map(escapeHtml), { label: 'Open Plan & Billing', url: o.link }),
+  });
+}
+
+async function emailHoursUp(bandId: string, row: SubscriptionRow, from: number, to: number): Promise<void> {
+  const o = await ownerContact(bandId);
+  if (!o) return;
   const when = row.currentPeriodEnd
     ? row.currentPeriodEnd.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
     : 'the next renewal';
   const price = usd(usagePriceCents(to));
   const lines = [
-    `${b.name} now keeps ${to} hours of music (it was ${from}), so its plan renews on ${when} at ${price} a month, plus any sales tax.`,
-    `Deleting songs before then lowers it again. You can also set a limit on hours in Plan & Billing.`,
+    `${o.name} grew to ${to} hours of music (it was ${from}), so its plan renews on ${when} at ${price} a month, plus any sales tax.`,
+    'Deleting songs before then lowers it again. You can change how far it grows in Plan & Billing.',
   ];
   sendEmailLater({
-    to: b.email,
-    subject: `${b.name}’s plan goes up to ${price} a month`,
-    text: `${lines.join(' ')} ${link}`,
-    html: htmlEmail(lines.map(escapeHtml), { label: 'Open Plan & Billing', url: link }),
+    to: o.email,
+    subject: `${o.name}’s plan goes up to ${price} a month`,
+    text: `${lines.join(' ')} ${o.link}`,
+    html: htmlEmail(lines.map(escapeHtml), { label: 'Open Plan & Billing', url: o.link }),
   });
 }
 

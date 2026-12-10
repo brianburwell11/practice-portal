@@ -24,7 +24,7 @@ import { r2StorageBytes } from '../r2';
 import type { Actor } from '../types';
 import { billingEnabled } from './stripe';
 import { FREE_TIER, TIERS, USAGE_TIER, type TierId } from './tiers';
-import { audioSeconds, usageStorageLimit } from './usage';
+import { audioSeconds, planHours, usageStorageLimit } from './usage';
 
 export type PlanState = 'paid' | 'grace' | 'comp' | 'free' | 'unpaid';
 
@@ -188,7 +188,7 @@ const hoursText = (h: number) => (h === 1 ? '1 hour' : `${h} hours`);
 
 /** 402: the band is at a limit. The message says what to do, to the Owner or to everyone else. */
 export class LimitReached extends HttpError {
-  constructor(message: string, extra: { code: string; limit?: number; used?: number }) {
+  constructor(message: string, extra: { code: string; limit?: number; used?: number; owner?: boolean }) {
     super(402, message, extra);
   }
 }
@@ -214,21 +214,22 @@ export async function requireRoom(band: BandRef, actor: Actor | undefined, kind:
   const tier = TIERS[ent.tierId];
   const planName = `the ${tier.name} plan`;
 
-  // The usage plan has no size: it's priced by the hours kept. What stops it
-  // is the Owner's own cap on hours, and a storage backstop per hour.
+  // The usage plan is sized by the hours the Owner bought (or lets it grow
+  // to), plus a storage backstop per hour. A comp on the usage tier has no
+  // subscription row, so no hours limit.
   if (ent.tierId === USAGE_TIER) {
     if (kind !== 'song' && kind !== 'storage') return requireMembers(band, kind, tier.members, planName, isOwner ? 'Remove a member or an open invite to add someone new.' : ask, now);
     const seconds = await audioSeconds(band.id);
-    const [row] = await db().select({ cap: schema.bandSubscription.hoursCap }).from(schema.bandSubscription)
+    const [row] = await db().select().from(schema.bandSubscription)
       .where(eq(schema.bandSubscription.bandId, band.id));
-    const cap = row?.cap ?? null;
-    // A new song needs room under the cap; stems for songs already kept are
-    // only refused once the band is over it, so it can finish what's there.
-    if (cap !== null && (kind === 'song' ? seconds >= cap * 3600 : seconds > cap * 3600)) {
+    const limit = row && ent.state !== 'comp' ? planHours(row, seconds).limit : null;
+    // A new song needs room under the limit; stems for songs already kept
+    // are only refused once the band is over it, so it can finish what's there.
+    if (limit !== null && (kind === 'song' ? seconds >= limit * 3600 : seconds > limit * 3600)) {
       throw new LimitReached(isOwner
-        ? `This band has reached the ${hoursText(cap)} of music you set as its limit. Raise or remove the limit in Plan & Billing, or delete a song, to add more.`
-        : `This band has reached the limit on hours of music its Owner set. Ask the band’s Owner to raise it.`,
-      { code: 'hours', limit: cap, used: Math.round(seconds / 36) / 100 });
+        ? `This band has used all ${hoursText(limit)} of music on its plan. Add hours in Plan & Billing, or delete a song, to add more.`
+        : 'This band is out of room for music. Request an upgraded plan from the band’s Owner.',
+      { code: 'hours', limit, used: Math.round(seconds / 36) / 100, owner: isOwner });
     }
     if (kind === 'storage') {
       const used = await storageBytes(band.id);

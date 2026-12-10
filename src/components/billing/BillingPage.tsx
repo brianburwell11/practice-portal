@@ -29,6 +29,8 @@ interface Plan extends TierView {
     /** The first period with a promotion link's deal, when it applies to this plan. */
     dealAmountCents: number | null;
     consentText: string;
+    /** The paid plan: each number of hours a band can start with, priced, with its exact sentence. */
+    hourOptions: { hours: number; amountCents: number; dealAmountCents: number | null; consentText: string }[] | null;
   }[];
 }
 
@@ -74,8 +76,15 @@ interface Billing {
     priceCents: number;
     /** On the paid plan: the hours Stripe has, which the next renewal charges for. */
     subscribed: number | null;
-    /** The Owner's limit on hours, if set. */
-    cap: number | null;
+    /** On the paid plan: the hours the Owner chose. */
+    plan: number | null;
+    /** On the paid plan: the most music the band may keep, in hours. */
+    limit: number | null;
+    /** "Grow automatically, up to": null when it doesn't grow. */
+    growTo: number | null;
+    /** The hours a band can start with at checkout. */
+    offer: { min: number; max: number; suggested: number };
+    maxHours: number;
     rates: { baseCents: number; includedHours: number; perHourCents: number; breakAtHours: number; afterCents: number };
     rateText: string;
   };
@@ -134,6 +143,8 @@ export function BillingPage() {
   const [checkingCode, setCheckingCode] = useState(false);
   const [agreeRenewal, setAgreeRenewal] = useState(false);
   const [confirmAdult, setConfirmAdult] = useState(false);
+  // The hours to start the paid plan with (null: the suggestion).
+  const [startHours, setStartHours] = useState<number | null>(null);
   const returned = useRef(false);
   // A promotion link (`?code=GIGSEASON`): kept for the whole visit.
   const [promoCode, setPromoCode] = useState(() => params.get('code'));
@@ -196,7 +207,15 @@ export function BillingPage() {
   const live = !!sub && LIVE.has(sub.status);
   // The one plan on sale, priced monthly. Missing only while it's off sale.
   const offer = billing.plans.find((p) => p.usage);
-  const offerPrice = offer?.prices.find((x) => x.interval === 'month');
+  const monthPrice = offer?.prices.find((x) => x.interval === 'month');
+  const startAt = Math.min(billing.hours.offer.max, Math.max(billing.hours.offer.min, startHours ?? billing.hours.offer.suggested));
+  // The price, deal and sentence for the hours picked: the server's own, so checkout records what was shown.
+  const offerPrice = monthPrice?.hourOptions?.find((o) => o.hours === startAt) ?? monthPrice;
+  const pickHours = (n: number) => {
+    setStartHours(n);
+    // A new sentence needs a new tick.
+    setAgreeRenewal(false);
+  };
 
   const choosePlan = async () => {
     if (!offer || !offerPrice) return;
@@ -204,7 +223,7 @@ export function BillingPage() {
     setError(null);
     try {
       const { url } = await post<{ url: string }>(`${base}/checkout`, {
-        tierId: offer.tierId, interval: 'month', agreeRenewal, confirmAdult,
+        tierId: offer.tierId, interval: 'month', agreeRenewal, confirmAdult, hours: startAt,
         ...(billing.deal ? { promotionCode: billing.deal.code } : {}),
       });
       window.location.assign(url);
@@ -281,11 +300,11 @@ export function BillingPage() {
     }
   };
 
-  const saveCap = async (hours: number | null) => {
+  const saveHours = async (hours: number, growTo: number | null) => {
     setBusy(true);
     setError(null);
     try {
-      setBilling(await post<Billing>(`${base}/hours-cap`, { hours }));
+      setBilling(await post<Billing>(`${base}/hours`, { hours, growTo }));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -351,12 +370,12 @@ export function BillingPage() {
         )}
         <Card
           title={billing.tier.usage ? 'Your bill' : 'Usage'}
-          note={billing.tier.usage ? 'You pay for the total length of your songs, rounded up to the next hour. Each renewal charges for the hours the band keeps that day.' : undefined}
+          note={billing.tier.usage ? 'You pay for the hours of music on your plan. Each renewal charges for the hours on the plan that day.' : undefined}
         >
           <Usage billing={billing} />
         </Card>
         <div className={billing.tier.usage ? 'grid items-stretch gap-6 md:grid-cols-2' : 'contents'}>
-        {billing.tier.usage && <HoursPanel billing={billing} busy={busy} onSave={saveCap} />}
+        {billing.tier.usage && <HoursPanel key={`${billing.hours.plan}-${billing.hours.growTo}`} billing={billing} busy={busy} onSave={saveHours} />}
         <Card title="Payment">
           <div className="space-y-2">
             <button onClick={manage} disabled={busy} className={PRIMARY_BUTTON}>
@@ -505,7 +524,7 @@ export function BillingPage() {
         <div className="space-y-2">
           <h2 id="upgrade-title" className="text-xl font-semibold text-gray-100 text-balance sm:text-2xl">Upgrade to the Paid plan</h2>
           <p className="text-gray-300 max-w-prose">
-            Add all the songs you need and bring your whole band. You pay only for the hours of music you keep.
+            Bring your whole band. Pick the hours of music you need, and add more any time.
           </p>
         </div>
 
@@ -530,9 +549,8 @@ export function BillingPage() {
               <span className="text-gray-400">a month, plus tax</span>
             </div>
             <p className="text-sm text-gray-400">
-              {billing.hours.seconds > 0
-                ? `For the ${musicLength(billing.hours.seconds)} ${band.name} keeps now`
-                : `The starting price, which includes up to ${hoursWord(billing.hours.rates.includedHours)} of music`}
+              {`For ${hoursWord(startAt)} of music`}
+              {billing.hours.seconds > 0 ? `. ${band.name} keeps ${musicLength(billing.hours.seconds)} now` : ''}
               {people >= 2 ? `, about ${usd(Math.round(monthly / people))} a person for your ${people} members` : ''}.
               {offerPrice.dealAmountCents !== null && billing.deal && !billing.deal.forever
                 ? <span className="text-emerald-300"> {capitalize(billing.deal.month)}, then {usd(offerPrice.amountCents)} a month.</span>
@@ -545,9 +563,14 @@ export function BillingPage() {
 
         <div className="grid gap-8 md:grid-cols-[3fr_2fr] lg:gap-12">
           <div className="space-y-5">
-            <HoursBar hours={billing.hours} />
+            <HoursStepper
+              label="Hours to start with"
+              value={startAt} min={billing.hours.offer.min} max={billing.hours.offer.max}
+              onChange={pickHours} disabled={busy}
+            />
+            <HoursBar seconds={billing.hours.seconds} total={startAt} rates={billing.hours.rates} />
             <PriceBreakdown
-              hours={billing.hours}
+              rates={billing.hours.rates} count={startAt}
               adjust={offerPrice?.dealAmountCents != null && billing.deal
                 ? { label: capitalize(billing.deal.month), cents: offerPrice.dealAmountCents - offerPrice.amountCents }
                 : undefined}
@@ -607,9 +630,10 @@ export function BillingPage() {
           <Question q="What counts as an hour?">
             The total length of the band’s songs, rounded up to the next whole hour. Stems and parts don’t add to it.
           </Question>
-          <Question q="What happens when we add songs?">
-            Nothing extra is charged during the month. Each renewal charges for the hours the band keeps that day, and we
-            email you before your price goes up. A spending limit keeps it from going past an amount you choose.
+          <Question q="What happens when we fill our hours?">
+            New songs wait until you add hours. We email you when the band is close, and members can ask you for more
+            with one tap. Hours you add can be used right away, and are charged from your next renewal. Or let the plan
+            grow on its own, up to a number of hours you choose.
           </Question>
           <Question q="Can we cancel?">
             Yes, any time, with nothing to fill in. Once you’re on the plan, choose Manage billing on this page and
@@ -863,9 +887,12 @@ function Usage({ billing }: { billing: Billing }) {
     // and says so.
     // A plan canceled to end at its period's end charges nothing more.
     const ending = !!sub?.cancelAtPeriodEnd;
-    const inSync = !ending && !!sub && sub.fullAmountCents === hours.priceCents && sub.amountCents !== null;
+    // The hours the next renewal charges for: Stripe's, or the plan's until it catches up.
+    const count = hours.subscribed ?? hours.plan ?? hours.billed;
+    const price = priceFor(hours.rates, count);
+    const inSync = !ending && !!sub && sub.fullAmountCents === price && sub.amountCents !== null;
     const off = inSync && sub.amountCents! < sub.fullAmountCents! ? sub.fullAmountCents! - sub.amountCents! : 0;
-    const lead = inSync ? sub!.amountCents! : hours.priceCents;
+    const lead = inSync ? sub!.amountCents! : price;
     return (
       <div className="space-y-5">
         {ending ? (
@@ -875,17 +902,17 @@ function Usage({ billing }: { billing: Billing }) {
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-3xl font-semibold tabular-nums tracking-tight text-gray-100">{usd(lead)}</span>
             <span className="text-gray-400">
-              {inSync && sub!.currentPeriodEnd ? `on ${longDate(sub!.currentPeriodEnd)}` : 'a month at today’s hours'}, plus tax
+              {inSync && sub!.currentPeriodEnd ? `on ${longDate(sub!.currentPeriodEnd)}` : 'a month'}, plus tax
             </span>
           </div>
         )}
-        <HoursBar hours={hours} />
+        <HoursBar seconds={hours.seconds} total={hours.limit ?? count} rates={hours.rates} upTo={hours.growTo !== null} />
         <PriceBreakdown
-          hours={hours}
+          rates={hours.rates} count={count}
           adjust={off ? { label: sub!.discountEndsAt ? `Discount until ${longDate(sub!.discountEndsAt)}` : 'Discount', cents: -off } : undefined}
           total={inSync
             ? { label: 'Next charge, plus tax', cents: sub!.amountCents! }
-            : { label: 'At today’s hours, plus tax', cents: hours.priceCents }}
+            : { label: 'A month, plus tax', cents: price }}
         />
       </div>
     );
@@ -923,27 +950,35 @@ function Usage({ billing }: { billing: Billing }) {
  * one segment per billed hour, so the included hour and each additional hour
  * show as their own block.
  */
-function HoursBar({ hours }: { hours: Billing['hours'] }) {
-  const total = hours.billed;
-  const usedHours = hours.seconds / 3600;
+function HoursBar({ seconds, total, rates, upTo = false }: {
+  seconds: number;
+  /** The hours the bar shows: the plan's, or how far it may grow. */
+  total: number;
+  rates: Billing['hours']['rates'];
+  /** The plan grows on its own: `total` is how far. */
+  upTo?: boolean;
+}) {
+  const usedHours = seconds / 3600;
   const segmented = total <= 12;
   const pct = Math.min(100, (usedHours / total) * 100);
-  const extra = Math.max(0, total - hours.rates.includedHours);
+  const extra = Math.max(0, total - rates.includedHours);
   return (
     <div className="space-y-2 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <span className="text-gray-100">
-          <span className="font-medium tabular-nums">{hours.seconds > 0 ? musicLength(hours.seconds) : 'No music yet'}</span>
-          <span className="text-gray-400">{hours.seconds > 0 ? ' of music' : ''}, billed as {hoursWord(total)}</span>
+          <span className="font-medium tabular-nums">{seconds > 0 ? musicLength(seconds) : 'No music yet'}</span>
+          <span className="text-gray-400"> of {upTo ? 'up to ' : ''}{hoursWord(total)}</span>
         </span>
-        <span className="text-gray-400">
-          {extra === 0 ? `${hoursWord(hours.rates.includedHours)} included` : `${hours.rates.includedHours} included + ${extra} additional`}
-        </span>
+        {!upTo && (
+          <span className="text-gray-400">
+            {extra === 0 ? `${hoursWord(rates.includedHours)} included` : `${rates.includedHours} included + ${extra} additional`}
+          </span>
+        )}
       </div>
       <div
         role="progressbar" aria-label="Hours of music used"
         aria-valuemin={0} aria-valuemax={total} aria-valuenow={Math.round(usedHours * 10) / 10}
-        aria-valuetext={`${musicLength(hours.seconds)} of ${hoursWord(total)}`}
+        aria-valuetext={`${musicLength(seconds)} of ${hoursWord(total)}`}
         className="flex h-2.5 gap-0.5"
       >
         {segmented
@@ -969,14 +1004,15 @@ function HoursBar({ hours }: { hours: Billing['hours'] }) {
  * What a month costs: the included hour, then the additional hours, then a
  * discount if one applies, so the total always matches the price shown above it.
  */
-function PriceBreakdown({ hours, adjust, total = { label: 'A month, plus tax', cents: hours.priceCents } }: {
-  hours: Billing['hours'];
+function PriceBreakdown({ rates: r, count, adjust, total = { label: 'A month, plus tax', cents: priceFor(r, count) } }: {
+  rates: Billing['hours']['rates'];
+  /** Hours on the plan. */
+  count: number;
   /** A discount, as negative cents. */
   adjust?: { label: string; cents: number };
   total?: { label: string; cents: number };
 }) {
-  const r = hours.rates;
-  const extra = Math.max(0, hours.billed - r.includedHours);
+  const extra = Math.max(0, count - r.includedHours);
   const atFirst = Math.min(extra, r.breakAtHours - r.includedHours);
   const atAfter = extra - atFirst;
   const rows: [string, number][] = [[`${hoursWord(r.includedHours)} included`, r.baseCents]];
@@ -1008,76 +1044,101 @@ function PriceBreakdown({ hours, adjust, total = { label: 'A month, plus tax', c
 }
 
 /**
- * On the paid plan: the music kept, what the next renewal charges for it,
- * and the Owner's limit on hours.
+ * On the paid plan: the hours the Owner bought, to add or remove, and
+ * whether the plan grows on its own when the band fills them.
  */
-function HoursPanel({ billing, busy, onSave }: { billing: Billing; busy: boolean; onSave: (hours: number | null) => void }) {
-  const { hours } = billing;
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(String(hours.cap ?? Math.max(hours.billed + 1, 2)));
-  const parsed = Number(value);
-  const valid = Number.isInteger(parsed) && parsed >= 1 && parsed <= 1000;
-  const overCap = hours.cap !== null && hours.seconds >= hours.cap * 3600;
+function HoursPanel({ billing, busy, onSave }: {
+  billing: Billing;
+  busy: boolean;
+  onSave: (hours: number, growTo: number | null) => void;
+}) {
+  const { hours, subscription: sub } = billing;
+  const current = hours.plan ?? hours.billed;
+  // Never below the music the band keeps: delete songs first to go lower.
+  const min = Math.max(1, hours.billed);
+  const [count, setCount] = useState(current);
+  const [grow, setGrow] = useState(hours.growTo !== null);
+  const [growTo, setGrowTo] = useState(String(hours.growTo ?? current + 3));
+  const growParsed = Number(growTo);
+  const growValid = !grow || (Number.isInteger(growParsed) && growParsed > count && growParsed <= hours.maxHours);
+  const changed = count !== current || grow !== (hours.growTo !== null) || (grow && growParsed !== hours.growTo);
+  const full = hours.limit !== null && hours.seconds >= hours.limit * 3600;
+  const renews = sub?.currentPeriodEnd && !sub.cancelAtPeriodEnd ? `from ${longDate(sub.currentPeriodEnd)}` : 'a month';
   return (
-    <Card title="Spending limit" note="Cap your monthly bill. When the band reaches the limit, new songs can’t be added until you raise it.">
-      <div className="space-y-3 text-sm">
-        {editing ? (
-          <form
-            className="flex flex-wrap items-center gap-3"
-            onSubmit={(e) => { e.preventDefault(); if (valid) { onSave(parsed); setEditing(false); } }}
-          >
-            <label className="flex items-center gap-2 text-gray-300">
-              <span className="sr-only">Most hours of music</span>
+    <Card title="Hours" note="Add hours whenever the band needs room. They can be used right away and are charged from your next renewal.">
+      <form
+        className="space-y-4 text-sm"
+        onSubmit={(e) => { e.preventDefault(); if (changed && growValid) onSave(count, grow ? growParsed : null); }}
+      >
+        {full && (
+          <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-gray-200">
+            The band has used all its hours, so new songs can’t be added. Add hours or delete a song to make room.
+          </p>
+        )}
+        <HoursStepper label="Hours on the plan" value={count} min={min} max={hours.maxHours} onChange={setCount} disabled={busy} />
+        <p className="text-gray-400 tabular-nums">
+          {usd(priceFor(hours.rates, count))} {count === current ? 'a month' : renews}, plus tax
+        </p>
+        <div className="space-y-2 border-t border-gray-800 pt-4">
+          <Check checked={grow} onChange={setGrow}>Grow automatically when the band fills its hours</Check>
+          {grow && (
+            <label className="ml-6 flex flex-wrap items-center gap-2 text-gray-300">
+              up to
               <input
-                type="number" inputMode="numeric" min={1} max={1000} step={1} value={value} autoFocus
-                onChange={(e) => setValue(e.target.value)}
+                type="number" inputMode="numeric" min={count + 1} max={hours.maxHours} step={1} value={growTo}
+                onChange={(e) => setGrowTo(e.target.value)}
                 className="w-20 rounded-lg border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100 tabular-nums [appearance:textfield] focus:border-gray-300 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
               hours
+              {growValid && <span className="text-gray-400 tabular-nums">, at most {usd(priceFor(hours.rates, growParsed))} a month</span>}
             </label>
-            {valid && <span className="text-gray-400 tabular-nums">at most {usd(capPrice(hours, parsed))} a month</span>}
-            <button type="submit" disabled={busy || !valid} className={SECONDARY_BUTTON}>
-              Save
+          )}
+          <p className="text-xs text-gray-400 max-w-prose">
+            {grow
+              ? 'Each renewal charges for the hours the band keeps that day, never fewer than the plan’s. We email you when it grows.'
+              : 'When the band fills its hours, new songs wait until you add more. We email you when it’s close.'}
+          </p>
+        </div>
+        {changed && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="submit" disabled={busy || !growValid} className={SECONDARY_BUTTON}>
+              {busy ? 'Saving…' : 'Save'}
             </button>
-            <button type="button" onClick={() => setEditing(false)} className="text-gray-400 underline underline-offset-4 hover:text-gray-200">
+            <button
+              type="button" disabled={busy}
+              onClick={() => { setCount(current); setGrow(hours.growTo !== null); setGrowTo(String(hours.growTo ?? current + 3)); }}
+              className="text-gray-400 underline underline-offset-4 hover:text-gray-200"
+            >
               Cancel
             </button>
-          </form>
-        ) : (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {hours.cap === null ? (
-              <button onClick={() => setEditing(true)} disabled={busy} className={SECONDARY_BUTTON}>
-                Set a limit
-              </button>
-            ) : (
-              <>
-                <span className="text-gray-100">{hoursWord(hours.cap)}, at most {usd(capPrice(hours, hours.cap))} a month</span>
-                <button onClick={() => setEditing(true)} disabled={busy} className="text-gray-400 underline underline-offset-4 hover:text-gray-200 disabled:opacity-40">
-                  Change
-                </button>
-              </>
-            )}
-            {hours.cap !== null && (
-              <button onClick={() => onSave(null)} disabled={busy} className="text-gray-400 underline underline-offset-4 hover:text-gray-200 disabled:opacity-40">
-                Remove limit
-              </button>
-            )}
+            {grow && !growValid && <span className="text-xs text-red-400">Pick more hours than the plan has.</span>}
           </div>
         )}
-        {overCap && (
-          <p className="text-xs text-gray-400 max-w-prose">
-            The band is at its limit, so new songs can’t be added. Nothing is deleted. Raise the limit or delete a song to add more.
-          </p>
-        )}
-      </div>
+      </form>
     </Card>
   );
 }
 
-/** The most a month can cost with a limit on hours. */
-function capPrice(hours: Billing['hours'], cap: number): number {
-  const r = hours.rates;
-  const extra = Math.max(0, cap - r.includedHours);
+/** A − n hours + control, for picking hours. */
+function HoursStepper({ label, value, min, max, onChange, disabled }: {
+  label: string; value: number; min: number; max: number; onChange: (n: number) => void; disabled?: boolean;
+}) {
+  const step = 'flex h-9 w-9 items-center justify-center rounded-lg border border-gray-600 text-lg text-gray-200 hover:border-gray-400 disabled:opacity-40 disabled:hover:border-gray-600';
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+      <span className="text-gray-300">{label}</span>
+      <div className="flex items-center gap-3" role="group" aria-label={label}>
+        <button type="button" className={step} onClick={() => onChange(value - 1)} disabled={disabled || value <= min} aria-label="One hour fewer">−</button>
+        <span className="min-w-[5.5rem] text-center font-medium tabular-nums text-gray-100" aria-live="polite">{hoursWord(value)}</span>
+        <button type="button" className={step} onClick={() => onChange(value + 1)} disabled={disabled || value >= max} aria-label="One hour more">+</button>
+      </div>
+    </div>
+  );
+}
+
+/** What a month costs for this many hours, before discounts and tax. */
+function priceFor(r: Billing['hours']['rates'], hours: number): number {
+  const extra = Math.max(0, hours - r.includedHours);
   const first = Math.min(extra, r.breakAtHours - r.includedHours);
   return r.baseCents + first * r.perHourCents + (extra - first) * r.afterCents;
 }
