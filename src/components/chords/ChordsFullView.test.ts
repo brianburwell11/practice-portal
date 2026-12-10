@@ -84,6 +84,22 @@ describe('ChordsFullView', () => {
     expect(dialog()).toBeNull();
   });
 
+  it('shades the A/B loop in yellow, edges at its start and end', () => {
+    // Beat 3 of bar 1 (11 s) to the end of bar 2 (14 s).
+    useTransportStore.setState({ loopA: 11, loopB: 14, loopEnabled: true });
+    render();
+    act(() => expand().click());
+    const shades = [...dialog()!.querySelectorAll<HTMLElement>('[data-loop-shade]')];
+    expect(shades.map((el) => el.closest('[data-chart-bar]')!.getAttribute('data-chart-bar'))).toEqual(['1', '2']);
+    expect(shades[0].style.left).toBe('50%');
+    expect(shades[0].style.borderLeft).not.toBe('');
+    expect(shades[1].style.width).toBe('100%');
+    expect(shades[1].style.borderRight).not.toBe('');
+    act(() => useTransportStore.setState({ loopEnabled: false }));
+    expect(dialog()!.querySelector('[data-loop-shade]')).toBeNull();
+    useTransportStore.setState({ loopA: null, loopB: null });
+  });
+
   it('shows bars with their chords, sections and free time', () => {
     render();
     act(() => expand().click());
@@ -195,7 +211,7 @@ describe('iReal Pro export', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     await act(async () => { (panel.querySelector('[data-ireal-share]') as HTMLButtonElement).click(); });
-    expect(writeText.mock.calls[0][0]).toMatch(/\/ireal\.html#Test%20Song=Band%20The==/);
+    expect(writeText.mock.calls[0][0]).toMatch(/\/ireal\.html\?title=Test\+Song&artist=The\+Band#Test%20Song=Band%20The==/);
     // The song's key comes in already picked.
     expect((panel.querySelector('#ireal-key') as HTMLSelectElement).value).toBe('G');
     // The Em before the first tap is free time.

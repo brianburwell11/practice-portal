@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { buildChart, pdfTitle, type ChartItem } from '../../audio/chordChart';
 import { foldChart, foldRows, slotKey, type ChartRow, type ChartSlot, type FoldedChart } from '../../audio/chordFold';
+import { chartLoopShades, type BarShade } from '../../audio/chordLoop';
+import { LOOP_SHADE } from '../sheet/loopSpans';
 import { displayChord } from '../../audio/chordSymbols';
 import { ChordName } from './ChordName';
 import type { ChordEvent } from '../../audio/chordsTypes';
@@ -206,6 +208,13 @@ function ChordChart({ items, folded, fold, follow = true }: { items: ChartItem[]
   const position = useTransportStore((s) => s.position);
   const playing = useTransportStore((s) => s.playing);
   const currentRef = useRef<HTMLButtonElement | null>(null);
+  const loopA = useTransportStore((s) => s.loopA);
+  const loopB = useTransportStore((s) => s.loopB);
+  const loopOn = useTransportStore((s) => s.loopEnabled);
+  const shades = useMemo(
+    () => (loopOn ? chartLoopShades(items, folded, loopA, loopB) : new Map<string, BarShade>()),
+    [items, folded, loopA, loopB, loopOn],
+  );
 
   const current = items.find((it) => it.kind === 'bar' && position >= it.bar.start && position < it.bar.end);
   const spot = current?.kind === 'bar' ? folded.at.get(current.bar.number) : undefined;
@@ -258,6 +267,7 @@ function ChordChart({ items, folded, fold, follow = true }: { items: ChartItem[]
                     current={isCurrent}
                     runIndex={isCurrent && slot.run && currentKey ? slot.run.keys.indexOf(currentKey) : undefined}
                     span={Math.min(columns, slot.bar.cells.length)}
+                    shade={slotShade(slot, shades)}
                     buttonRef={isCurrent ? currentRef : undefined}
                     onSeek={() => engine.seek(slot.bar.start)}
                   />
@@ -273,18 +283,58 @@ function ChordChart({ items, folded, fold, follow = true }: { items: ChartItem[]
   );
 }
 
-function Bar({ slot, current, runIndex, span, buttonRef, onSeek }: {
+/** A slot's share of the loop; a run's bars are laid end to end across it. */
+function slotShade(slot: ChartSlot, shades: Map<string, BarShade>): BarShade | undefined {
+  if (!slot.run) return shades.get(slot.key);
+  let out: BarShade | undefined;
+  const n = slot.run.keys.length;
+  slot.run.keys.forEach((key, j) => {
+    const s = shades.get(key);
+    if (!s) return;
+    const from = (j + s.from) / n;
+    const to = (j + s.to) / n;
+    out = out
+      ? { from: Math.min(out.from, from), to: Math.max(out.to, to), isStart: out.isStart || s.isStart, isEnd: out.isEnd || s.isEnd }
+      : { from, to, isStart: s.isStart, isEnd: s.isEnd };
+  });
+  return out;
+}
+
+/** The A/B loop over a bar, in the sheet music's yellow (its dark-theme shade). Not printed. */
+function LoopShade({ shade }: { shade: BarShade }) {
+  const look = LOOP_SHADE.dark;
+  return (
+    <span
+      aria-hidden="true"
+      data-print-hide
+      data-loop-shade
+      className="pointer-events-none absolute inset-y-0"
+      style={{
+        left: `${shade.from * 100}%`,
+        width: `${(shade.to - shade.from) * 100}%`,
+        background: look.fill,
+        mixBlendMode: look.blend,
+        borderLeft: shade.isStart ? `2px solid ${look.edge}` : undefined,
+        borderRight: shade.isEnd ? `2px solid ${look.edge}` : undefined,
+      }}
+    />
+  );
+}
+
+function Bar({ slot, current, runIndex, span, shade, buttonRef, onSeek }: {
   slot: ChartSlot;
   current: boolean;
   /** In a run being played: which of its bars (0-based). */
   runIndex?: number;
   span: number;
+  /** The part of it inside the A/B loop. */
+  shade?: BarShade;
   buttonRef?: React.Ref<HTMLButtonElement>;
   onSeek: () => void;
 }) {
   const { bar } = slot;
   const n = bar.cells.length;
-  if (slot.run) return <RunBar slot={slot} run={slot.run} current={current} runIndex={runIndex} span={span} buttonRef={buttonRef} onSeek={onSeek} />;
+  if (slot.run) return <RunBar slot={slot} run={slot.run} current={current} runIndex={runIndex} span={span} shade={shade} buttonRef={buttonRef} onSeek={onSeek} />;
   // Each chord starts on its beat and has the room up to the next chord.
   const starts = bar.cells.flatMap((c, i) => (c.symbol || (i === 0 && bar.held) ? [i] : []));
   return (
@@ -298,6 +348,7 @@ function Bar({ slot, current, runIndex, span, buttonRef, onSeek }: {
       className={`relative grid h-14 border-l-2 border-gray-600 text-left transition-colors ${slot.repeatStart ? REPEAT_PAD : ''} ${slot.repeatEnd ? REPEAT_PAD_END : ''} ${current ? 'bg-gray-700/70' : 'hover:bg-gray-800/60'}`}
       style={{ gridColumn: `span ${span}`, gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
     >
+      {shade && <LoopShade shade={shade} />}
       {slot.ending && (
         // An ending: its pass numbers under a bracket across the top.
         <span className="absolute inset-x-0 top-0 h-3 border-t border-l border-gray-400 pl-1 text-[10px] font-semibold leading-3 text-gray-300" data-ending>{slot.ending}</span>
@@ -327,12 +378,13 @@ function Bar({ slot, current, runIndex, span, buttonRef, onSeek }: {
  * bars, "E ×12", as gig charts write it. Lit while any of its bars
  * plays, with which one.
  */
-function RunBar({ slot, run, current, runIndex, span, buttonRef, onSeek }: {
+function RunBar({ slot, run, current, runIndex, span, shade, buttonRef, onSeek }: {
   slot: ChartSlot;
   run: NonNullable<ChartSlot['run']>;
   current: boolean;
   runIndex?: number;
   span: number;
+  shade?: BarShade;
   buttonRef?: React.Ref<HTMLButtonElement>;
   onSeek: () => void;
 }) {
@@ -350,6 +402,7 @@ function RunBar({ slot, run, current, runIndex, span, buttonRef, onSeek }: {
       className={`relative flex h-14 items-end gap-3 border-l-2 border-gray-600 pb-1.5 pl-1.5 text-left transition-colors ${slot.repeatStart ? REPEAT_PAD : ''} ${slot.repeatEnd ? `${REPEAT_PAD_END} pr-6` : 'pr-3'} ${current ? 'bg-gray-700/70' : 'hover:bg-gray-800/60'}`}
       style={{ gridColumn: `span ${span}` }}
     >
+      {shade && <LoopShade shade={shade} />}
       {slot.repeatStart && <RepeatSign side="start" />}
       {slot.repeatEnd && <RepeatSign side="end" />}
       <span className="flex items-baseline gap-2 whitespace-nowrap">
