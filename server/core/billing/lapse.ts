@@ -1,0 +1,280 @@
+/**
+ * Deleting lapsed bands (Decision 4, Phase 5b). A band with no plan and no
+ * comp, over the Free limits, and unused for 12 months is deleted, through
+ * the same `band.delete` route the Owner's own delete takes (its R2 files,
+ * its subscription and its audit row all go the normal way), audited as the
+ * system.
+ *
+ * Before that, the Owner is emailed 60, 30 and 7 days ahead, once each. The
+ * date is set with the first email and is never sooner than 60 days after
+ * it. Activity (see `activity.ts`), a plan, a comp, or getting back within
+ * the Free limits clears the date and the emails sent, and the clock starts
+ * again. Until then the band keeps everything and stays playable.
+ *
+ * Conservative on purpose: a band with any live subscription (even one past
+ * due or in grace), any comp that hasn't ended, or an Owner whose account is
+ * gone is never touched; at most MAX_LAPSE_DELETES_PER_SWEEP go per sweep;
+ * and it all runs only while BILLING is on, unless LAPSED_BAND_DELETION=off.
+ */
+import { and, eq, gt, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { db } from '../../db/client';
+import * as schema from '../../db/schema';
+import { emailLinkOrigin, escapeHtml, htmlEmail, sendEmailLater } from '../email';
+import { deleteObject, inRequestTransaction } from '../store';
+import type { CoreRequest } from '../types';
+import { lastActivity } from './activity';
+import { addMonths } from './comps';
+import { entitlementFor, memberCount, recountStorage, songCount } from './entitlements';
+import { LIVE_STATUSES } from './handlers';
+import { billingEnabled } from './stripe';
+import { FREE_TIER, TIERS } from './tiers';
+
+const DAY = 24 * 60 * 60 * 1000;
+/** Unused this long, a band over the Free limits with no plan is deleted. */
+export const LAPSE_MONTHS = 12;
+/** The warnings, in days before deletion. The first sets the date. */
+export const LAPSE_WARNINGS = [60, 30, 7] as const;
+export const MAX_LAPSE_DELETES_PER_SWEEP = 5;
+
+/** On with BILLING (nobody can pick a plan without it); `LAPSED_BAND_DELETION=off` turns it off. */
+export function lapseDeletionEnabled(): boolean {
+  return billingEnabled() && process.env.LAPSED_BAND_DELETION !== 'off';
+}
+
+export type OverKind = 'songs' | 'members' | 'storage';
+
+export interface DeletionSchedule {
+  /** When it will be deleted: the date in the emails once the first has gone. */
+  deletesAt: Date;
+  /** The band's last activity. */
+  lastActiveAt: Date;
+  /** What's over the Free limits. */
+  over: OverKind[];
+  /** The last warning emailed (60, 30, 7), or null before the first. */
+  notified: number | null;
+}
+
+type BandRow = typeof schema.band.$inferSelect;
+
+const free = TIERS[FREE_TIER];
+
+/** What a band holds beyond the Free limits, with the counts. */
+export async function overFree(band: Pick<BandRow, 'id' | 'storageBytes'>): Promise<{ over: OverKind[]; songs: number; members: number }> {
+  const [songs, members] = await Promise.all([songCount(band.id), memberCount(band.id)]);
+  const over: OverKind[] = [];
+  if (free.songs !== null && songs > free.songs) over.push('songs');
+  if (members > free.members) over.push('members');
+  if (band.storageBytes > free.storageBytes) over.push('storage');
+  return { over, songs, members };
+}
+
+/** No plan of any kind: no live subscription, no comp that hasn't ended, no grace. */
+async function hasNoPlan(band: Pick<BandRow, 'id' | 'ownerUserId'>, now: number): Promise<boolean> {
+  const [sub] = await db().select({ status: schema.bandSubscription.status }).from(schema.bandSubscription)
+    .where(eq(schema.bandSubscription.bandId, band.id));
+  if (sub && LIVE_STATUSES.has(sub.status)) return false;
+  const [comp] = await db().select({ id: schema.bandComp.id }).from(schema.bandComp).where(and(
+    eq(schema.bandComp.bandId, band.id), isNull(schema.bandComp.endedAt), gt(schema.bandComp.endsAt, new Date(now)),
+  ));
+  if (comp) return false;
+  const ent = await entitlementFor(band, now);
+  return ent.state === 'free' || ent.state === 'unpaid';
+}
+
+interface Evaluation {
+  schedule: DeletionSchedule | null;
+  counts: { songs: number; members: number };
+}
+
+/**
+ * Whether a band is on its way to deletion, and when. Null schedule: it
+ * isn't (in use, has a plan, within the limits, or more than 60 days off).
+ */
+async function evaluate(band: BandRow, lastActiveAt: Date, now: number): Promise<Evaluation> {
+  const none = { schedule: null, counts: { songs: 0, members: 0 } };
+  if (band.deletedAt || !band.legacyId) return none;
+  const natural = addMonths(lastActiveAt, LAPSE_MONTHS);
+  const first = LAPSE_WARNINGS[0] * DAY;
+  if (natural.getTime() - now > first) return none;
+  // Used since the date was set: the clock starts again.
+  if (band.lapseDeletesAt && natural > band.lapseDeletesAt) return none;
+  const [owner] = await db().select({ deletedAt: schema.appUser.deletedAt }).from(schema.appUser)
+    .where(eq(schema.appUser.id, band.ownerUserId));
+  if (!owner || owner.deletedAt) return none;
+  if (!(await hasNoPlan(band, now))) return none;
+  const { over, songs, members } = await overFree(band);
+  if (!over.length) return none;
+  const deletesAt = band.lapseDeletesAt ?? new Date(Math.max(natural.getTime(), now + first));
+  return { schedule: { deletesAt, lastActiveAt, over, notified: band.lapseNotified }, counts: { songs, members } };
+}
+
+/** Bands that might be due: unused for nearly a year, or already scheduled. */
+async function candidates(now: number): Promise<BandRow[]> {
+  const nearly = addMonths(new Date(now + LAPSE_WARNINGS[0] * DAY), -LAPSE_MONTHS);
+  return db().select().from(schema.band).where(and(
+    isNull(schema.band.deletedAt),
+    or(lte(schema.band.lastActiveAt, nearly), isNotNull(schema.band.lapseDeletesAt)),
+  ));
+}
+
+/**
+ * A band's scheduled deletion, for the Owner's billing page: when, and
+ * what's over the Free limits. Null when it isn't scheduled (or the sweep
+ * is off).
+ */
+export async function deletionScheduleFor(bandId: string, now = Date.now()): Promise<DeletionSchedule | null> {
+  if (!lapseDeletionEnabled()) return null;
+  const [band] = await db().select().from(schema.band).where(eq(schema.band.id, bandId));
+  if (!band) return null;
+  const last = (await lastActivity([band.id])).get(band.id) ?? band.lastActiveAt;
+  return (await evaluate(band, last, now)).schedule;
+}
+
+/** For /admin: every band scheduled for deletion, soonest first. */
+export async function scheduledDeletions(now = Date.now()): Promise<(DeletionSchedule & { bandId: string; band: string; slug: string })[]> {
+  if (!lapseDeletionEnabled()) return [];
+  const bands = await candidates(now);
+  const last = await lastActivity(bands.map((b) => b.id));
+  const out: (DeletionSchedule & { bandId: string; band: string; slug: string })[] = [];
+  for (const b of bands) {
+    const { schedule } = await evaluate(b, last.get(b.id) ?? b.lastActiveAt, now);
+    if (schedule) out.push({ ...schedule, bandId: b.id, band: b.name, slug: b.slug });
+  }
+  return out.sort((a, b) => a.deletesAt.getTime() - b.deletesAt.getTime());
+}
+
+// ------------------------------------------------------------------ the sweep
+
+const longDate = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const MB = 1024 * 1024;
+
+function warningEmail(band: BandRow, s: DeletionSchedule, counts: { songs: number; members: number }) {
+  const link = `${emailLinkOrigin('https://practiceportal.app')}/${band.slug}/billing`;
+  const when = longDate(s.deletesAt);
+  const since = longDate(s.lastActiveAt);
+  const holds: string[] = [];
+  const fixes: string[] = [];
+  if (s.over.includes('songs')) {
+    holds.push(`${counts.songs} songs, and the Free plan holds ${free.songs}`);
+    fixes.push(`delete songs until it has ${free.songs} or fewer`);
+  }
+  if (s.over.includes('members')) {
+    holds.push(`${counts.members} members, and the Free plan holds ${free.members}`);
+    fixes.push(`remove members until it has ${free.members} or fewer`);
+  }
+  if (s.over.includes('storage')) {
+    holds.push(`more audio than the Free plan’s ${Math.round(free.storageBytes / MB)} MB`);
+    fixes.push(`delete recordings until it uses ${Math.round(free.storageBytes / MB)} MB or less`);
+  }
+  const why = `It has no plan, it has ${holds.join('; it has ')}, and nobody has opened it since ${since}.`;
+  const keep = `To keep it, do any one of these before then: pick a plan, ${fixes.join(', or ')}, or just open the band. Opening it, or anyone in it playing a song, counts as using it and starts the year over.`;
+  const until = 'Until then, nothing changes: the band keeps everything and can still play all of it.';
+  return {
+    subject: `${band.name} will be deleted on ${when}`,
+    text: `${band.name} will be deleted on ${when}, with its songs, setlists and recordings. ${why} ${keep} ${until} Plan & Billing: ${link}`,
+    html: htmlEmail([
+      `<strong>${escapeHtml(band.name)}</strong> will be deleted on ${escapeHtml(when)}, with its songs, setlists and recordings.`,
+      escapeHtml(why),
+      escapeHtml(keep),
+      until,
+    ], { label: 'Keep this band', url: link }),
+  };
+}
+
+/**
+ * Delete a band the way `DELETE /api/bands/:bandId` does: the route's
+ * `prepare` (cancel any plan), then its handler in one transaction with the
+ * route's audit row, here by the system. `band.json` is deleted explicitly
+ * too, so the band's row goes even if R2's listing missed it.
+ */
+async function deleteThroughRoute(band: BandRow): Promise<void> {
+  const { routes } = await import('../routes');
+  const route = routes.find((r) => r.name === 'band.delete');
+  if (!route) throw new Error('No band.delete route');
+  const legacyId = band.legacyId!;
+  const req = {
+    params: { bandId: legacyId, reason: 'lapsed' },
+    query: new URLSearchParams(), cookies: {}, origin: 'https://practiceportal.app', actor: undefined,
+  } as unknown as CoreRequest;
+  await route.prepare?.(req);
+  await inRequestTransaction(route, req.params, undefined, async () => {
+    const res = await route.handler(req);
+    await deleteObject(`${legacyId}/band.json`);
+    return res;
+  });
+}
+
+/** What's next for a scheduled band: a warning (its days), deletion, or nothing yet. */
+function nextStep(s: DeletionSchedule, now: number): number | 'delete' | null {
+  const daysLeft = (s.deletesAt.getTime() - now) / DAY;
+  const due = [...LAPSE_WARNINGS].reverse().find((d) => daysLeft <= d) ?? LAPSE_WARNINGS[0];
+  if (s.notified === null || s.notified > due) return due;
+  // Only once the last warning has gone, and the date it gave has come.
+  if (s.notified === LAPSE_WARNINGS[LAPSE_WARNINGS.length - 1] && daysLeft <= 0) return 'delete';
+  return null;
+}
+
+export interface LapseSweep { emailed: number; deleted: number; reset: number; waiting: number }
+
+/**
+ * For the hourly sweep: clear schedules that no longer apply, email the
+ * warnings due, and delete bands whose date has come (at most `maxDeletes`).
+ */
+export async function sweepLapsedBands(now = Date.now(), maxDeletes = MAX_LAPSE_DELETES_PER_SWEEP): Promise<LapseSweep> {
+  const result: LapseSweep = { emailed: 0, deleted: 0, reset: 0, waiting: 0 };
+  if (!lapseDeletionEnabled()) return result;
+  const bands = await candidates(now);
+  const last = await lastActivity(bands.map((b) => b.id));
+  for (let band of bands) {
+    try {
+      let lastActiveAt = last.get(band.id) ?? band.lastActiveAt;
+      let { schedule, counts } = await evaluate(band, lastActiveAt, now);
+      // About to act on a band over only on storage: count its R2 files for real first.
+      if (schedule && nextStep(schedule, now) && schedule.over.length === 1 && schedule.over[0] === 'storage') {
+        await recountStorage(band.legacyId!);
+        [band] = await db().select().from(schema.band).where(eq(schema.band.id, band.id));
+        lastActiveAt = (await lastActivity([band.id])).get(band.id) ?? band.lastActiveAt;
+        ({ schedule, counts } = await evaluate(band, lastActiveAt, now));
+      }
+
+      if (!schedule) {
+        if (band.lapseDeletesAt || band.lapseNotified !== null) {
+          await db().update(schema.band).set({ lapseDeletesAt: null, lapseNotified: null }).where(eq(schema.band.id, band.id));
+          result.reset++;
+        }
+        continue;
+      }
+
+      const step = nextStep(schedule, now);
+      if (typeof step === 'number') {
+        // A late warning (the sweep was off) never gives less notice than it says.
+        if (schedule.deletesAt.getTime() - now < (step - 1) * DAY) schedule.deletesAt = new Date(now + step * DAY);
+        const [owner] = await db().select({ email: schema.appUser.email }).from(schema.appUser)
+          .where(eq(schema.appUser.id, band.ownerUserId));
+        await db().update(schema.band).set({ lapseDeletesAt: schedule.deletesAt, lapseNotified: step })
+          .where(eq(schema.band.id, band.id));
+        sendEmailLater({ to: owner.email, ...warningEmail(band, schedule, counts) });
+        result.emailed++;
+      } else if (step === 'delete') {
+        if (result.deleted >= maxDeletes) {
+          result.waiting++;
+          continue;
+        }
+        await deleteThroughRoute(band);
+        const [still] = await db().select({ id: schema.band.id }).from(schema.band).where(eq(schema.band.id, band.id));
+        if (still) {
+          console.error(`[lapse] ${band.slug} (${band.id}) is still here after its delete`);
+          continue;
+        }
+        console.log(`[lapse] deleted ${band.slug} (${band.id}): no plan, over the Free limits (${schedule.over.join(', ')}), unused since ${lastActiveAt.toISOString()}`);
+        result.deleted++;
+      }
+    } catch (err) {
+      console.error(`[lapse] ${band.slug} (${band.id}) failed:`, err);
+    }
+  }
+  if (result.waiting) {
+    console.log(`[lapse] ${result.waiting} lapsed band(s) wait for the next sweep (at most ${maxDeletes} deleted per sweep)`);
+  }
+  return result;
+}

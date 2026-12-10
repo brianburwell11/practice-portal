@@ -1,4 +1,5 @@
 import { isPlatformAdmin } from '../access';
+import { noteBandActivityLater } from '../billing/activity';
 import { memo, viewerKey } from '../cache';
 import { documentRev, readDocument } from '../documents';
 import { db } from '../../db/client';
@@ -22,6 +23,8 @@ export async function readData(req: CoreRequest): Promise<CoreResponse> {
   const key = req.params.key;
   const doc = await memo(`doc:${viewerKey(viewer)}:${key}`, () => readDocument(key, undefined, viewer));
   if (doc === null) throw new HttpError(404, 'Not found');
+  // Someone opened a band's songs or setlists (the lapsed-band clock). Not registry.json, which lists every band.
+  if (key.includes('/')) noteBandActivityLater(key.split('/')[0], viewer);
   // The revision a save should be based on (`?baseRev=`), for the documents
   // that have one. Read only once the viewer is known to be allowed the doc.
   const rev = await memo(`rev:${key}`, () => documentRev(key, db() as unknown as Db));

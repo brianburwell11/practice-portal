@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { computePeaks } from '@app/admin/utils/stemPeaks';
+import { computePeaks } from './stemPeaks';
 import { AlignmentPlayback } from '@app/admin/utils/alignmentPlayback';
 
 interface Sample {

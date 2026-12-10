@@ -7,6 +7,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   bigserial,
   boolean,
   check,
@@ -18,6 +19,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   unique,
@@ -71,6 +73,16 @@ export const appUser = pgTable('app_user', {
   termsVersion: text('terms_version'),
   termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
   /**
+   * Their Free Band Portal: the one band they own that may run on the Free
+   * plan (docs: stripe-billing-plan). Any other band they own needs a plan.
+   * No foreign key (band already points here); `entitlements.ts` treats a
+   * slot naming a deleted band, a band they no longer own, or one with a
+   * paid plan as empty.
+   */
+  freeBandId: uuid('free_band_id'),
+  /** When they last moved their Free Band Portal to another band. At most once every 30 days. */
+  freeBandChangedAt: timestamp('free_band_changed_at', { withTimezone: true }),
+  /**
    * When they deleted the account. The row stays, emptied of anything that
    * identifies them, because the audit log and band content point at it.
    */
@@ -122,6 +134,27 @@ export const band = pgTable('band', {
   palette: jsonb('palette').$type<string[]>(),
   visibility: text('visibility').notNull().default('private'),
   ownerUserId: uuid('owner_user_id').notNull().references(() => appUser.id),
+  /**
+   * Bytes this band keeps in R2, for plan limits. Kept up to date on upload
+   * and delete, and corrected whenever something lists the band's R2 objects.
+   */
+  storageBytes: bigint('storage_bytes', { mode: 'number' }).notNull().default(0),
+  /**
+   * Roughly when someone in the band (a member or a guest-link holder) last
+   * opened it: read its songs, setlists or audio. Written at most hourly by
+   * `server/core/billing/activity.ts`. Writes are in `audit_log`; together
+   * they're the band's activity for deleting lapsed bands (Decision 4).
+   * Existing bands start at the migration, so no band's year began earlier.
+   */
+  lastActiveAt: timestamp('last_active_at', { withTimezone: true }).notNull().defaultNow(),
+  /**
+   * When a lapsed band (no plan, over the Free limits, a year unused) will be
+   * deleted, set with the first warning email. Null when it isn't scheduled;
+   * activity, a plan, a comp or getting under the limits clear it.
+   */
+  lapseDeletesAt: timestamp('lapse_deletes_at', { withTimezone: true }),
+  /** The days-before-deletion warning last emailed (60, 30, then 7), so the hourly sweep sends each once. */
+  lapseNotified: smallint('lapse_notified'),
   createdAt: createdAt(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
 }, (t) => [
@@ -407,3 +440,111 @@ export const machineUptime = pgTable('machine_uptime', {
   machineId: text('machine_id').notNull(),
   seconds: integer('seconds').notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.day, t.machineId] })]);
+
+// --- Billing (docs: stripe-billing-plan) -------------------------------------
+//
+// Stripe holds the card, the invoices and the truth about every subscription.
+// These rows are a cache of it (`band_subscription`, rewritten from a fresh
+// Stripe fetch on every event), a dedupe list for webhook deliveries, and the
+// record of what each Owner agreed to. No card data, addresses or payloads.
+
+/**
+ * One row per band that has ever started checkout. A band with no row is on
+ * Free (tier 0). Written only by `server/core/billing/sync.ts`.
+ */
+export const bandSubscription = pgTable('band_subscription', {
+  // Goes with the band: a band is only deleted once its plan is canceled (`lifecycle.ts`).
+  bandId: uuid('band_id').primaryKey().references(() => band.id, { onDelete: 'cascade' }),
+  /** One Stripe Customer per band, so the plan stays with the band when ownership moves. */
+  stripeCustomerId: text('stripe_customer_id').notNull().unique(),
+  stripeSubscriptionId: text('stripe_subscription_id').unique(),
+  /** A key of TIERS (`server/core/billing/tiers.ts`), never a name. */
+  tierId: smallint('tier_id').notNull().default(0),
+  /** Stripe's subscription status, copied as is; 'none' before the first subscription. */
+  status: text('status').notNull().default('none'),
+  currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
+  cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
+  /** When the current discount ends, for "25% off until…". */
+  discountEndsAt: timestamp('discount_ends_at', { withTimezone: true }),
+  /** What the band pays per period after discounts, for MRR. */
+  amountCents: integer('amount_cents'),
+  /** 'month' | 'year', from the subscription's Price. */
+  interval: text('interval'),
+  /**
+   * The usage plan's quantity in Stripe: whole hours of music, billed at the
+   * next renewal (docs: usage-based-pricing-research). Null on other plans.
+   */
+  billedHours: smallint('billed_hours'),
+  /**
+   * The hours of music the Owner chose for the usage plan: what each renewal
+   * charges for, and the most the band may keep. Ours, not Stripe's: sync
+   * never writes it. Null on other plans.
+   */
+  planHours: smallint('plan_hours'),
+  /**
+   * "Grow automatically, up to": the band may keep more than `planHours`, up
+   * to this many, and each renewal charges for the hours kept that day (never
+   * fewer than `planHours`). Null: no growing, `planHours` is the limit. Ours,
+   * not Stripe's.
+   */
+  hoursCap: smallint('hours_cap'),
+  /** The limit, in hours, the Owner was last warned the band is close to. Null once back under. */
+  hoursWarnedLimit: smallint('hours_warned_limit'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Webhook event IDs already handled, so a redelivery is a no-op. Swept after 30 days. */
+export const stripeEvent = pgTable('stripe_event', {
+  id: text('id').primaryKey(),
+  type: text('type').notNull(),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('stripe_event_received_idx').on(t.receivedAt)]);
+
+/**
+ * Proof of the auto-renewal consent the laws ask for: who agreed, to which
+ * plan, at what price, and the exact sentence shown. Kept after the account
+ * goes (user_id set null), because it's a record of the agreement.
+ */
+export const billingConsent = pgTable('billing_consent', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Null once the band is deleted: the record of what was agreed stays. */
+  bandId: uuid('band_id').references(() => band.id, { onDelete: 'set null' }),
+  userId: uuid('user_id').references(() => appUser.id, { onDelete: 'set null' }),
+  tierId: smallint('tier_id').notNull(),
+  /** The tier's name as shown then, in case it's renamed later. */
+  tierName: text('tier_name').notNull(),
+  consentText: text('consent_text').notNull(),
+  priceCents: integer('price_cents').notNull(),
+  interval: text('interval').notNull(),
+  termsVersion: text('terms_version').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check('billing_consent_interval_check', sql`${t.interval} in ('month','year')`),
+  index('billing_consent_band_idx').on(t.bandId),
+]);
+
+/**
+ * A plan we grant for free, with no card and no Stripe: founding bands,
+ * partners, testers. A band's limits are the better of its comp and its
+ * subscription. Every comp ends (`ends_at` is required, at most 12 months
+ * on), and only site admins grant or end one (audited).
+ */
+export const bandComp = pgTable('band_comp', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  bandId: uuid('band_id').notNull().references(() => band.id, { onDelete: 'cascade' }),
+  /** A key of TIERS, never a name. */
+  tierId: smallint('tier_id').notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull().defaultNow(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  /** Set when a site admin ends it early. */
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  /** Short and internal: 'founding', 'partner', 'tester'. */
+  reason: text('reason').notNull(),
+  grantedBy: uuid('granted_by').references(() => appUser.id),
+  /** The days-before-end reminder last emailed (14, then 3), so the hourly sweep sends each once. */
+  compNotified: smallint('comp_notified'),
+  createdAt: createdAt(),
+}, (t) => [
+  check('band_comp_ends_after_start', sql`${t.endsAt} > ${t.startsAt}`),
+  index('band_comp_band_idx').on(t.bandId),
+]);

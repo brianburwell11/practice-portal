@@ -12,6 +12,7 @@ import { dataUrl } from '../../utils/url';
 import { useBandStore } from '../../store/bandStore';
 import { loadDefaultMixerTemplate } from '../../store/mixerTemplateStore';
 import { slugify } from '../../utils/deriveId';
+import { reportLimit } from '../../utils/planLimit';
 
 interface Props {
   state: WizardState;
@@ -86,6 +87,7 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
         });
         if (!presignRes.ok) {
           const err = await presignRes.json().catch(() => ({}));
+          reportLimit('/api/r2/presign', presignRes.status, err, bandId);
           throw new Error(err.error ?? 'Sheet music presign failed');
         }
         const { urls, contentTypes } = (await presignRes.json()) as {
@@ -113,7 +115,8 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
       body: JSON.stringify(transcodedConfig),
     });
     if (!configRes.ok) {
-      const err = await configRes.json();
+      const err = await configRes.json().catch(() => ({}));
+      reportLimit(configRes.url || `/api/bands/${bandId}/songs`, configRes.status, err, bandId);
       throw new Error(err.error || 'Config save failed');
     }
 
@@ -131,7 +134,8 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
       }),
     });
     if (!discographyRes.ok) {
-      const err = await discographyRes.json();
+      const err = await discographyRes.json().catch(() => ({}));
+      reportLimit('/api/bands/discography', discographyRes.status, err, bandId);
       throw new Error(err.error || 'Discography update failed');
     }
     setResult('success');

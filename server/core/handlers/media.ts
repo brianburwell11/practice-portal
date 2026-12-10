@@ -1,5 +1,6 @@
 import { isPlatformAdmin } from '../access';
 import { memo, viewerKey } from '../cache';
+import { noteBandActivityLater } from '../billing/activity';
 import { canReadBandMedia } from '../documents';
 import { HttpError } from '../http';
 import { r2PresignGet } from '../r2';
@@ -33,6 +34,8 @@ export async function readMedia(req: CoreRequest): Promise<CoreResponse> {
   // for every stem at once.
   const allowed = await memo(`media:${viewerKey(viewer)}:${band}`, () => canReadBandMedia(band, viewer));
   if (!allowed) throw new HttpError(404, 'Not found');
+  // A song's audio or score: someone is playing this band (lapsed-band clock).
+  if (folder === 'songs') noteBandActivityLater(band, viewer);
 
   return {
     status: 302,

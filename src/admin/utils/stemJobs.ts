@@ -14,6 +14,7 @@
  */
 import { compressStem } from '../flac/flacClient';
 import { uploadFileWithProgress } from './uploadWithProgress';
+import { reportLimit } from '../../utils/planLimit';
 
 export interface StemJobState {
   stemId: string;
@@ -49,7 +50,10 @@ async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
+  if (!res.ok) {
+    reportLimit(url, res.status, data);
+    throw new Error(data.error ?? `Request failed (${res.status})`);
+  }
   return data as T;
 }
 

@@ -5,6 +5,7 @@ import { HttpError, json, ok } from '../http';
 import { assertR2Configured, r2PresignPut, r2PublicUrl, r2PutFile } from '../r2';
 import { MSCORE_MISSING_MESSAGE, convertScore, resolveMscoreBin } from '../media/musescore';
 import type { CoreRequest, CoreResponse, RouteTarget } from '../types';
+import { addStorageByLegacyId } from '../billing/entitlements';
 
 /** Cap `.mscz` uploads so a bad client can't fill the scratch disk. */
 export const MSCZ_MAX_BYTES = 50 * 1024 * 1024;
@@ -81,6 +82,7 @@ export async function msczConvertUpload(req: CoreRequest): Promise<CoreResponse>
     'public, max-age=31536000, immutable',
   );
 
+  await addStorageByLegacyId(bandId, fs.statSync(outPath).size + fs.statSync(received.path).size);
   return ok({ filename, msczFilename });
 }
 
@@ -138,5 +140,8 @@ export async function presignUploads(req: CoreRequest): Promise<CoreResponse> {
     });
   }
 
+  // Counted when the link is made: scores are small, and the next R2 recount
+  // corrects for one that was never sent.
+  await addStorageByLegacyId(bandId, sizes.reduce((a, b) => a + b, 0));
   return json({ urls, contentTypes, publicBase: `${r2PublicUrl()}/${r2Prefix}` });
 }

@@ -1,0 +1,744 @@
+---
+title: "Paid Plans with Stripe: Subscriptions per Band"
+description: "A plan for monthly subscriptions paid by each band's Owner: a Free tier, then paid tiers by hours of audio from $8.99, with the whole band included on every paid plan, with Stripe holding the card data, verified webhooks, and the consumer-law rules that apply to auto-renewing plans."
+pubDate: "Nov 28 2026"
+tags: ["server", "billing", "stripe", "security", "legal", "plan", "interactive"]
+---
+
+import { PricingSandbox } from '../../components/react/PricingSandbox';
+
+**Status: Phases 1 to 4b built (Dec 1 2026), behind `BILLING=off`. Phase 5 built, with sandbox checks and a few launch tasks open.** **Dec 10 2026: what's sold changed to usage pricing,** one Paid plan, priced per hour of music; Starter, Standard and Pro are retired from sale and kept for comps. See [Usage-Based Pricing](/docs/usage-based-pricing-research/). Research done 2026-11-28 (pricing, Stripe docs, consumer law). Nothing here is legal or tax advice; the items marked **verify** need a primary-source check, and ideally an hour with a lawyer, before launch.
+
+## Goals
+
+- A band's **Owner** pays a monthly subscription for the band. Members, Managers, Editors and guests never pay and never see card details.
+- Tiers are set by **hours of audio**, starting at **\$8.99/month**. Every paid plan includes the whole band.
+- **Card data never touches our servers.** We store a few Stripe IDs and a status, nothing else.
+- Every request from Stripe is **signature-checked** before we act on it.
+- Signing up, renewing and cancelling follow the auto-renewal laws for where our users live (US/California, EU, UK).
+
+## How the app works today (Nov 28 2026)
+
+Most of the groundwork is already in place:
+
+- **The `band.billing` capability exists** (`src/config/capabilities.ts:21`, "Manage the subscription and payment method"), and only the Owner holds it. Managers don't. Route access is declared per route and checked in `authorizeAccess` (`server/core/access.ts`).
+- **The Owner is `band.owner_user_id`**, not a membership row. `transferOwnership` (`server/core/handlers/members.ts:165`) moves it, and the old Owner stays on as a Manager.
+- **Per-band usage is already measured** in `server/core/costs/` for the `/admin` cost estimate: songs, people, R2 bytes, emails and transcode seconds. Storage is counted only on demand, by listing a band's R2 objects (`r2StorageBytes`, `server/core/r2.ts:143`).
+- **Existing limits:** 3 owned bands per user (`MAX_OWNED_BANDS`), 32 stems and 1 GB per stem per upload call, 10 invite emails a week per band. There's no plan concept anywhere.
+- **Routes reserved for this work:** `pricing`, `plans`, `billing`, `checkout`, `subscribe` (`src/config/reservedRoutes.ts:56`).
+- **Gaps:**
+  - **No raw request body.** `loadBody` (`server/adapters/nodeApi.ts:148`) parses JSON before the handler sees it, so Stripe's signature can't be checked yet.
+  - **A public webhook fails `scripts/verify-access.ts`** unless it's added to `PUBLIC_WRITES`.
+  - **The Fly machine auto-stops** (`min_machines_running = 0`), so there's no reliable cron. Stripe's request wakes the machine, so syncing has to be driven by events and requests.
+  - **The Terms promise notice:** "It's free to use today… If we [introduce paid plans], we'll say so clearly before anything costs you money" (`TermsOfService.tsx:24`).
+  - **Users can be 13.** A paying Owner must be an adult.
+
+## What similar tools charge
+
+Checked 2026-11-28. Starred figures come from third-party trackers or couldn't be confirmed.
+
+| Product | Price / month | Unit | Tiers gated on |
+|---|---|---|---|
+| BandHelper | \$4–\$12 for 2–20 users; \$10–\$20 for 21–100. Annual = 10× monthly | Per band | User bracket × features × storage (5/15/50 GB) and max file size |
+| BANDZONE | €7.60, or €399 lifetime | Per band, members free | Members (2–32), 8 GB |
+| Planning Center Services | Free / \$15 / \$32 / \$69 … \$239 | Per org | Team size (5/20/50…) + storage (0.1/2/4… GB) |
+| MultiTracks Cloud Pro | \$10.99 (500 GB) | Per org | Storage, seats |
+| OnSong | \$3.99 / \$5.99 | Per user | Devices, storage, features |
+| Moises Premium | \$5.99 (\$3.33 annual)* | Per user | Uploads, minutes, quality |
+| Band Central (Setlist Helper) | \$14.99–\$99.99 in-app, billing period unknown* | Per band | Band size, storage |
+| Dropbox Plus / Google One 2 TB | \$9.99 | Per account | Storage |
+
+What this tells us:
+
+- Small bands typically pay **\$5–\$15 a month** for a group tool.
+- The usual meters are **members in brackets plus storage**. Nobody meters on songs or stems.
+- **The Owner pays and members are free** almost everywhere.
+- Annual plans are typically **2 months free** (17–20% off).
+- A **30-day trial with no card** is the norm for band tools.
+- 2 TB of general cloud storage costs about \$10, so storage limits should feel generous.
+
+## Proposed tiers
+
+### How much storage a band really uses
+
+Only the transcoded Opus files stay in R2. The originals in `_incoming/` are deleted by the hourly sweep (`server/core/jobs/worker.ts:223`). Stems are Opus at **128 kbps stereo or 64 kbps mono** (`server/core/media/ffmpeg.ts:199`):
+
+| What | Size |
+|---|---|
+| 1 minute of one mono stem | ~0.48 MB |
+| 1 minute of one stereo stem | ~0.96 MB |
+| **5-minute song, 8 mono stems (the planning assumption)** | **~19 MB** |
+| 5-minute song, 8 stereo stems (worst case) | ~38 MB |
+| Sheet music, lyrics, images, notes | well under 1 MB per song |
+
+We plan on **a song being ~19 MB** (5 minutes, 8 mono stems), so about **52 songs fit in 1 GB**. Stereo stems double that. Songs without stems (one stereo mixdown) are about 5 MB each.
+
+**Check this against real bands** on `/admin` (storage per band ÷ songs) before fixing the numbers.
+
+### Tiers
+
+Each tier is sized as **hours of audio at a stem count**, then converted to bytes for enforcement. Mono Opus is ~0.48 MB per stem per minute.
+
+| Tier | Monthly | Annual (2 months free) | Members (incl. Owner) | Sized for | Storage limit | 5-minute songs | Our storage cost at the cap |
+|---|---|---|---|---|---|---|---|
+| **Free** | \$0 | n/a | 6 | 5 songs (~95 MB) | 5 songs, 250 MB backstop | 5 | under \$0.01 |
+| **Starter** | \$8.99 | \$89.90 | Whole band (fair use 50) | 1.5 h × 12 stems (518 MB) | 550 MB | ~18 | \$0.01 |
+| **Standard** | \$14.99 | \$149.90 | Whole band (fair use 50) | 4 h × 16 stems (1.84 GB) | 2 GB | ~48 | \$0.03 |
+| **Pro** | \$26.99 | \$269.90 | Whole band (fair use 50) | 6 h × 32 stems (5.53 GB) | 6 GB | ~72 | \$0.09, plus lossless (below) |
+
+**Decided (Dec 1 2026):** these are the launch tiers, set in the sandbox below. Standard is 1.67× Starter and Pro is 3× Starter, both rounded to end in .99. Annual is 10× monthly (2 months free). Song counts are 5-minute songs at each tier's own stem count; the storage limit is the sized amount rounded up a little, so a band right at its hours isn't blocked by a few MB.
+
+| Tier | Per hour of audio | Per GB | We keep / mo, monthly | We keep / mo, annual |
+|---|---|---|---|---|
+| **Starter** | \$5.99 | \$17.34 | \$8.36 | \$7.19 |
+| **Standard** | \$3.75 | \$8.13 | \$14.12 | \$11.99 |
+| **Pro** | \$4.50 | \$4.88 | \$25.64 | \$21.57 |
+
+"We keep" is after Stripe (2.9% + 30¢ + 0.7% Billing, charged once a year on annual plans) and R2 storage at the sized amount.
+
+Stereo stems are twice the size, so a band uploading stereo gets about half the hours.
+
+**Try a price.** Type a Starter price and the other tiers follow at the multiples set by the sliders. Change each tier's hours and stems per song to see its storage and song count, and switch to stereo stems to see the worst case. The cards underneath check that each step up gives at least as much more as it costs.
+
+<div class="widget-sandbox"><PricingSandbox client:visible /></div>
+
+**How the prices sit in the market:** Starter at \$8.99 and Standard at \$14.99 sit inside the usual \$5–\$15 a month small bands pay for a group tool (BandHelper \$6–\$9 for 6–20 users, BANDZONE about €7.60, Planning Center \$15 for 20 people). Pro at \$26.99 is above that range, next to Planning Center's \$32 tier, and is for bands with big multitrack libraries. Our storage limits look far smaller than theirs in GB (BandHelper 5–50 GB, BANDZONE 8 GB), only because our audio is compressed. Hence the rule below.
+
+- **Show limits as hours and songs, never GB.** Competitors quote 5–50 GB of uncompressed files; our compressed GB look small next to them even though they hold the same music.
+- **Per hour of audio:** Starter \$5.99, Standard \$3.75, Pro \$4.50, each at its tier's stem count. Pro's hour looks dearer than Standard's only because it's sized for twice the stems; per stem-hour it's the cheapest (Starter 50¢, Standard 23¢, Pro 14¢).
+- **Most bands keep at most about 50 songs,** so a typical band lands on Standard, which holds ~48. Starter's ~18 suits a new band or a short set, and it's priced so that Standard is the obvious step up: 1.67× the price for 2.7× the hours.
+- **Pro is priced to be the best deal per byte, not just the biggest.** Going from Standard to Pro costs 1.8× but gives:
+
+  | | Standard | Pro | Ratio |
+  |---|---|---|---|
+  | Price | \$14.99 | \$26.99 | 1.8× |
+  | Hours of audio | 4 h | 6 h | 1.5× |
+  | Stems per song it's sized for | 16 | 32 | 2× |
+  | Storage | 2 GB | 6 GB | 3× |
+  | Lossless audio and original downloads | no | yes | |
+
+  Storage grows faster than the price, so a band that needs the room isn't paying a premium for the top tier. Hours grow less (1.5×) only because Pro is sized for 32 stems a song: the stem count is just the assumption a tier is sized on, and the limit itself is bytes, so a band using 16 stems gets about 12 hours on Pro, 3× Standard.
+- **Price per GB falls at every step:** Starter \$17.34, Standard \$8.13, Pro \$4.88.
+- **Free is limited by songs, not storage:** 5 songs and 6 members (see [option F](#f-a-taster-6-members-and-5-songs-chosen)). "5 songs" is easier to understand on a free plan than an amount of audio. Paid tiers stay limited by storage.
+  - **A 250 MB storage backstop** still applies, so 5 very long or stereo-heavy songs can't turn into gigabytes. A normal song is ~19 MB, so few bands will ever see it.
+  - Deleting a song frees its slot.
+- **The whole band on every paid plan.** Decided Nov 30 2026: paid tiers don't charge by members. Starter, Standard and Pro differ only in hours of audio, plus lossless on Pro.
+  - **Why:** an extra member costs us next to nothing (a few cents of R2 reads a month, and R2 charges nothing for downloads), so a member limit would be pricing for its own sake, and it reads as a money grab. It also makes the Owner choose between paying more and leaving out a sub, which works against the whole point of the app.
+  - **"Bring your whole band, on every plan"** is a selling point against BandHelper, BANDZONE and Planning Center, which all price by seats.
+  - **A fair-use cap of 50 members** on every paid tier stops one Starter band from holding a whole school district. It's the same on every tier, so it's an abuse guard, not a pricing step. Past that, email us.
+  - **What we give up:** a large group with a small library (a 40-voice choir with 25 songs) pays Starter. At our size that's a few dollars a month, and Pro still earns its price through hours and lossless.
+- **Free allows 6 members.** That's a trial limit, not a seat price: enough for a core band to try the shared features together, and getting everyone in is a reason to start paying.
+- **Guests (guest links) never count** toward members. That's already the promise in `auth/guests.ts`.
+- **Every tier gets every feature except lossless audio,** which is Pro only. Otherwise tiers differ only in usage, which keeps the entitlement code simple.
+- **No trial.** The Free tier replaces it: no card, no expiry, nothing converts to a paid plan on its own. [Free tier options](#free-tier-options) below looks at trials and smaller Free tiers that push bands toward paying.
+- **A band with no subscription is on Free.** It needs no Stripe customer and no `band_subscription` row.
+- **One Free Band Portal per account, and no limit on bands.** Each account can have only one band on Free, its **Free Band Portal**. The others need a paid plan or a comp. With that in place, the 3-owned-bands cap (`MAX_OWNED_BANDS`) goes away: it was there to limit free use, and the Free slot does that now. Someone running several paid bands shouldn't hit a ceiling.
+  - **A creation rate limit replaces it,** for example 5 new bands a day per account, so a script can't fill the database with empty bands. An Unpaid band can't hold anything new, so a spare one costs us almost nothing.
+  - **`user.free_band_id`** (nullable) records which band is the Owner's Free Band Portal. It's set when someone creates a band with no plan and has no Free Band Portal yet. It's cleared when that band gets a plan, is deleted or is handed to someone else.
+  - **Any other band they own with no plan or comp is Unpaid:** everyone can still play everything, but nothing can be added (songs, uploads, members) until it has a plan. Nothing is deleted.
+  - **Switching:** the Owner can make a different band their Free Band Portal from the billing page; the old one becomes Unpaid. At most once every 30 days, so the 5 free songs can't be rotated through a stack of bands.
+  - **Why a column, not "the oldest band":** if an older paid band lapses, it shouldn't silently take the Free slot from the band the Owner is actually using.
+- **Need more?** Email us. Custom pricing can wait until someone asks.
+- **USD only at launch.** EU/UK prices come later as VAT-inclusive Prices (see Decision 2).
+
+### Tier names
+
+**Decided (Nov 30 2026): Free, Starter, Standard, Pro.**
+
+- **Standard is the tier most bands should pick,** and the name says so. About 50 songs is roughly Standard (~48) and well past Starter (~18), so the name points a typical band at the right plan instead of the one it will outgrow.
+- **Starter says who it's for** (a new band or a short set) without sounding like the cut-down option, which "Starter" would.
+- **Fits every kind of group:** rock bands, choirs, school ensembles and worship teams alike. The pricing page carries the rest in each tier's description (hours and songs).
+- **No collision with "band":** the second tier was called "Band" while this was drafted, which read badly next to "your band" and "Free Band Portal".
+- **Options considered:** Starter / Band / Professional (the first draft); Starter / Gigging / Professional (says who each is for, but doesn't fit choirs); Basic / Standard / Pro (Starter sounds cheap); Standard / Plus / Premium (familiar, but "Standard" on the cheapest paid tier steers bands to the one that's too small); Rehearsal / Stage / Headliner (all music words, but Headliner undersells choirs).
+
+The names live in one place in code, so changing them later is cheap (see Tier IDs below).
+
+### Tier IDs, not names
+
+The database stores a **tier number**, never a tier name. The number maps to a name and limits in one place in code, so a tier can be renamed without a migration, a Stripe change or touching any stored rows.
+
+```ts
+// server/core/billing/tiers.ts
+export const TIERS = {
+  0: { name: 'Free',     rank: 0, members: 6,   songs: 5,    storageBytes: 250 * MB, lossless: false },
+  1: { name: 'Starter',  rank: 1, members: 50,  songs: null, storageBytes: 550 * MB, lossless: false },
+  2: { name: 'Standard', rank: 2, members: 50,  songs: null, storageBytes: 2 * GB,   lossless: false },
+  3: { name: 'Pro',      rank: 3, members: 50,  songs: null, storageBytes: 6 * GB,   lossless: true  },
+} as const;
+```
+
+- **Columns are `tier_id smallint`** in `band_subscription` and `band_comp`. Free is `0`, and a band with no row is on `0`.
+- **IDs are never renumbered or reused.** A retired tier keeps its ID so old rows still mean something.
+- **Compare by `rank`, not by ID.** "The better of the comp and the subscription" is the higher rank. A new tier added later between Starter and Standard gets the next free ID (4) and a rank between them, without renumbering anything.
+- **Why code, not a `tier` table in the database:** the limits are enforced in code, so the names sit next to them in one typed source. Renaming is a one-line change and a deploy. A database table would split one tier across two places that can disagree.
+- **Stripe uses the IDs too.** Price `lookup_key`s are `tier2_monthly`, `tier2_annual` and so on. Stripe Product names are only display text and can be renamed in the dashboard at any time; they show on Checkout, invoices and the Portal, so rename them there in the same release as the code.
+- **The consent record is the exception:** `billing_consent` stores `tier_id` **and** the tier name and full sentence shown, because it's a record of exactly what the person agreed to, even if the tier is renamed later.
+- **The client never sees names from the database.** `/api/me` sends `tierId` plus the name from `TIERS`, and Checkout takes `{ tierId, interval }`.
+
+### Lossless audio on Pro
+
+**What changes:** today the worker transcodes every stem to Opus and the hourly sweep deletes the original from `_incoming/` (`server/core/jobs/worker.ts:218-226`). For a Pro band, the worker would also keep a **lossless FLAC copy** next to the Opus file, and the player could load it instead.
+
+**Is it audible?** Honestly, rarely. 128 kbps Opus is transparent to most listeners on most gear. The value is for engineers and players who want the exact source, want to download their originals, or are practicing on studio monitors. Sell it as "your original files, kept and playable", not as "better sound".
+
+**Sizes** (FLAC of a 24-bit/48 kHz source; FLAC is usually 50–70% of WAV, so these are estimates):
+
+| | Opus (today) | FLAC | WAV, for comparison |
+|---|---|---|---|
+| 1 minute, one mono stem | 0.48 MB | ~5 MB | 8.6 MB |
+| 5-minute song, 32 mono stems | 77 MB | ~800 MB | 1,376 MB |
+| Pro at the cap (6 h × 32 stems) | 5.5 GB | ~58 GB | 99 GB |
+
+Stereo stems double the FLAC and WAV figures.
+
+**What it costs us, per Pro band at the cap:**
+
+| Cost | Today | With lossless | Why |
+|---|---|---|---|
+| R2 storage | \$0.08/mo | ~\$0.95/mo (stereo ~\$1.90) | \$0.015/GB-month |
+| R2's free 10 GB | covers all bands today | one full Pro band uses it up | After that every GB is billed, for every band |
+| Bandwidth | \$0 | \$0 | Media is a redirect to a signed R2 URL (`/api/media`); R2 has no egress fees and Fly never carries the bytes |
+| R2 read/write operations | cents | cents | Same number of files, just bigger |
+| Transcoding (Fly CPU) | ~16 s per 4-min stem | + a few seconds | FLAC encodes much faster than Opus. It needs the same normalization gain applied (`normalizeFilters`) so lossless and Opus play at the same level |
+| Worker disk | one stem at a time | same | Already downloads the original to transcode it |
+| Upload time | unchanged | unchanged | Bands already upload the originals |
+
+So at \$26.99, lossless adds about \$1–2 a month in storage per full Pro band. **Storage is still not what costs money.** The real costs are on the listener's device and in the code:
+
+- **Download size:** a 32-stem song is ~800 MB instead of 77 MB. Fine on wired or fast Wi-Fi, painful on mobile data.
+- **Memory:** `AudioEngine` decodes every stem to PCM, which takes the same RAM whatever the file format. But `pendingStems` (`src/audio/AudioEngine.ts:41`) keeps the fetched files for muted stems; at 10× the size that could crash Safari on iPhone. Lossless mode must drop the fetched file once decoded, or refetch on unmute.
+- **Offline cache:** the service worker caches versioned media up to a per-device cap (`sw/sw.ts`). One lossless song could fill it. Lossless files should not be cached offline; offline playback uses Opus.
+- **Browser support:** FLAC in `decodeAudioData` works in Chrome, Firefox and Safari 11+ (**verify** on current iOS).
+
+### What it costs us, with R2 fully billed
+
+Every storage figure above already uses R2's paid rate (\$0.015/GB-month), as if the free 10 GB didn't exist. Once we're past it, those figures become real bills, and Free bands start costing actual money.
+
+**Per band at the cap:**
+
+| Tier | Price | Storage cost/mo | Left after Stripe and storage |
+|---|---|---|---|
+| Free (250 MB) | \$0 | \$0.004 | −\$0.004 |
+| Starter (550 MB) | \$8.99 | \$0.01 | ~\$8.36 |
+| Standard (2 GB) | \$14.99 | \$0.03 | ~\$14.12 |
+| Pro (6 GB) | \$26.99 | \$0.09 | ~\$25.63 |
+| Pro + lossless, mono (~64 GB) | \$26.99 | \$0.96 | ~\$24.76 |
+| Pro + lossless, stereo or the 120 GB cap (~132 GB) | \$26.99 | \$1.98 | ~\$23.74 |
+
+Stripe's share is 2.9% + 30¢ + 0.7% Billing on a US card: ~62¢ on \$8.99, ~84¢ on \$14.99, ~\$1.27 on \$26.99. Add about 3.5% if Decision 2 is Managed Payments.
+
+**At scale:**
+- **1,000 Free bands, all at the cap:** 250 GB, about \$3.75 a month in total. Storage isn't a risk even with a generous Free tier.
+- **100 full Pro bands with lossless:** 6–13 TB, about \$95–\$200 a month, against \$2,699 in revenue.
+
+**R2 operations** (not in `server/core/costs/pricing.ts` today; rates from Cloudflare's pricing page, **verify** before relying on them):
+- **Reads** (each stem a player fetches): \$0.36 per million after 10 million free a month. A 10-member band each loading 20 songs a day with 16 stems is ~100,000 reads a month, about 4¢. The offline cache cuts it further. Lossless doesn't change the count, and R2 doesn't charge for bytes downloaded.
+- **Writes and listings:** \$4.50 per million after 1 million free. Uploads are a few writes per stem. The bigger item is listing: the storage panel and `/admin` count a band's storage by listing every object. Phase 3's stored `storage_bytes` counter replaces that and removes this cost.
+- [ ] Add R2 operations to `PRICING` and the `/admin` estimate once billing launches.
+
+**What actually costs money is the server:** the Fly machine (~\$6.70 a month), plus Neon once we leave its free plan. One Starter band covers the machine. Free bands cost us transcode time on that machine, not storage. If Free usage grows, the risk is the job queue slowing for everyone, which the [Noisy Neighbours plan](/docs/noisy-neighbour-plan/) covers, not the R2 bill.
+
+**Rules:**
+- [ ] **A per-listener "Play lossless" toggle**, off by default, remembered on the device, and **ignored on mobile data** where the browser can tell. The Opus file always exists and is the fallback.
+- [ ] **Only for lossless sources.** WAV, AIFF and FLAC uploads get a FLAC copy. MP3, M4A and Ogg uploads don't; re-encoding lossy audio as FLAC only makes it bigger. The stem shows "Original was MP3".
+- [ ] **Only for uploads made while on Pro.** Earlier originals are already deleted; to get lossless for an old song, upload it again. Say this clearly on the upgrade page.
+- [ ] **Lossless copies don't count toward the hours limit.** They're tracked separately (`band.lossless_bytes`) with a safety cap of 120 GB, just above the 6-hour, 32-stem stereo worst case (~115 GB).
+- [ ] **"Download original"** for Owners, Managers and Editors. It's cheap once the file is kept, and it's the most useful part for many bands.
+- [ ] **If the band leaves Pro,** lossless copies are kept for 30 days (in case of a lapsed card), then deleted. Opus copies stay, so nothing stops playing. Warn the Owner by email at 30 and 7 days, and say this in the Terms.
+- [ ] **Alignment and tempo tools** (`AlignSongPage`, SoundTouch) keep working on whichever file is loaded. Check that stem offsets measured on Opus still line up on FLAC: Opus adds encoder delay (pre-skip), which ffmpeg normally trims, so they should match. **Verify** with a click track.
+
+## Free tier options
+
+**Decided (Nov 30 2026): option F, a forever Free tier of 6 members and 5 songs.** The other options are kept below for the record.
+
+The Free tier first proposed was a generous forever plan: 10 members and 1 hour of audio (about 12 songs). A band could try the app on it, but a small band that keeps a short set might never need to pay. The aim is **"try it free, then move to a paid plan"**, and these are the shapes it could take.
+
+The lever that matters most: **the app's value is shared.** One person practicing alone gets some use out of it, but the reason to pay is getting the whole band on the same songs, mixes and setlists. So a member limit pushes a band to pay much harder than a storage limit does.
+
+### A. Forever Free, limited by storage (the current proposal)
+
+- **New band gets:** 10 members, 1 hour of audio, forever.
+- **Why they'd pay:** they run out of room at about 12 songs.
+- **Good:** no deadlines, no emails, nothing to explain. Nothing ever changes on its own, so none of the trial laws apply.
+- **Bad:** a covers duo or a band learning one short set can stay on Free for good. 10 members means the whole band is already in, so the main reason to pay is gone.
+
+### B. Free trial of a paid tier, no card, then read-only
+
+- **New band gets:** the **Standard** tier for **30 days**, no card.
+- **Then:** the band can still play everything, but can't upload, invite or approve joins until it picks a plan (the "over a limit" state in the Limits table).
+- **Why they'd pay:** they've built their library and the band is in; adding the next song needs a plan.
+- **Good:** every band sees the app at its best. Nothing is charged automatically, so it isn't an auto-renewing trial in the legal sense; we still say clearly when it ends.
+- **Bad:** no lasting free option, so a band that tried it too early (say, between gigs) has a dead band until it pays. Bands that only find us by word of mouth can't keep using it for free.
+- **Build:** almost free. On band creation, add a `band_comp` row (`tier_id: 2`, `ends_at` 30 days on, `reason: 'trial'`). Comps already carry the end date, the 14 and 3 day emails and the "Free Standard plan until June 1" banner.
+
+### C. Free trial with a card up front (auto-converts)
+
+- **New band gets:** 14 or 30 days on Standard; Checkout takes a card at the start and charges when the trial ends (Stripe `trial_period_days`).
+- **Why they'd pay:** they don't have to do anything; it converts unless they cancel.
+- **Good:** the highest conversion of these options, and Stripe handles it end to end.
+- **Bad:** asking for a card before a band has heard a single stem loses most sign-ups, and the bands we lose are the curious ones. It's also the most regulated shape: express consent to the conversion, the date of the first charge, a reminder before it (California and several other states; Stripe's `customer.subscription.trial_will_end`), and easy cancellation during the trial. Bands that forget to cancel cause refund requests and chargebacks.
+
+### D. Reverse trial: Standard tier first, then a small Free tier
+
+- **New band gets:** the **Standard** tier for **30 days**, no card (as in B).
+- **Then:** it drops to a **small forever Free tier** instead of read-only, for example **3 members and 1 hour of audio**.
+- **Why they'd pay:** after a month the drummer, the horns and the subs are all in and used to it. On Free, everyone past the first 3 loses the ability to be added, and the Owner has to choose who stays or pay. Most bands pay.
+- **Good:** shows the full app to every new band, still leaves a real free option for solo players and duos (who spread the word), and never charges anyone without them choosing to.
+- **Bad:** two things to explain (the trial, then the Free tier). Bands over the Free member limit when the trial ends need clear handling: **nobody is removed**, the band just can't add members until it's under 3 or on a plan, the same as the existing "over a limit" rule.
+- **Build:** B's `band_comp` row, plus changing Free's member limit from 10 to 3.
+
+### E. Free for one person, pay to bring in the band
+
+- **New band gets:** the full app for the **Owner alone** (1 member), with a generous storage limit, say 2 hours.
+- **Why they'd pay:** the first invite needs a plan. "Invite your band" becomes the upgrade button.
+- **Good:** the clearest rule of all, and it charges exactly for what's worth paying for. Players can set up songs and mixes on their own before asking anyone else.
+- **Bad:** the band never tries the shared part for free, which is the best part. Easy to work around with guest links (which never count toward members), so guest links on Free would need a limit too, for example 1 active link.
+
+### F. A taster: 6 members and 5 songs (chosen)
+
+- **New band gets:** **6 members** and **5 songs**, forever, no card.
+- **Why they'd pay:** 5 songs is enough to rehearse a few tunes and see how the band uses it, not to hold a set. The 6th song, or the 7th member, needs a plan.
+- **Good:** the core band sees the shared features straight away, and there's no deadline, so a band can try it whenever suits them. Nothing converts on its own, so the trial laws don't apply.
+- **Bad:** 5 songs doesn't show what it's like to live in the app for a month; the library is what keeps bands, so the upgrade prompt at song 6 has to do real work (show what Starter holds: ~18 songs and the whole band).
+- **Build:** a song count check on song creation for Free bands, next to the member check. The 250 MB backstop uses the same `storage_bytes` counter as the paid tiers.
+
+### G. Earn free time by inviting other bands
+
+- **Not a tier on its own; it sits on top of any of the above.** When a band you invited picks a paid plan, both bands get a free month (as a `band_comp`, or as a Stripe Coupon on a paying band).
+- **Good:** turns happy bands into the sales channel, which is how bands find tools anyway.
+- **Bad:** needs referral tracking and guardrails against one person farming new bands. Wait until there's a base of paying bands.
+
+### How they compare
+
+| Option | Card at sign-up | Lasting free use | Push to pay | Legal work | Build |
+|---|---|---|---|---|---|
+| A. Forever Free (storage) | no | 10 members, 1 h | weak | none | done in this plan |
+| B. Trial, then read-only | no | none (play only) | strong | low | small (`band_comp`) |
+| C. Trial with card | yes | none | strongest | high | small (Stripe) |
+| D. Reverse trial | no | 3 members, 1 h | strong | low | small |
+| E. Owner only | no | 1 member, 2 h | strong | none | small (+ guest link limit) |
+| **F. Taster (chosen)** | **no** | **6 members, 5 songs** | **medium to strong** | **none** | **small (song count)** |
+| G. Referrals | no | add-on | add-on | low | medium |
+
+### If we add a trial later
+
+- **One trial per Owner,** not per band. There's no limit on how many bands someone owns, so without this, a new band means a new month free. Record `user.trial_used_at` and give later bands no trial.
+- **Founding bands** (Decision 1) get their 6-month comp **instead of** the trial, not on top of it.
+- **Say when it ends, everywhere:** on the band page banner, in the 14 and 3 day emails, and on the billing page. The trial-end email names the plan they'd need and links straight to Checkout for it.
+- **Nothing is deleted when a trial ends,** the same as cancelling (Decision 4).
+- **Measure it:** add trial start, trial end and the first paid plan to `/admin`, so after a few months we know how many trial bands pay, and whether 14 or 30 days is better.
+
+## Architecture
+
+```
+Owner clicks "Choose plan"
+  → POST /api/bands/:bandId/billing/checkout   (band.billing; server picks the price)
+  → 303 to checkout.stripe.com                 (Stripe-hosted: card, 3DS, tax address)
+  → back to /:band/billing?session_id=…        (page calls /billing/sync once)
+
+Stripe → POST /api/stripe/webhook
+  → verify Stripe-Signature over the raw bytes (5 min tolerance)
+  → insert event.id into stripe_event (already there? → 200, done)
+  → re-fetch the Subscription from Stripe, upsert band_subscription
+  → 200
+
+Owner clicks "Manage billing" → POST /billing/portal → 303 to Stripe Customer Portal
+  (change card, switch tier, cancel, invoices: all on Stripe's pages)
+```
+
+### Hosted Checkout + Customer Portal, nothing embedded
+
+- **Stripe Checkout (redirect)** keeps us at **PCI SAQ A**, the smallest scope. No Stripe script runs on our pages, so the CSP, `Permissions-Policy: payment=()` and the service worker stay as they are.
+- **Elements is ruled out:** it would add `js.stripe.com` to our pages and widen our scope.
+- **Payment Links are ruled out:** they can't reliably tie a payment to a logged-in band.
+- **The Customer Portal** handles card updates, invoices, switching tiers and **cancellation**. Cancelling online with no barriers is exactly what California's law and ROSCA require, so we don't build our own cancel flow.
+
+### What we store, and only this
+
+**`band_subscription`**, one row per band that has ever started checkout:
+
+| Column | Why |
+|---|---|
+| `band_id` (PK, FK) | Which band |
+| `stripe_customer_id` (unique) | One Stripe Customer **per band**, not per user, so the subscription stays with the band when ownership changes |
+| `stripe_subscription_id` (unique, nullable) | The live subscription |
+| `tier_id` (smallint) | Our tier number (see [Tier IDs](#tier-ids-not-names)), mapped from the Price's `lookup_key` |
+| `status` | Stripe's status, copied as is |
+| `current_period_end` | For "renews on…" and the grace period |
+| `cancel_at_period_end` | For "ends on…" |
+| `discount_ends_at` | For "25% off until…" (see Discounts and deals) |
+| `amount_cents` | What the band pays per period after discounts, for MRR |
+| `updated_at` | |
+
+- **We don't store** card brand, last 4, expiry, billing address, name, invoices, or event payloads. The Portal shows all of that from Stripe.
+- **The Stripe Customer gets only** the Owner's email (needed for receipts), the band's name as its description (Dashboard only), and `metadata.band_id` / `band_slug`. **Decided Dec 1 2026:** the band name also goes on the subscription's description, which shows on the Owner's invoices and receipts, so someone paying for two bands can tell them apart. Every sync rewrites both if the band has been renamed.
+
+**`stripe_event`** (`id` PK, `type`, `received_at`) is only for dedupe. Rows are deleted after 30 days, which is how long Stripe keeps them too.
+
+**`billing_consent`** (`band_id`, `user_id`, `tier_id`, `tier_name`, `consent_text`, `price_cents`, `interval`, `terms_version`, `at`) records the consent the auto-renewal laws need us to prove. No IP address: user, time and the terms shown are enough. It's kept for 3 years after the subscription ends (**verify** California's retention rule), and it survives account deletion with `user_id` set to null.
+
+### Stripe is the source of truth
+
+- Our table is a **cache**. On every subscription or invoice event we **fetch the Subscription from Stripe and overwrite the row**, instead of applying the event's fields. That makes out-of-order and duplicate events harmless.
+- **Sync also runs** when the Owner returns from Checkout or the Portal, and when anyone loads the billing page.
+- **Stale rows:** if a row says `active` but `current_period_end` is more than a day old, the next request that checks limits re-fetches. That covers events lost while the machine was stopped, without a cron.
+- **Simplest choice:** we sync inside the webhook request, not on the job queue. One API call takes about 300 ms. If Stripe is slow or down we return 500 and Stripe retries for up to 3 days. The `job` table's `kind` check only allows `transcode_stem`, and adding a kind isn't worth it at this size.
+
+### Webhook security
+
+- [ ] **Raw body:** add `body: 'raw'` to `RouteDef`. `readBody` (`nodeRequest.ts:18`) already returns the exact bytes, so the change is to hand them over unparsed. Cap the body at 1 MB.
+- [ ] **Verify the signature** with `stripe.webhooks.constructEvent(raw, header, STRIPE_WEBHOOK_SECRET)` at the default 5-minute tolerance, **never 0**.
+  - Reject with 400 and an empty body, and log only `event.id` / the reason.
+  - Never parse the JSON before verification succeeds.
+- [ ] **Never trust the payload:** use only `event.id`, `event.type` and the object ID, then re-fetch from the API with our key. A forged-but-signed or replayed event can't set a status we didn't fetch.
+- [ ] **Match band by `stripe_customer_id`**, not by metadata. If `metadata.band_id` disagrees, log it, alert and do nothing.
+- [ ] **Its own rate-limit bucket** so the general "writes" limit (300/15 min per IP) can't drop Stripe's retries. Signature failures count toward a strict per-IP limit.
+- [ ] **Route setup:**
+  - `access: 'public'`, `writes: 'documents'`.
+  - Add the route to `PUBLIC_WRITES` in `scripts/verify-access.ts`, with a comment saying the signature is its authentication.
+  - The Origin/CSRF check doesn't apply because Stripe sends no session cookie. Confirm it's never sent one.
+- [ ] **Secret rotation:** Stripe's "Roll secret" keeps the old secret valid for up to 7 days. Support a comma-separated `STRIPE_WEBHOOK_SECRET` and try each one.
+- [ ] **Pin the API version** in the SDK constructor, and set the webhook endpoint to the same version. Current is `2026-11-18.endive`; pin whatever is current when we build.
+- [ ] **No IP allowlist.** The signature is the control, and Stripe's IP list changes. Revisit if we see abuse.
+
+Events to subscribe to (nothing else):
+
+- **Re-sync the band:** `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` (bank debits settle days later), `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`, `invoice.upcoming`, `customer.discount.created`, `customer.discount.updated`, `customer.discount.deleted`.
+- **Alert only, never automatic** (Stripe's guidance is to handle money-at-risk events, not just disputes): `charge.dispute.created`, `charge.refunded`, `radar.early_fraud_warning.created`.
+
+Stripe now recommends **thin events** for new endpoints. They're verified the same way and fit the "re-fetch everything" pattern. Use them if `stripe-node` supports `parseEventNotification` cleanly when we build; the design above works either way.
+
+### Checkout session hardening
+
+- [ ] The client sends **only** `{ tierId, interval }`. The server maps it to an allowlisted Price by `lookup_key`. **No amounts or Price IDs from the client.**
+- [ ] Only for `band.billing` (the Owner, or a site admin).
+  - Refuse if the band already has a subscription in a live status (`active`, `past_due`, `incomplete`). Those go to the Portal instead.
+  - Refuse if the band is soft-deleted.
+- [ ] **Pass to Stripe:**
+  - The band's own `customer`, created on the first checkout.
+  - `client_reference_id = band_id` and `subscription_data.metadata.band_id`.
+  - `success_url` / `cancel_url` built from `CANONICAL_HOST`, not the request's Host header.
+  - `billing_mode: flexible`, and `automatic_tax` (if Decision 2 is Stripe Tax).
+- [ ] **Portal sessions** are created only for the requesting Owner's band customer, with a `return_url` from `CANONICAL_HOST`.
+- [ ] **Restricted API key (`rk_live_…`), not a secret key.** Write: Checkout Sessions, Customers, Customer Portal sessions, Subscriptions (cancel on band delete), PaymentMethods (detach on transfer). Read: Prices, Products, Invoices, Events, Coupons, Promotion Codes. Everything else: None.
+  - Stored as a Fly secret.
+  - Add an access policy limiting it to Fly's egress IPs if that works with Fly.
+  - Separate sandbox keys in local `.env`.
+  - Never log keys or full Stripe responses.
+
+## Discounts and deals
+
+Two mechanisms cover every kind of deal. **Stripe discounts** change what a paying band is charged. **Comps** give a band a tier for free, with no Stripe involved.
+
+| Deal | How | Example |
+|---|---|---|
+| Public promo code | Stripe Coupon + Promotion Code, typed at Checkout | `GIGSEASON`: 25% off for 3 months |
+| Deep-link deal | Same, with the code in a link (`/:band/billing?code=GIGSEASON`) | A link in a newsletter or a forum post |
+| One-off code | Single-use Promotion Code, optionally locked to one band's Stripe Customer | Making up for an outage, a support favour |
+| Discount on an existing subscription | Applied by a site admin from `/admin` (or the Stripe Dashboard) | A band asks for a deal at renewal |
+| Group discount | Codes handed out after we check eligibility by email | Schools, nonprofits, music teachers: 30% off forever |
+| First month free | 100%-off Coupon, `duration: once` | A launch promotion |
+| **Comp** | Our own `band_comp` row: a tier until a date, no card | Founding bands (Decision 1), partners, beta testers, reviewers |
+| Annual plans | Already a separate Price ("2 months free"), not a discount | |
+
+### How Stripe discounts work here
+
+- **Coupons hold the deal; Promotion Codes are what people type.**
+  - A **Coupon** is percent or amount off, for `once`, `repeating` (N months) or `forever`, optionally limited to some Products.
+  - A **Promotion Code** is a customer-facing code on a Coupon, with its own limits: `max_redemptions`, `expires_at`, `first_time_transaction`, or locked to one Customer.
+- **Checkout handles the code.** Sessions set `allow_promotion_codes: true`, so Stripe validates whatever the Owner types and shows the discounted total. Our server never parses or checks a code.
+- **Deep links:** the billing page passes `?code=` to the checkout route. The server looks it up (`promotionCodes.list({ code, active: true })`) and, if it's live, sends it as `discounts: [{ promotion_code }]` instead of `allow_promotion_codes` (Stripe allows one or the other). An unknown or expired code just opens normal Checkout; we never say why, so the endpoint can't be used to test which codes exist.
+- **Switching tiers keeps the discount** unless the Coupon is limited to certain Products. Restrict every Coupon to the paid tier Products it's meant for. **Verify** how the Portal treats a restricted discount on a tier switch, using test clocks.
+- **Codes in the Portal:** turn on promotion codes in the Portal settings if Stripe offers it there, so an existing subscriber can add one (**verify**).
+- **We store almost nothing new:** `band_subscription` gains `discount_ends_at` (nullable) and `amount_cents` (what the band actually pays each period, after discounts), both copied from Stripe on every sync. Used for the billing page ("25% off until March 3") and MRR on `/admin`. Coupon and code details stay in Stripe.
+
+### Comps (free tiers we grant)
+
+Founding bands, partners and testers shouldn't need a card, so comps live in our database, not in Stripe:
+
+**`band_comp`**: `band_id`, `tier_id`, `starts_at`, `ends_at` (**required**), `reason` (short text), `granted_by` (site admin user), `created_at`.
+
+- **Entitlements take the better of the two:** a band's limits are the higher of its subscription tier and any comp in effect today.
+- **Only site admins can grant or end a comp,** from `/admin`, through a `platformAdmin` route with `writes: 'documents'`, so every grant is in the audit log.
+- **Every comp ends.** At most 12 months at a time; renew it on purpose. No open-ended free plans hiding in the database.
+- **The Owner is told before it ends.** Email 14 days and 3 days before `ends_at`. Without a cron, the check runs in the existing hourly sweep and on any request for the band; a `comp_notified` column stops repeats.
+- **Paying while comped:** an Owner can subscribe during a comp (to lock in a tier above it, say). Show "You're on a free Standard plan until June 1" on the billing page so nobody pays twice by mistake.
+- **Founding comps at launch** are granted by hand from `/admin`: there are few enough bands that a script isn't worth it.
+
+### Guardrails
+
+- **Coupons are made in the Stripe Dashboard, never by our server.** The restricted key gets **Read** on Coupons and Promotion Codes only, so a leaked key or a bug can't mint discounts. Applying a discount to an existing subscription (from `/admin`) needs **Write** on Subscriptions; scope that to the admin route only, or do it in the Dashboard and skip the permission.
+- **Every public code has an end:** `expires_at` and `max_redemptions` set, `first_time_transaction` where it makes sense. Codes end up on coupon sites; assume any public code is public forever.
+- **No 100%-off `forever` coupons.** That's a comp; use `band_comp` so it has an end date and an audit trail.
+- **The client never sends an amount or a coupon ID,** only a code string the server looks up, or nothing at all.
+- **Rate-limit the deep-link lookup** (tokens bucket, 30 per 15 min per IP) so codes can't be brute-forced through us.
+- **Watch the numbers:** `/admin` shows active discounts and comps, and MRR before and after discounts.
+
+### What the law needs for deals
+
+- **Show the price after the deal ends,** as clearly as the deal itself: "\$6.74 a month for 3 months, then \$8.99 a month until you cancel". California's auto-renewal law and ROSCA both treat the later price as a material term. The consent checkbox and `billing_consent` record the full sentence shown.
+- **Free first months are free trials** under the auto-renewal laws: say when the first charge happens and how to cancel before it. California also wants a reminder before a free period longer than 31 days ends (**verify** the current rule). Stripe's `customer.subscription.trial_will_end` is only for trials, so for discounts use **`invoice.upcoming`**: when the next invoice is the first at full price, email the Owner.
+- **Real reference prices only.** "Was \$9.99, now \$7.49" must be a price we actually charged (FTC Guides Against Deceptive Pricing, 16 CFR 233). In the EU, an announced reduction must show the lowest price of the previous 30 days (Omnibus Directive); that matters when EUR pricing arrives.
+- **Group discounts are eligibility-checked, not age or identity data.** We don't store proof; a site admin replies with a code and the email stays in the inbox.
+- **Comps aren't purchases,** so the payment rules don't apply, but the founding-band notice (Decision 1) still has to say when the free period ends and what happens next.
+
+## Limits and what happens when they're hit
+
+| State | Play songs & setlists | Upload / invite / approve joins | Banner |
+|---|---|---|---|
+| Free (no subscription) | ✓ | ✓ up to Free limits | none until near a limit |
+| `active` | ✓ | ✓ up to the tier's limits | none |
+| Comped (`band_comp` in effect) | ✓ | ✓ up to the better of the comp and any subscription | Owner: "Free Standard plan until June 1" |
+| `past_due` (card failed) | ✓ | ✓ at the paid tier's limits for a **14-day grace period**, then Free limits | Owner: "Update your card"; others: nothing |
+| `canceled`, `unpaid` | ✓ | ✓ up to Free limits if the Owner's Free slot is empty (the band takes it), otherwise Unpaid | Owner: "Your band is on the Free plan", or the Unpaid banner |
+| Unpaid (the Owner already has a Free Band Portal, and this one has no plan or comp) | ✓ | ✗ nothing new: no songs, uploads or members | Owner: "Your Free Band Portal is The Regulars. Pick a plan for this band, or make it your Free Band Portal instead"; others: "Ask your band's Owner" |
+| Over a limit (e.g. back on Free after cancelling, or after a downgrade) | ✓ | ✗ for what's over: no new members if over members, no new songs if over the song limit (Free), no uploads if over storage. Everything else still works | Owner: what's over and how to fix it; others: "Ask your band's Owner" |
+
+- **Billing never deletes content right away.** A band that cancels keeps everything it uploaded and can still play all of it. It just can't add more until it's under the Free limits or picks a plan again. Only a band with no plan, over the Free limits and inactive for 12 months is deleted, after emails at 60, 30 and 7 days. (Decision 4.)
+- **Playback is never blocked**, even offline. The service worker caches `/api/me`, so entitlement data there can be stale; the server always re-checks writes.
+- **Downgrades** happen at period end (a Portal setting). The billing page warns before sending the Owner to the Portal if the band is over the lower tier's limits.
+- **Upgrades** take effect immediately, prorated (`always_invoice`), so a band that hits a limit can fix it on the spot.
+
+**Measuring storage without listing R2 on every upload:**
+- Add `band.storage_bytes`, updated when an upload completes (stems, `.mscz`, images) and when files are deleted.
+- Correct it from the real R2 listing whenever the admin cost page or the band settings storage panel runs it. Those already list R2.
+- The upload presign checks `storage_bytes + incoming size ≤ limit`.
+
+**Songs (Free only):** count the band's songs. Check when a song is created or imported; a band over 5 (after cancelling, say) keeps all its songs and can play them, but can't add more until it's down to 5 or on a plan.
+
+**Members:** only Free (6) and the paid fair-use cap (50) apply. Count the Owner plus membership rows. Check when an invite is accepted, an access request is approved, and an invite is created. Pending invites don't count, but you can't create more invites than the free seats left.
+
+## Lifecycle edge cases
+
+- **Ownership transfer:** the subscription belongs to the band's Stripe Customer, so it carries on, but the card is still the old Owner's.
+  - In the same transaction as the transfer, set the Customer's email to the new Owner's and **detach the old Owner's payment methods** through the API. They should never keep paying for a band they don't own.
+  - Email both people. The new Owner has until the next renewal to add a card in the Portal; after that the normal `past_due` grace applies.
+  - The transfer dialog tells both sides this before they confirm.
+- **Creating a second band** while you already have a Free Band Portal: the band is created, then the next screen asks you to pick a plan for it (Checkout), or to make it your Free Band Portal instead (the 30-day switch rule applies). Leaving without choosing leaves it Unpaid.
+- **Free Band Portals and ownership transfer:** handing over your Free Band Portal frees your slot. If the new Owner already has a Free Band Portal, a band arriving with no plan becomes Unpaid for them. The transfer dialog says so before either side confirms: "Sam already has a Free Band Portal, so this band will need a plan to add songs."
+- **Deleting a band** cancels its subscription immediately (`subscriptions.cancel`, no proration) before the soft delete. A yearly plan's whole months left are refunded (Decision 3); a monthly plan's aren't.
+  - If Stripe can't be reached, refuse with 503 rather than leave a band billing after it's gone.
+- **Deleting an account:** already refused while you own a band (`account.ts:90`). No change needed.
+- **Data export** (`/api/me/export`): add the user's `billing_consent` rows. Invoices stay in the Portal.
+- **Disputes / chargebacks** (`charge.dispute.created`): email the site admin. No automatic action.
+- **Admin page:** add a tier and status column to `/admin` bands, plus MRR next to the cost estimate.
+
+## Consent, cancellation and the law
+
+Not legal advice. This is what the research says each rule needs, and how the design meets it.
+
+| Rule | What it needs | How we meet it |
+|---|---|---|
+| **ROSCA** (US federal) | Material terms shown **before** billing info is collected; express informed consent; a simple way to cancel | Plan page shows price, renewal and how to cancel above the button; Portal cancels online |
+| **FTC click-to-cancel** | Vacated by the 8th Circuit, July 2025. FTC reopened rulemaking (ANPRM, Mar 2026); no new rule yet | Design to it anyway: online cancel, no save flow. **Verify** status at launch |
+| **California ARL** (AB 2863, July 2025) | Separate affirmative consent to auto-renewal; online cancel; at most one save offer; **annual reminder**; notice of price changes; keep records | Unticked checkbox: "I agree this plan renews every month at \$8.99 until I cancel"; Portal cancel; Stripe renewal reminders on; price changes emailed 30 days ahead; `billing_consent` table |
+| **Free-trial notice** | Several US states require a reminder before a trial converts | No trial: the Free tier never converts to a paid plan on its own |
+| **EU 14-day withdrawal** | SaaS counts as a digital service: you can't waive the right; refund pro-rata if withdrawn within 14 days. **Withdrawal button required since 19 June 2026** | Consent to start now at checkout; a "Withdraw from contract" button on the billing page within 14 days of purchase, which cancels and refunds pro-rata through the API |
+| **UK DMCC subscriptions** | Reminders, easy exit, renewal cooling-off; expected around **Jan 2027** | Same as EU above; **verify** the final rules |
+| **Under 18** | Minors can disaffirm contracts; Stripe's terms want an adult payer | "I'm 18 or older" in the same consent step; the Terms say an Owner who pays must be an adult |
+| **VAT / sales tax** | EU and UK: VAT from the **first** B2C sale, no threshold. US: SaaS taxable in some states once past nexus thresholds | Decision 2 |
+| **GDPR / UK GDPR / CCPA** | Minimise data; name processors; DPA in place | Store IDs only. Add Stripe to the Privacy Policy; Stripe's DPA is part of its services agreement. Stripe is also an independent controller for fraud and AML |
+| **Promotional prices** | The price after the deal ends is a material term; reference prices must be real; EU shows the 30-day lowest price | See Discounts and deals: full "then \$8.99 a month" sentence in the consent step, `invoice.upcoming` email before the first full-price charge |
+| **Price display** | EU/UK consumer prices shown VAT-inclusive | USD only at launch; EUR/GBP Prices with `tax_behavior=inclusive` later |
+| **Stripe restricted businesses** | "Music without authorization", "file-sharing services" | We're a practice tool for a band's own material, uploads private by default, with a DMCA process. Describe the business that way in the Stripe application |
+
+## Decisions to make first
+
+- [x] **1. Existing bands.** Decided Dec 1 2026: the proposal below, 6 months on Standard. The Terms promise notice.
+  - Email every Owner **at least 30 days** before billing starts.
+  - Give bands that exist on launch day **6 months free** on the Standard tier ("founding bands"), as a comp (see Discounts and deals). No card needed.
+  - After that they move to Free. Nothing is lost; if they're over Free limits they can't add more until they pick a plan.
+  - An Owner with more than one founding band picks which stays Free (one Free Band Portal per account); the 14-day comp email asks, and if they don't choose, the band with the most recent activity keeps the slot and the others become Unpaid.
+  - Alternative: free forever for founding bands.
+- [x] **2. Who handles tax.** Decided Dec 1 2026: **Stripe Tax with US-only sales at launch.** Threshold monitoring until a registration exists; Checkout sets `automatic_tax` only once one does (Stripe collects nothing, silently, without one). EU/UK later, with VAT registration. The original recommendation was **Stripe Managed Payments** at launch.
+  - **What it is:** Stripe becomes merchant of record for tax in 80+ countries, disputes and fraud. It's +3.5%, about 31¢ on \$8.99 (net about \$8.05 vs \$8.37).
+  - **Why:** for a solo developer selling worldwide, the alternative is registering for EU non-Union OSS and UK VAT before the first European sale and filing quarterly.
+  - **Downside:** the checkout shows "Sold through Link", and Stripe sends its own renewal reminders.
+  - **Alternative:** Stripe Tax (+0.5%) with **US-only** sales at launch.
+- [x] **3. Refunds.** Decided Dec 1 2026:
+  - **Monthly plans are never refunded.** Canceling runs to the end of the month already paid.
+  - **Yearly plans get the whole months left back.** Canceling runs to the end of the current month of the year (the month in progress counts as used), then ends; the remaining whole months are refunded at once, pro rata on what was actually paid (after any discount, tax included). Canceling in month 4 of 12 refunds 8 months.
+  - **Deleting a band on a yearly plan** refunds the same way: the plan ends now and the whole months left come back.
+  - Anything else by email, case by case.
+  - No EU/UK withdrawal flow: sales are US-only at launch (see Decision 2), and Checkout refuses other billing countries.
+  - Original proposal: no refunds on cancel; pro-rata only on EU/UK withdrawal or a band deleted within 14 days of a charge.
+- [x] **4. What happens to a lapsed band.** Decided Dec 1 2026: **delete bands with no plan or comp that are over the Free limits and inactive for 12 months**, with emails to the Owner at 60, 30 and 7 days before, written into the Terms. Picking a plan, getting back under the Free limits, or any activity stops the clock. Until then a lapsed band drops to Free and keeps everything, playable.
+  - Original proposal: keep everything forever, about 2¢ a GB-month.
+- [ ] **5. Tier limits.** Are 6 members and 5 songs on Free, a 50-member fair-use cap on paid tiers, and 550 MB / 2 GB / 6 GB (1.5 h × 12 / 4 h × 16 / 6 h × 32 stems) on the paid tiers right? Check songs-per-GB on `/admin` against the estimate above before fixing them.
+- [x] **6. Annual plans at launch.** Decided Dec 1 2026: yes, at 10× monthly. Annual cuts Stripe's fixed 30¢ by about 11× and is standard in this market.
+- [x] **7. Free bands per person.** Decided Nov 30 2026: **one Free Band Portal per account**, and **no limit** on how many bands someone owns (`MAX_OWNED_BANDS` is removed). The others need a plan or a comp (see Tiers).
+- [ ] **8. Deals at launch.** Proposal: founding-band comps only, plus `allow_promotion_codes` turned on so codes can be used whenever you make one. Decide later on a public launch code (e.g. 25% off the first 3 months) and a school/nonprofit discount.
+- [x] **9. What Free looks like.** Decided Nov 30 2026: option F, forever Free with **6 members and 5 songs** (250 MB backstop). See [Free tier options](#free-tier-options).
+- [x] **10. Members in pricing.** Decided Nov 30 2026: **no member-based pricing.** Every paid tier includes the whole band, with a 50-member fair-use cap; Free keeps its 6-member limit. See Tiers.
+
+## Plan
+
+Everything ships behind `BILLING=off` (default) until Phase 6. With it off, no route is registered, no limits are enforced, and the UI shows nothing.
+
+### Phase 0: Stripe account (no code)
+- [ ] Create the Stripe account. Describe the business as a band practice tool for the band's own material.
+  - Turn on 2FA, and add a second admin if there's anyone to add.
+- [x] Make Products and Prices in the **sandbox** ("Practice Portal sandbox", Dec 1 2026): three paid tiers × monthly/annual, with `lookup_key`s like `tier2_monthly` (tier IDs, not names). Free has no Stripe Product; its limits live in our code.
+  - Products: Starter `prod_VjN8fpd9BtpOjg`, Standard `prod_VjN8UaFJuJIYo8`, Pro `prod_VjN8cMYvqF2QR7`. Each has `metadata.tier_id` and tax code `txcd_10103000` (SaaS, personal use).
+  - Prices (USD, `tax_behavior: exclusive`): `tier1_monthly` \$8.99, `tier1_annual` \$89.90, `tier2_monthly` \$14.99, `tier2_annual` \$149.90, `tier3_monthly` \$26.99, `tier3_annual` \$269.90. This settles Decision 6: annual plans at launch.
+- [x] Configure the Customer Portal (`bpc_1UhuOkQVzmp7k1DRS6JUkgtw`, the sandbox default):
+  - Update payment method, email and address; invoices; switch tiers and monthly/annual, with promotion codes (upgrades immediate with `always_invoice`, downgrades and annual-to-monthly at period end); cancel at period end with no retention offer and no reason survey. **Yearly plans are canceled on our own billing page instead** (Decision 3): optionally a second Portal configuration with cancel turned off, set as `STRIPE_PORTAL_CONFIG_YEARLY`. A yearly cancel made in the Portal anyway is converted by the webhook.
+  - Links to `/legal/terms` and `/legal/privacy`.
+- [ ] Settings > Emails: receipts, failed-payment emails, renewal reminders (at least yearly; also before annual renewals).
+- [ ] Smart Retries for failed payments, ending in **`canceled`** after the retry window.
+- [ ] Restricted sandbox key with the permissions above. Webhook endpoint for the Stripe CLI.
+- [ ] Decision 2: turn on Managed Payments or Stripe Tax.
+
+### Phase 1: Schema and the webhook
+- [x] Migration `0019_billing` (first `0017_billing`, renumbered after main's 0017 and 0018): `band_subscription`, `stripe_event`, `billing_consent`, `band.storage_bytes`. `band_subscription` also gets `discount_ends_at`, `amount_cents` and `interval` now, since every sync copies them anyway (Phase 4b no longer needs to add the first two).
+- [x] `server/core/billing/tiers.ts`: the `TIERS` table (ID, name, rank, limits), plus the `lookup_key` allowlist (`tier2_monthly` ↔ tier 2, monthly). The only place tier names appear on the server.
+- [x] `server/core/billing/stripe.ts`:
+  - The one place the SDK is created (`stripe@23.2.0`), pinned to `2026-11-18.endive`, 10 s timeout, one retry.
+  - Reads `BILLING`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (comma-separated for a rolled secret).
+  - Refuses an `sk_` key anywhere and an `rk_live_` key off Fly. `server/main.ts` checks this at startup when `BILLING=on`.
+- [x] `server/core/billing/sync.ts`: `syncSubscription(customerId)` locks the band's row, lists the customer's subscriptions from Stripe, picks the live one, and overwrites the row; it's the only writer of `band_subscription`. Unknown `lookup_key`s and a `metadata.band_id` that names another band are logged and nothing is written.
+- [x] `body: 'raw'` in the router (`rawBody` as a Buffer, plus `headers` and `ip` on the request); the webhook route `stripe.webhook`; added to `PUBLIC_WRITES`.
+  - **Changed from the plan:** `writes: 'self'`, not `'documents'`, so the Stripe API call doesn't run inside a request transaction. The `stripe_event` row is the record.
+  - **Changed from the plan:** the route is always in the table (so `verify-access` checks it) and answers 404 while `BILLING` is off.
+  - Its own rate-limit bucket (`webhook`, 1000 per 15 min), and `webhookBad`: after 10 failed signatures in 15 min, that IP is refused unchecked.
+  - The event ID is recorded only after the sync succeeds, so a failed sync's 500 makes Stripe retry instead of being skipped as seen.
+- [x] Hourly sweep (existing in `jobs/worker.ts`): delete `stripe_event` rows older than 30 days.
+- [x] Tests (vitest, PGlite, real signatures from Stripe's test helper), `server/core/billing/webhook.db.test.ts` and `tiers.test.ts`:
+  - Valid signature is accepted, and the rolled secret too.
+  - **Rejected:** a tampered body, wrong secret, a timestamp 6 minutes old, a missing header, or JSON re-serialized so the bytes differ. None of them calls Stripe or writes a row.
+  - The same event twice is processed once.
+  - Out-of-order `updated` events end in the state Stripe returns.
+  - A metadata/customer mismatch writes nothing.
+  - Also: 404 with billing off, the bad-signature IP limit, unknown Prices ignored, live beats canceled, a failed sync isn't recorded, and the 30-day sweep.
+
+### Phase 2: Choosing a plan
+- [x] `GET /api/bands/:bandId/billing` (`band.billing`): tier, status, period end, usage vs limits, and the paid plans with their live prices and the exact consent sentence for each. It syncs first if the row is stale.
+- [x] `POST /api/bands/:bandId/billing/checkout` and `POST …/billing/portal` (`band.billing`); `POST …/billing/sync` for the return from Stripe. All in `server/core/billing/handlers.ts`, 404 while `BILLING` is off.
+  - Checkout re-syncs from Stripe before refusing or allowing, so a missed webhook can't let a band start a second subscription.
+  - The band's Stripe Customer is created on the first checkout (Owner's email and `metadata.band_id` only), with an idempotency key so a double click can't make two.
+  - Sessions: `allow_promotion_codes`, `billing_mode: flexible`, `integration_identifier`, return links from `CANONICAL_HOST`. No `payment_method_types` (Stripe picks methods from the Dashboard).
+  - **Stripe Tax:** `automatic_tax` is sent only with `STRIPE_TAX=on`, set once a tax registration exists. Without one, Stripe silently collects nothing.
+  - Prices come from Stripe by `lookup_key`, cached 10 minutes.
+- [x] `src/components/billing/BillingPage.tsx` at `/:band/billing`, linked from its own **Plan & Billing** entry in the Band menu, for the Owner only (and only when `/api/me` says `billingEnabled`). It shows:
+  - The current plan, renewal or end date, songs used, and storage used as a percentage with a bar (never GB). No member counts and no lossless mention on the page.
+  - Tiers with hours of audio and songs, "your whole band on every plan", the price, monthly or yearly.
+  - The consent checkboxes (auto-renewal sentence from the server, 18+), written to `billing_consent` before the redirect.
+  - Manage billing (the Portal) once the band has a Stripe Customer.
+- [x] Copy follows the copy style (no em dashes).
+- [x] Tests (`server/core/billing/handlers.db.test.ts`):
+  - A Manager, Editor, Member, guest, stranger and signed-out user each get 401/403, and Stripe is never called. A site admin gets through (support access).
+  - The client can't pick a price, an amount, Free or an unknown tier, and must tick both boxes.
+  - A second checkout while a plan is live is refused, even when only Stripe knows about it.
+  - Return links come from `CANONICAL_HOST`, not the request; Stripe Tax only with `STRIPE_TAX=on`.
+- [ ] **Before launch:** US-only sales. Checkout can't limit billing countries (`allowed_countries` is shipping-only), so add the Radar rule `Block if :billing_address_country: != 'US'` (custom rules need **Radar Plus**). Without it, the server's backstop refunds a non-US purchase in full and cancels it (Phase 5a). The Terms already say US only.
+
+### Phase 3: Limits
+- [x] `server/core/billing/entitlements.ts`: `entitlementFor(band)` (paid, grace, free or unpaid) and `requireRoom(band, actor, kind)`. Each route's check is in `billing/limits.ts`, hung on a new `RouteDef.limit` that `runRoute` calls in one place: before an upload is read when the path is enough, after the body when the check needs it (is this config save a new song?).
+  - Limited routes: `song.config.write` and `song.discography.write` (new songs only), `song.stems.create`, `song.stems.queue`, `song.stems.upload`, `song.audio.presign`, `song.score.convert`, `band.logo.write`, `invite.create`, `invite.accept`, `access_request.decide` (approve only).
+- [x] `storage_bytes`: added when the worker writes a stem's Opus file (the raw upload never counts), and when a score or logo is uploaded. Recounted from R2 after a song or score is deleted, and whenever the storage panel or `/admin` lists the band.
+  - **Changed from the plan:** an upload is refused once the band is **at or over** its storage, not by adding the incoming size. A raw WAV is about 10× its Opus copy, so checking the raw size would refuse uploads that fit.
+- [x] `user.free_band_id` and `free_band_changed_at` (migration `0020`). **Changed from the plan:** nothing sets or clears it on create, delete, transfer or purchase. The slot counts as empty when it names a deleted band, a band the user no longer owns, or one with a paid plan, and a Free band claims an empty slot on its first write (compare-and-set). "Make this my Free Band Portal instead" is on the billing page of an Unpaid band, at most once every 30 days.
+- [x] With billing on, `MAX_OWNED_BANDS` doesn't apply; instead at most 5 new bands a day per account (`MAX_NEW_BANDS_PER_DAY`), deleted ones included. With billing off, the cap of 3 stays.
+- [x] 402 with `{ error, code, limit, used }`. The message tells the Owner what to do in Plan & Billing, and everyone else "Ask the band’s Owner to pick a plan." Existing screens show the server's message as is.
+- [x] `/api/me` gives each band its `plan` (`tierId`, `name`, `state`), for display only, while billing is on.
+- [x] Every check is a no-op while `BILLING=off`.
+- [x] `past_due` keeps the paid tier until 14 days past the period end; the billing page says until when.
+- [x] Tests (`server/core/billing/entitlements.db.test.ts`):
+  - Each state: paid, grace (ends on day 15), Free, Unpaid; canceled with an empty slot is Free.
+  - Over storage blocks uploads; reads have no limit.
+  - A Free band at 5 songs can't create a 6th; deleting one frees the slot; through the router a new song is a 402 and saving an existing one still works.
+  - A second band is Unpaid; moving the Free Band Portal twice within 30 days is refused; a paid band can't be made the Free Band Portal.
+  - A lapsed band takes the slot only when it's empty; a band handed to someone with a Free Band Portal is Unpaid for them, and frees the old owner's slot; a deleted Free Band Portal frees the slot.
+  - Members: 6 on Free including the Owner, and an open invite holds a seat.
+  - The Owner is told what to do; others are told to ask the Owner.
+  - Band creation: 5 a day with billing on, the cap of 3 with it off.
+
+### Phase 4: Lifecycle
+- [x] Ownership transfer (`billing/lifecycle.ts`, `prepareOwnershipTransfer`): before the transfer's transaction, the band's Customer gets the new Owner's email, its default payment method is cleared and every saved card is detached. A Stripe failure refuses the transfer (503) and nothing moves. With a live plan, both people are emailed: the old Owner that they won't be charged again, the new one to add a card before the renewal date. The transfer dialog says the same before anyone confirms, and warns that a band with no plan needs one if the new Owner already has a Free Band Portal.
+- [x] Band delete cancels first (`cancelBeforeBandDelete`, no proration, no refund) and refuses on a Stripe outage (503). It runs in a new `RouteDef.prepare` step: before the request's transaction, so a slow Stripe call never holds one open. The delete dialog says the plan is canceled with no refund.
+- [ ] **Deferred until EU/UK sales:** the withdrawal button and pro-rata refund within 14 days of purchase. Launch is US-only (Decision 2), where it isn't required.
+- [x] Account export includes the user's `billing_consent` rows, word for word.
+- [x] `/admin`: a Plan column (tier, status, and revenue a month) and a Revenue/mo total; yearly plans count a twelfth. Disputes, refunds and early fraud warnings email every address in `ADMIN_EMAILS`, with a link to the event in Stripe.
+- [x] **Restricted key permissions this phase adds:** Subscriptions **Write** (cancel on delete) and PaymentMethods **Write** (list and detach on transfer). Update both the sandbox and the live key.
+- [x] Tests (`server/core/billing/lifecycle.db.test.ts`): transfer moves the customer, detaches cards and emails both; a Stripe outage refuses a transfer or delete and changes nothing; a band with no customer, or a lapsed plan, needs no emails; delete cancels with no proration; admins are emailed on a dispute; revenue counts yearly plans as a twelfth.
+
+### Phase 4b: Discounts and deals
+- [x] Migration `0021`: `band_comp` (with `ended_at` and `comp_notified`). `discount_ends_at` and `amount_cents` were already added in Phase 1.
+- [x] `allow_promotion_codes` on Checkout; the `?code=` link (`billing/promotions.ts`). The page keeps the code for the visit; `GET …/billing?code=` and checkout both look it up (rate limited on the `tokens` bucket, 30 per 15 min per address). A live code is sent as `discounts` instead of `allow_promotion_codes`; an unknown, expired, malformed or rate-limited one is just normal Checkout, and the page never says which. A coupon limited to some Products applies only to those plans.
+- [x] Entitlements take the better of subscription and comp, by rank (new state `comp`). A comped band doesn't hold the Free Band Portal slot.
+- [x] `/admin` Billing section (`AdminBillingSection.tsx`, routes `admin.billing`, `admin.comp.grant`, `admin.comp.extend`, `admin.comp.end`): grant (1–12 months, a reason), +3 months, end now, each audited as `support`; comps running; bands on a discount; revenue a month at list price and after discounts. Comped bands show "comp" in the bands table.
+  - A band can't have two comps at once: extend or end the one it has. Extending can't reach past 12 months from today.
+- [x] Comp-ending emails at 14 and 3 days, from the hourly sweep (once each, via `comp_notified`). On `invoice.upcoming`, if the discount ends by this renewal, the Owner is emailed the full price and date.
+- [x] Billing page: the deal and the price after it ("25% off for the first 3 months, then $14.99 a month") on each plan it applies to, in the consent sentence, and, once subscribed, "$11.24 a month until March 3, then $14.99 a month". A comped band sees "Free until June 1, 2027, with no card needed. Choosing a plan below starts charging today."
+- [x] ~~Founding-band grant script~~ **Dropped (Dec 1 2026):** there are few enough founding bands to grant their comps by hand from `/admin` on launch day (Decision 1 sets the months and tier).
+- [x] **"Have a code?"** on the billing page: a link that opens a box for a code someone has without a link. It uses the same rate-limited lookup; a code that doesn't work says only "That code isn't valid." An applied code has a Remove link. Codes are also typed at Stripe Checkout ("Add promotion code") and, for existing subscribers, in Manage billing.
+- [x] An active code is shown on the page: a banner ("Code GIGSEASON applied: 25% off for the first 3 months on Standard and Pro"), each covered plan's deal price with the regular price struck through and "…, then $14.99 a month", "doesn't apply to this plan" on the others, and the deal in the checkout summary. A coupon's product limits come back from Stripe only when `applies_to` is expanded, so the lookup expands it.
+- [x] Tests (`server/core/billing/deals.db.test.ts`):
+  - A Manager, Member or signed-out user can't grant comps; a comp with no length, over 12 months, on Free or without a reason is refused.
+  - An unknown or malformed code opens normal Checkout and reveals nothing; lookups are rate limited.
+  - The client can't send an amount, coupon ID or discount.
+  - A comped band gets the comp's limits, and its own tier's once the comp ends; the better of comp and subscription wins.
+  - The consent sentence for once, repeating, yearly and forever deals.
+  - Reminders at 14 and 3 days, once each; the deal-ending email, and silence while a deal still runs or a plan is ending anyway.
+- [ ] **Phase 6, with test clocks:** a 3-month coupon ends and the 4th invoice is full price, with the email sent before it. That needs Stripe's own clock, so it's a manual check in the sandbox.
+
+### Phase 5: Terms, refunds, notice
+
+Decisions 1, 3 and 4 settled Dec 1 2026 (see Decisions). Built Dec 1 2026 in three parts.
+
+**5a. Refunds and US-only checkout** (`billing/refunds.ts`, route `billing.cancel`)
+- [x] Checkout always collects a billing address (`billing_address_collection: 'required'`) and says "Plans are available with a US billing address only." Stripe can't restrict billing countries in Checkout, so:
+  - Backstop: on `checkout.session.completed` / `async_payment_succeeded` the server re-reads the session; a non-US billing country cancels the subscription, refunds it in full by credit note, and emails the Owner once.
+  - The Radar rule (Phase 2's launch item) stops the charge happening at all.
+- [x] Canceling a yearly plan, on our billing page: a preview ("ends on X; $Y for N whole months goes back to your card"), then one confirm, no save offer. It sets `cancel_at` to the end of the month in progress with `proration_behavior: 'none'` and refunds the whole months left by **credit note with `refund_amount`** (our API version has no invoice-to-charge link, and a credit note splits tax correctly).
+  - Months are calendar months from the period start in UTC, day clamped (Jan 31 → Feb 28). Amount is `round(amount_paid × left / 12)`: after discounts, tax included.
+  - The webhook converts a yearly cancel made in the Portal or Dashboard the same way, issues any refund not yet made, and puts a resumed, refunded plan back to its end date. Resuming after a refund is prevented, never charged.
+  - Once only: our credit note is looked up by `metadata.kind` and created with idempotency key `unused_months-{invoiceId}`. No new columns.
+- [x] Deleting a band on a yearly plan refunds the whole months left; monthly plans don't. The delete dialog says which applies.
+- [x] The billing page shows when a canceled yearly plan ends and the refund, a Terms of Service line by "Continue to payment", and the lapse notice from 5b. The consent sentence says how each interval cancels (`cancelTerms()` in `promotions.ts`).
+- [x] **Bug fixed:** in flexible billing mode a Portal cancel sets `cancel_at`, not `cancel_at_period_end`; `sync.ts` now reads both, so "Ends on…" shows after a Portal cancel.
+- [x] Tests (`refunds.db.test.ts`, 23).
+- [ ] **Restricted key permissions this phase adds:** Credit notes **Write**, Checkout Sessions **Read**. Update both the sandbox and the live key.
+- [ ] **Sandbox checks with test clocks (Phase 6):** what the Portal shows for a subscription we set `cancel_at` on (and whether it offers Renew or a plan switch); the credit note's tax split on a taxed invoice; month boundaries against Stripe's billing anchor (cancel in month 4, advance to the end date); `custom_text.submit` showing in subscription mode; the non-US backstop end to end.
+
+**5b. Deleting lapsed bands** (`billing/lapse.ts`, `billing/activity.ts`, migration `0022`)
+- [x] "Used" means: one of the band's own members, its Owner or a guest-link holder read its data or media (`band.last_active_at`, written at most hourly per person), a person's change in `audit_log`, or its guest link opened. Public visitors, strangers, site admins and system actions don't count. Playback served only from the offline cache is seen when the app is next online.
+  - `last_active_at` defaults to the migration time, so nothing can be deleted for a year after this ships.
+- [x] The hourly sweep: no live subscription, no comp (even a future one), on Free or Unpaid, over the Free limits (storage rechecked from R2), 12 months unused. Emails at 60, 30 and 7 days, once each (`lapse_notified`); the date (`lapse_deletes_at`) is never sooner than the email said. Then the real `band.delete`, audited as `system` with `{reason:'lapsed'}`. At most 5 per sweep. Runs only with `BILLING=on`; `LAPSED_BAND_DELETION=off` stops it. Any reset clears both columns.
+- [x] `/admin` lists bands scheduled for deletion; the billing page shows the Owner a notice in the 60-day window.
+- [x] **Bug fixed:** `band_subscription`, `band_comp` and `billing_consent` had `ON DELETE no action`, so deleting any band with billing history failed (and its after-commit R2 deletes could still run). Now cascade for the first two; `billing_consent.band_id` is nullable with `set null`, so consent records outlive the band.
+- [x] Comp-ending emails say what will actually happen: the paid plan carries on, the band moves to Free with room, it's over the limits, or the Owner's Free Band Portal is another band.
+- [x] Tests (`lapse.db.test.ts`, 20).
+
+**5c. Terms, privacy, help, notice**
+- [x] Terms: "The service" no longer says it's free; 18+ to buy; a "Paid plans" section (Free plan, tiers, who can buy, renewal and canceling, refunds, failed payments, when a plan ends and lapse deletion, handing a band over, price changes, taxes, promotions and free periods). `TERMS_VERSION` `2026-12-01`. Bumping it doesn't make anyone re-accept: it's stamped at sign-up and on every `billing_consent` row at checkout.
+- [x] Privacy Policy: Stripe (processor, and independent controller for fraud and AML), what we send it and what we keep; consent records outlive account deletion, unlinked.
+- [x] Help: "Plans and billing" guide (prices hard-coded; update with the Stripe Prices); "Roles and permissions" updated; a FAQ entry for "the band needs a plan".
+- [x] Notice email script: `scripts/founding-notice.ts --launch YYYY-MM-DD`. Dry run by default; refuses a Neon `DATABASE_URL` without `--production`, `--send` within 30 days of launch, or without `RESEND_API_KEY`; skips blocked addresses; logs sends to `founding-notice-sent.log` so reruns skip them.
+- [ ] Send the notice at least 30 days before launch, and set `TERMS_EFFECTIVE` to the date it goes out if that's later than Dec 1.
+- [ ] **Decision 1 isn't fully built:** "the 14-day email asks which band stays Free; otherwise the most recently active one keeps the slot". Today, when comps end, the first band to write takes the slot and the Owner can move it with "Make this my Free Band Portal instead". The notice email describes what's built.
+- [ ] **For a lawyer:** whether "continued use" binds existing free users; the yearly renewal reminder the Terms promise (Stripe's reminder setting, Phase 0); refunding tax; lapse notice to Owners whose email bounces or is on the do-not-email list; Stripe processing outside the US; consent-record retention (proposed: 3 years after the plan ends, then a sweep deletes them); price-change notice on yearly plans; the $50 liability cap and Florida law now that people pay.
+
+### Phase 6: Launch
+- [ ] Full flow on the scratch Docker Postgres (see the testing rules below) with the sandbox and `stripe listen`, using **test clocks** for:
+  - Renewal, failed renewal → `past_due` → `canceled` → Free.
+  - Upgrade, downgrade at period end, transfer, and withdrawal refund.
+- [ ] Live Products and Prices, a live restricted key, and a live webhook endpoint with its own secret. Store them as Fly secrets.
+- [ ] Turn on `BILLING=on` on Fly. Buy the Starter plan with your own card, then cancel and refund it.
+- [ ] Watch the webhook delivery page in Stripe for a week. Any failed delivery is a bug.
+- [ ] Update `design-decisions.md` and the "Deliberately not in scope" list in [Multi-User Server Architecture](/docs/multi-user-server-architecture/).
+
+## Testing rules
+
+- **Never point a billing test at Neon.** It's shared with production. Use the scratch Docker Postgres with R2 blanked, as in the other `verify-*` scripts.
+- **Sandbox keys only** outside Fly. The server refuses to start with an `rk_live_` / `sk_live_` key unless `FLY_APP_NAME` is set, and refuses an `sk_` key anywhere.
+- **Use the Stripe CLI** to send real signed events (`stripe trigger`, `stripe listen --forward-to localhost:5173/api/stripe/webhook`), plus hand-built bad signatures for the rejection tests.
+- **No webhook payloads or Stripe responses in logs**, only event IDs, types and our own band IDs.
+
+## Out of scope
+
+- Per-member (per-seat) pricing, metered or usage-billed overages, and Stripe Meters or Metronome. Fixed tiers with app-enforced limits cover it.
+- Referral rewards (credit for bringing in another band). Promotion Codes can carry one later.
+- Currencies other than USD at launch.
+- The Org tier (`band.org_id`): one bill for many bands.
+- Apple/Google in-app purchase. The app is a web app; if a native wrapper ever ships, its store rules apply.

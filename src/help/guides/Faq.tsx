@@ -52,6 +52,12 @@ export default function Faq() {
             what, and ask a Manager or the Owner if you need more.
           </p>
         </Question>
+        <Question q="It says the band needs a plan to add a song or a member.">
+          <p>
+            The band is at its plan’s limit, or it has no plan. Everyone can still play everything. Only the band’s
+            Owner can choose a plan, so ask them. Owners, see <GuideLink slug="plans-and-billing">Plans and billing</GuideLink>.
+          </p>
+        </Question>
         <Question q="My invite link doesn’t work.">
           <p>
             Invite links work once, and some only work for one email address. The band may also have revoked it. Ask

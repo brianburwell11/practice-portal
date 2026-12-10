@@ -41,6 +41,45 @@
   /* Add Song wizard: Next brings the step in from the right, Back from the left. */
   --animate-step-forward: step-forward 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   --animate-step-back: step-back 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  /* A promotion code taking effect: the banner sweeps in like a loaded
+     waveform, then each covered price is crossed out as the deal price
+     sharpens. --deal-delay (0 unless set) can stagger several prices. */
+  --animate-deal-banner-in: deal-banner-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  --animate-deal-price-in: deal-price-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--deal-delay, 0ms) + 120ms) backwards;
+  --animate-deal-strike: deal-strike 0.3s cubic-bezier(0.65, 0, 0.35, 1) calc(var(--deal-delay, 0ms) + 220ms) backwards;
+  --animate-deal-note-in: ready-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--deal-delay, 0ms) + 360ms) backwards;
+  /* The rest of the page making room for the banner, over the same sweep. */
+  --animate-deal-room: deal-room 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  /* Quiet text that follows the deal (a plan it skips, the checkout summary): fades only, with the notes. */
+  --animate-deal-quiet-in: backdrop-in 0.3s ease-out 360ms backwards;
+  --animate-fade-in: backdrop-in 0.2s ease-out;
+}
+
+@keyframes deal-banner-in {
+  from { clip-path: inset(0 100% 0 0 round 0.75rem); }
+  to { clip-path: inset(0 0 0 0 round 0.75rem); }
+}
+@keyframes deal-room {
+  from { grid-template-rows: 0fr; }
+}
+@keyframes deal-price-in {
+  from { opacity: 0.35; filter: blur(3px); }
+}
+/* The struck price's line is a background, so it can be drawn: the resting
+   style is the full line, and the animation grows it from the left. */
+.deal-strike {
+  text-decoration: none;
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 100% 1.5px;
+}
+@keyframes deal-strike {
+  from { background-size: 0% 1.5px; }
+}
+@keyframes code-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
 }
 
 @keyframes step-forward {
@@ -148,6 +187,14 @@
 /* Reduce Motion: nothing travels. Dialogs, the waveform and the strips
    still fade in, so it's clear something arrived. */
 @media (prefers-reduced-motion: reduce) {
+  .animate-deal-room { animation: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-deal-banner-in,
+  .animate-deal-price-in,
+  .animate-deal-strike,
+  .animate-deal-note-in,
+  .animate-deal-quiet-in,
   .animate-dialog-in,
   .animate-step-forward,
   .animate-step-back,
