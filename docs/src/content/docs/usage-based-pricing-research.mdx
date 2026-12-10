@@ -1,0 +1,184 @@
+---
+title: "Research: Usage-Based Pricing Instead of Tiers"
+description: "Could bands pay for the hours of music they keep instead of picking Starter, Standard or Pro? What Stripe offers for usage billing (Billing Meters, Metronome, per-unit quantities), what a band actually costs us, which unit to charge for, and a proposed price of $5.99 a month with 1 hour included, then $2.99 per extra hour."
+pubDate: "Dec 10 2026"
+tags: ["billing", "stripe", "pricing", "research", "interactive"]
+---
+
+import { UsagePricingSandbox } from '../../components/react/UsagePricingSandbox';
+
+**Status: research, nothing decided.** An alternative to the tiers in [Paid Plans with Stripe](/docs/stripe-billing-plan/), which are built (Phases 1 to 5) behind `BILLING=off`. Researched 2026-12-10 from Stripe's docs. Items marked **verify** need a check in a Stripe sandbox before we rely on them.
+
+## The question
+
+What we sell is mostly storage and processing: bands upload stems, we transcode and keep them, members stream them. So should a band pay for what it uses, say per hour of audio or per GB, instead of picking a tier?
+
+**Short answer:** yes, it can work, and it fixes a real problem with the tiers. But not by metering it the way cloud services do. The version that fits is **a small base price plus a price per hour of music the band keeps, billed monthly in advance**, which in Stripe is a per-unit quantity on the subscription we already have, not a meter.
+
+## What a band actually costs us
+
+From [What it costs us](/docs/stripe-billing-plan/#what-it-costs-us-with-r2-fully-billed) and `server/core/costs/pricing.ts`:
+
+| Cost | Per hour of music (8 mono stems) | Per hour (32 mono stems) | Kind |
+| --- | --- | --- | --- |
+| R2 storage at \$0.015/GB-month | ~0.23 GB, **0.3¢ a month** | ~0.92 GB, **1.4¢ a month** | ongoing |
+| Transcoding on the Fly machine (~16 s CPU per 4-minute stem) | ~32 min of machine time, **~0.5¢** | ~2 h, **~2¢** | once, at upload |
+| Downloads | \$0 (R2 has no egress fees; media is a signed R2 URL) | \$0 | per play |
+| R2 reads | a few cents a month per busy band | same | per play |
+| **Fixed: Fly machine ~\$6.70/mo, Neon once off the free plan, domain, Resend** | shared by everyone | | fixed |
+| **Stripe: 2.9% + 30¢ + 0.7% Billing per charge** | 52¢ on \$5.99, 91¢ on \$16.95 | | per charge |
+
+So **the cost of serving one more hour of music is about a cent.** What costs money is the fixed server and Stripe's 30¢ per charge. That changes the question:
+
+- **Cost-plus metering doesn't work.** Charging, say, 3× our cost per GB would give a typical band a bill of a few cents, and Stripe's 30¢ alone is more than that.
+- **So any usage price is a value price** that scales with how much the band gets out of the app. The unit only has to be fair and easy to understand; it doesn't need to track our costs.
+- **A base price is needed** to cover the fixed server and the 30¢, whatever the unit.
+
+## Which unit to charge for
+
+| Unit | What the band sees | Verdict |
+| --- | --- | --- |
+| **Per GB stored** | "1.4 GB" | **No.** Musicians don't know what a GB of Opus is, and next to Google One (2 TB for \$9.99, half a cent a GB) any price that pays our bills looks like \$8 a GB, 1,600× more. The plan already says [show limits as hours and songs, never GB](/docs/stripe-billing-plan/#tiers). |
+| **Per stem-hour** (song length × stems) | "38 stem-hours" | **No.** It tracks storage closely but taxes exactly what makes the app good: a band that splits a song into 24 stems pays 3× a band with 8. Hard to predict before uploading. |
+| **Per song** | "52 songs" | Easy to understand, and the Free tier already counts songs. But a 3-minute pop song and a 12-minute medley count the same, and bands would merge songs to save money. Fine as the Free limit, weak as a price. |
+| **Per hour of music** (song length, any number of stems) | "4.2 hours of music" | **Recommended.** It's how a band thinks about its set list, it's easy to predict ("a 2-hour show is about 2 hours"), and it doesn't punish stems. Storage still has a byte backstop (below) so it can't be abused. |
+| Per member | "12 members" | Already decided against (Decision 10): a member costs us nothing and it splits bands. |
+| Per transcode minute / upload | "180 minutes processed this month" | **No for storage, maybe later for real compute.** Uploads are one-off and cheap. If we ever add AI stem separation, that's a real per-use cost (GPU minutes) and credits per minute would fit it; see [Credits for compute](#credits-for-real-compute-later). |
+
+"An hour of music" is the sum of each song's length (its longest stem), not stems × length.
+
+## What Stripe offers for usage billing
+
+Stripe has three ways to do this, and it has changed in the last year, so the details matter.
+
+### 1. Billing Meters with metered prices (classic usage billing)
+
+- **How it works:** create a Meter, send meter events (`customer`, `value`, `timestamp`) from the server as usage happens, attach a metered Price to the subscription. Stripe adds up the period's usage and bills it **in arrears** on the next invoice.
+- **Aggregation:** `sum`, `count`, or `last` (the last event in the period; added in API `2025-03-31.basil`). There is no "average" or "max" for a stock like storage.
+- **Pricing on top:** per-unit, package, volume or graduated tiers, and can sit next to a flat licensed Price on the same subscription (fixed fee plus overage).
+- **The legacy usage records API is gone** for new prices since `2025-03-31.basil`; meters replace it. `billing_thresholds` (charge mid-period once usage reaches an amount) was removed and then brought back.
+- **Limits that matter to us:**
+  - **The Customer Portal can't change a subscription that has a metered price** (Stripe knowledge base; **verify**). Our Phase 2 relies on the Portal for plan changes, so this means building our own plan-change UI.
+  - **Storage is a stock, not a flow.** To bill "GB-months" or "hour-months" fairly we'd send a snapshot every day and price per hour-day (`sum`). That needs a daily job, and the Fly machine auto-stops (`min_machines_running = 0`), so there's no reliable cron. Using `last` instead needs an event every period even when nobody uploads, or a band with 5 hours stored and no uploads that month is billed \$0.
+  - **Billed in arrears,** so the first month's usage is charged a month later, and a band that leaves after a month has had it for free.
+
+### 2. Metronome (Stripe's usage billing platform)
+
+- Stripe bought Metronome in January 2026, and docs.stripe.com/billing/usage-based now points new integrations there.
+- It does credit wallets, prepaid commits, auto-recharge, spend caps and rate cards, and sends finished invoices to Stripe to collect.
+- **Not for us:** it's built for API and AI companies with millions of events and enterprise contracts. Its self-serve plan reportedly adds about **0.8% of billing volume plus \$0.04 per 1,000 events** on top of Stripe (third-party pricing guides; **verify** on metronome.com/pricing). Checkout needs a custom integration, and it's a second system to learn and keep in sync for a handful of bands.
+
+### 3. A per-unit Price with a quantity (licensed, not metered)
+
+- A normal recurring Price "per hour of music", and the subscription item's `quantity` is the number of hours. We set the quantity from the server whenever the library changes.
+- **Billed in advance** for the coming month at the quantity on renewal day, like any subscription.
+- **Graduated tiers** work on licensed quantities too, so hours past 4 can be cheaper.
+- **Works with everything we've built:** Checkout, the Customer Portal (with quantity editing turned off in its configuration, **verify**), the webhook, comps and promotion codes, Stripe Tax, the `billing_consent` record.
+- `proration_behavior: 'none'` on quantity changes means no mid-month charges: the new quantity is billed at the next renewal.
+
+**This is the one to use.** Storage is something a band keeps, not something it uses up, and a quantity models "how much you're keeping" directly. Meters are for things that happen (plays, transcodes, AI minutes).
+
+## Proposed pricing
+
+**\$5.99 a month, including 1 hour of music. Each extra hour is \$2.99 a month, and \$1.99 past 4 hours.** Whole band, any number of stems. Hours round up to the next whole hour. Free stays as decided: 6 members, 5 songs.
+
+How it was set:
+
+- **\$5.99 base:** covers the Fly machine for one band on its own, keeps \$5.47 after Stripe's 52¢, and lands at the bottom of the \$5 to \$15 a month small bands pay for a group tool.
+- **\$2.99 an hour:** makes the 18-song band pay what Starter charges today (\$8.98 vs \$8.99), so the entry point doesn't move for a band that's set up.
+- **\$1.99 past 4 hours:** a typical 50-song band (about 4 to 5 hours) pays \$16.95, and a big library (worship teams, cover bands with 150 songs) stays affordable and doesn't feel taxed for being busy.
+
+**Try different numbers.** Change the base, the included hours and the hourly rates; the table shows what example bands would pay against the tier they'd need today.
+
+<UsagePricingSandbox client:load />
+
+What the table shows at the proposal:
+
+| Band | Music | Usage price | Tier today |
+| --- | --- | --- | --- |
+| 10 songs | 0.8 h | **\$5.99** | Starter \$8.99 |
+| 18 songs | 1.5 h | **\$8.98** | Starter \$8.99 |
+| 30 songs | 2.5 h | **\$11.97** | Standard \$14.99 |
+| 50 songs | 4.2 h | **\$16.95** | Pro \$26.99 (Standard holds 48) |
+| 72 songs | 6 h | **\$18.94** | Pro \$26.99 |
+| 120 songs | 10 h | **\$26.90** | nothing fits |
+
+### What usage pricing fixes
+
+- **No cliffs.** Today a band with 49 songs jumps from \$14.99 to \$26.99 for one more song. With usage pricing, the 49th song costs at most \$2.99 more a month, and often nothing (it's inside the hour already paid for).
+- **No "pick a plan" decision** at checkout. The Owner subscribes once and the price follows the library. Most of the upgrade and downgrade code paths (Phase 2's plan switch, Phase 3's "over the limit" states for paid bands) shrink to one number.
+- **Small bands pay less** to start (\$5.99 vs \$8.99), which should convert more Free bands.
+- **No ceiling** for big libraries, which today have nowhere to go past Pro.
+- **Feels fair**, which matches how the plan already treats members: pay for the music, not for the people.
+
+### What it costs us
+
+- **Less revenue from mid-size bands.** A 50 to 72-song band pays \$17 to \$19 instead of \$26.99. If most paying bands are "typical" (about 50 songs), average revenue per band falls by over a third. Bands of 30 songs and under pay a little less too.
+- **Pro's lossless loses its home.** Make it an add-on: **Lossless +\$4.99 a month.** FLAC is ~10× the bytes (~2.4 GB per hour at 8 stems), about 4¢ a month in storage per hour, so it's priced on value, like the rest.
+- **Bills change month to month.** Owners of hobby bands may dislike a price they can't see in advance. Mitigations below.
+- **A big upload weekend can raise the next bill** by more than an Owner expected. Mitigations below.
+
+### Keeping bills predictable
+
+- **Show the next bill everywhere it changes.** The upload dialog says "This adds about 0.4 hours. Your next bill: \$14.96 (was \$11.97)." The band settings page shows hours used and the next bill.
+- **Email the Owner when the quantity goes up**, with the new monthly price, before the renewal that charges it. Owners already get Stripe's renewal reminders.
+- **An optional cap set by the Owner:** "Don't let us go over 5 hours." Uploads past it are blocked with the same message the tiers use today. Default: no cap.
+- **Bill on whole hours.** Small changes inside an hour change nothing.
+- **Don't count the lowest point or the highest point, count renewal day.** Quantity on renewal day is what's billed. Deleting songs lowers the next bill; we don't charge for peaks in between.
+
+### Gaming and abuse
+
+- **Delete before renewal, re-upload after.** Possible, but it means re-uploading every stem and losing mixes, alignment and notes. Not worth designing against at our size. If it shows up, bill the month's highest quantity instead (we'd track it in `band`).
+- **Stems as storage.** Someone could upload 200 stems on a 1-minute song. Keep the byte backstop: **2 GB per paid hour** (a 32-stem stereo hour is ~1.8 GB), and the existing 32-stems-per-upload and 1 GB-per-stem caps.
+- **Very long "songs".** A 3-hour rehearsal recording is 3 hours, billed as 3 hours. That's fair.
+
+## Annual plans
+
+Annual and usage don't fit together cleanly. Options:
+
+- **A. Annual prepays the base and a number of hours** (the Owner picks, say 5), at 10× monthly. Going over adds monthly hour charges (`pending_invoice_item_interval: month`). Simple to explain, but small monthly charges bring back the 30¢ fee.
+- **B. Annual prepays hours at renewal's quantity**, with growth during the year prorated and billed at the next renewal. Cheapest to run, but a band that grows mid-year gets the growth free until then.
+- **C. Monthly only at first.** Decision 6 chose annual at launch to cut Stripe's 30¢; with usage pricing, revisit.
+
+**Recommendation:** C for launch, then A. **verify** how Stripe prorates quantity changes on annual items with `billing_mode: flexible`.
+
+## Credits for real compute (later)
+
+If we ever run AI stem separation or transcription on our side, that's a genuine per-use cost (GPU minutes, not cents of storage). That's where prepaid credits fit: "10 separations for \$4.99", spent per song. Stripe Billing credits (credit grants applied to metered prices) or a simple one-time Checkout purchase that adds to a `band.credits` balance would both work. Out of scope until such a feature exists.
+
+## The law
+
+Same rules as the tiers (see [Consent, cancellation and the law](/docs/stripe-billing-plan/#consent-cancellation-and-the-law)), plus:
+
+- **The consent sentence has to state the rate, not just a price:** "I agree this plan renews every month at \$5.99 for 1 hour of music, plus \$2.99 for each extra hour (\$1.99 past 4 hours), until I cancel." California's ARL and ROSCA treat the amount of each charge as a material term; when it can vary, the rate and how it varies is what's disclosed. **verify** with a lawyer.
+- **Notice before a higher charge.** The email when hours go up covers it; keep it in `billing_consent`'s records.
+
+## How much of the built work changes
+
+Phases 1 to 5 mostly survive. What changes:
+
+- **Stripe catalog:** one Product "Band Portal", one graduated Price per hour (`lookup_key: hours_monthly`), one Product "Lossless" add-on. Tiers' four Prices retire.
+- **Tier IDs:** `TIERS` becomes Free and Paid, plus a `lossless` flag. Limits for paid bands become the Owner's cap and the byte backstop.
+- **Song length:** `server/core/jobs/worker.ts` already gets each stem's length from `ffprobe` (`probe.duration`) and doesn't keep it. Store it on the stem; a band's hours are the sum of each song's longest stem. Backfill existing stems by probing their Opus files.
+- **Quantity sync:** after an upload finishes or a song or stem is deleted, recompute hours, and if the whole-hour quantity changed, update the subscription item (`proration_behavior: 'none'`). Debounce to one call per band per few minutes. Our database stays the source of truth for hours; Stripe's quantity follows it.
+- **Checkout:** one line item with the current quantity (minimum 1). Portal: plan switching off, quantity editing off, cancel and card updates on.
+- **UI:** the billing page shows hours used, next bill, the cap; the upload dialog shows the bill change. Help guide "Plans and billing" rewritten.
+
+## If we go this way
+
+- [ ] Decide: usage pricing, tiers, or both (tiers for annual, usage for monthly).
+- [ ] Check real libraries on `/admin`: hours of music per band, and how many bands sit near 48 to 72 songs. That decides how much revenue usage pricing gives up.
+- [ ] Settle the numbers in the sandbox: base, included hours, hourly rates, lossless add-on.
+- [ ] Sandbox check: graduated licensed Price with quantity in Checkout, quantity updates with `proration_behavior: 'none'`, Portal with quantity editing off.
+- [ ] Store stem duration in the worker and backfill.
+- [ ] Hours and next-bill display in band settings and the upload dialog.
+- [ ] Quantity sync after uploads and deletes, with tests on the scratch database.
+- [ ] Owner's cap and the "your bill is going up" email.
+- [ ] Consent sentence and Terms updated for a rate-based price.
+- [ ] Update [Paid Plans with Stripe](/docs/stripe-billing-plan/) and the decisions log with the outcome.
+
+## Sources
+
+- Stripe: [Usage-based billing](https://docs.stripe.com/billing/usage-based), [How Metronome works with Stripe](https://docs.stripe.com/billing/how-metronome-works-with-stripe), [Tiered pricing](https://docs.stripe.com/subscriptions/pricing-models/tiered-pricing), [`last` aggregation on meters](https://docs.stripe.com/changelog/basil/2025-03-31/meters-last-agg-formula), [Legacy usage billing removed](https://docs.stripe.com/changelog/basil/2025-03-31/deprecate-legacy-usage-based-billing), [Billing thresholds reintroduced](https://docs.stripe.com/changelog/basil/2025-05-28/reintroduce-billing-thresholds), [Change subscription prices](https://docs.stripe.com/billing/subscriptions/change-price), [Flexible billing mode](https://docs.stripe.com/billing/subscriptions/billing-mode/compare).
+- Metronome pricing (third-party, **verify**): [Stigg](https://www.stigg.io/blog-posts/metronome-pricing), [Orb](https://www.withorb.com/blog/metronome-pricing-guide). Acquisition: [Stripe blog](https://stripe.com/blog/metronome-stripe-building-the-future-of-billing).
+- Our costs: `server/core/costs/pricing.ts`, [Paid Plans with Stripe](/docs/stripe-billing-plan/).
