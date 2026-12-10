@@ -192,22 +192,35 @@ Phases 1 to 5 mostly survive. What changes:
 - **Checkout:** one line item with the current quantity (minimum 1). Portal: plan switching off, quantity editing off, cancel and card updates on.
 - **UI:** the billing page shows hours used, next bill, the cap; the upload dialog shows the bill change. Help guide "Plans and billing" rewritten.
 
+## Hours bought ahead (Dec 10 2026)
+
+The first build billed whatever the band kept on renewal day, with an optional cap. Consumer storage plans (Dropbox, iCloud, Google One, Splice) sell capacity ahead instead: the payer chooses a size and the price only changes when they change it. Bands fit that better than metered billing, because the payer is usually one person covering friends, and a member's upload shouldn't raise their bill on its own. So:
+
+- **The Owner picks hours at checkout** (`plan_hours`), from what the band keeps up to 19 more, suggesting one spare. Stripe's quantity is the plan's hours, not the music kept.
+- **Adding hours is never prorated.** Hours added in Plan & Billing can be used at once and are charged from the next renewal. Hours can be removed down to what the band keeps.
+- **Grow automatically, up to N hours** (optional, `hours_cap`): the old behavior. Quantity follows the music between the plan and N, with the "price goes up" email.
+- **When the band is full,** new songs (and stems, once over) are refused with `code: 'hours'`. The Owner's message points to Plan & Billing. Anyone else sees "out of room" with **Request an upgraded plan**, which emails the Owner naming who asked (`POST …/billing/ask-owner`, `song.audio.write`, once a day per person).
+- **Warning email** to the Owner at 80% of the limit (the plan, or the ceiling when growing), once per limit (`hours_warned_limit`), again after dropping back under.
+
 ## Built
 
 What's in the code (Dec 10 2026):
 
 - **`server/core/billing/usage.ts`:** the rates (`USAGE`), `billedHours`, `usagePriceCents`, the Stripe tiers, `priceMatchesUsage` (the catalog leaves out a Price edited to other rates, and checkout refuses), `audioSeconds` (sum of live songs' `config.durationSeconds`, no worker change needed), the quantity sync (`proration_behavior: 'none'`, email to the Owner when it goes up), and a 1-minute debounce per band.
 - **`tiers.ts`:** tier 4 "Paid", the only one `forSale`; `band_hours_monthly` lookup key; `compTierIds()` keeps comps on the sized tiers.
-- **Syncs:** after a song config is saved or a song deleted; on `invoice.upcoming` (a few days before each renewal); on return from Checkout or the Portal.
-- **Limits:** no hours limit of its own. The Owner's cap (`band_subscription.hours_cap`, `POST …/billing/hours-cap`) stops new songs at the cap, and stems only once over it. Storage backstop: 2 GB per billed hour, plus an hour of headroom. 50-member fair-use cap unchanged.
-- **Consent:** states the rates, that each renewal charges the hours kept that day, and the first charge (with a deal if one applies).
-- **Schema:** migration `0021_usage_hours` adds `billed_hours` and `hours_cap` to `band_subscription`.
-- **UI:** on the plan, the page is headed "Paid plan" with the price and renewal, then three sections: Usage (a meter in one block per billed hour, and the price as included hour plus additional hours), Spending limit (the Owner's cap on hours), and Payment. Before buying, the offer card shows the same meter and breakdown. No song counts anywhere: song length is a guess. Help guide, Terms (version 2026-12-10) and the founding-band email updated.
+- **Syncs:** after a song config is saved or a song deleted; on `invoice.upcoming` (a few days before each renewal); on return from Checkout or the Portal; when the Owner changes hours. Each sync also sends the 80% warning when due.
+- **Limits:** the plan's hours, or the "grow up to" ceiling (`planHours()` in `usage.ts`). New songs stop at the limit, stems only once over it. Storage backstop: 2 GB per billed hour, plus an hour of headroom. 50-member fair-use cap unchanged.
+- **Routes:** `POST …/billing/hours` `{ hours, growTo }` (Owner) replaces `hours-cap`; `POST …/billing/ask-owner` (anyone with `song.audio.write`).
+- **Consent:** states the hours chosen and their price, the first charge (with a deal if one applies), and the rates for hours added later. `GET …/billing` returns the exact sentence for each number of hours on offer (`hourOptions`), so checkout records what was shown.
+- **Schema:** migration `0021_usage_hours` adds `billed_hours` and `hours_cap`; `0022_hours_ahead` adds `plan_hours` (filled from `billed_hours`) and `hours_warned_limit`.
+- **UI:** on the plan, the page is headed "Paid plan" with the price and renewal, then three sections: Your bill (a meter in one block per hour on the plan, and the price as included hour plus additional hours), Hours (a stepper to add or remove hours, and "Grow automatically, up to"), and Payment. Before buying, the offer card has an hours stepper over the same meter and breakdown. A refused upload opens `OutOfRoomDialog` (from `reportLimit()` in the stem, config and presign helpers). Help guide and Terms (version 2026-12-10) updated.
 - **Stripe sandbox:** Product "Practice Portal" `prod_VmmeKxYiUA0u9l` (`metadata.tier_id = 4`, tax code `txcd_10103000`), Price `price_1UlD5hQVzmp7k1DRrOSa4A8y` (`band_hours_monthly`, graduated, exclusive tax). The Portal configuration now allows only promotion codes under subscription updates: no switching to a retired tier, no quantity edits.
-- **Tests:** `usage.test.ts` (prices match Stripe's graduated sum at every quantity), `usage.db.test.ts` (hours, sync, email, cap, backstop), and the handler, deal and refund tests moved to the paid plan.
+- **Tests:** `usage.test.ts` (prices match Stripe's graduated sum at every quantity), `usage.db.test.ts` (plan hours, growing, sync, emails, the 80% warning, limits and messages, backstop), `handlers.db.test.ts` (hour options, checkout hours, the hours route, ask-owner), and the deal and refund tests.
 
 ## Still to do
 
+- [ ] Check the new Terms wording on hours bought ahead with a lawyer, with the consent sentence.
+- [ ] Sandbox check: pick 3 hours at Checkout, fill them, see a member's "Ask the Owner" email and the 80% warning, add an hour (no charge now), renew and see 4 charged.
 - [x] Decide: usage pricing, tiers, or both. Usage pricing replaces the tiers; monthly only.
 - [ ] Check real libraries on `/admin`: hours of music per band, and how many bands sit near 48 to 72 songs. That decides how much revenue usage pricing gives up.
 - [ ] Settle the numbers in the sandbox: base, included hours, hourly rates, lossless add-on.
