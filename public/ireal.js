@@ -15,7 +15,7 @@
     var name = decodeURIComponent(raw).split('=')[0];
     if (name) {
       title.textContent = name;
-      document.title = name + ' for iReal Pro';
+      document.title = '\u201c' + name + '\u201d Chord Chart for iReal Pro';
     }
   } catch (e) { /* a mangled link still gets the button */ }
 })();

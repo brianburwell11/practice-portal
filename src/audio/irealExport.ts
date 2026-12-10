@@ -339,7 +339,13 @@ function encodeField(s: string): string {
 }
 
 /** A web address for the chart: the share page, carrying the link after the
- *  #, so it can be sent anywhere a link can (apps don't link `irealb://`). */
-export function irealShareUrl(origin: string, url: string): string {
-  return `${origin}/ireal.html#${url.replace(/^irealb:\/\//, '')}`;
+ *  #, so it can be sent anywhere a link can (apps don't link `irealb://`).
+ *  The title and artist also go in the query, where the server can read them
+ *  for the page's title and link previews. */
+export function irealShareUrl(origin: string, url: string, song?: { title?: string; artist?: string }): string {
+  const query = new URLSearchParams();
+  if (song?.title?.trim()) query.set('title', song.title.trim());
+  if (song?.artist?.trim()) query.set('artist', song.artist.trim());
+  const q = query.size ? `?${query}` : '';
+  return `${origin}/ireal.html${q}#${url.replace(/^irealb:\/\//, '')}`;
 }

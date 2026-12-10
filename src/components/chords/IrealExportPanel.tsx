@@ -56,10 +56,10 @@ export function IrealExportPanel({ items, fold, onClose }: {
   // Phones get the share sheet; elsewhere the link is copied to paste.
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const share = async () => {
-    const shareUrl = irealShareUrl(window.location.origin, url);
+    const shareUrl = irealShareUrl(window.location.origin, url, { title, artist: song?.artist });
     if (canShare) {
       try {
-        await navigator.share({ title: `${title} for iReal Pro`, url: shareUrl });
+        await navigator.share({ title: `“${title}” Chord Chart for iReal Pro`, url: shareUrl });
       } catch { /* closed without sharing */ }
       return;
     }

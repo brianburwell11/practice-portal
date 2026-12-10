@@ -198,6 +198,16 @@ describe('irealShareUrl', () => {
     expect(share.split('#').length).toBe(2);
     expect(`irealb://${new URL(share).hash.slice(1)}`).toBe(url);
   });
+
+  it('puts the title and artist in the query, ahead of the #', () => {
+    const items = buildChart([{ symbol: 'C', time: 0 }], measures(1), ts44);
+    const { url } = irealExport(items, { ...song, title: 'Song #9 & More' }, ts44);
+    const share = new URL(irealShareUrl('https://practiceportal.app', url, { title: 'Song #9 & More', artist: 'The Band' }));
+    expect(share.pathname).toBe('/ireal.html');
+    expect(share.searchParams.get('title')).toBe('Song #9 & More');
+    expect(share.searchParams.get('artist')).toBe('The Band');
+    expect(`irealb://${share.hash.slice(1)}`).toBe(url);
+  });
 });
 
 describe('irealScramble', () => {

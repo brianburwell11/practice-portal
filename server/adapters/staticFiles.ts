@@ -7,9 +7,9 @@
  * straight from the R2 public URL by the browser. This is ~2 MB of HTML, JS
  * and CSS, so files are read per request and only the gzip output is cached.
  *
- * `index.html` is the one file served with per-page changes: every page gets
- * its canonical URL, and pages that aren't the portal's own (bands, admin,
- * invites) get `noindex`.
+ * `index.html` is served with per-page changes: every page gets its canonical
+ * URL, and pages that aren't the portal's own (bands, admin, invites) get
+ * `noindex`. `ireal.html` gets the shared song's title for link previews.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -222,7 +222,41 @@ async function sendIndex(
       .replace(/<title>[^<]*<\/title>/, `<title>${text(title)}</title>`)
       .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${attr(title)}$2`);
   }
+  sendHtml(req, res, html);
+}
 
+/** The words a song's iReal Pro share page shows in the tab and in link previews. */
+export function irealPageMeta(query: URLSearchParams): { title: string; description: string } | null {
+  const clip = (v: string | null) => (v ?? '').trim().slice(0, 200);
+  const song = clip(query.get('title'));
+  if (!song) return null;
+  const artist = clip(query.get('artist'));
+  return {
+    title: `“${song}” Chord Chart for iReal Pro`,
+    description: `The chord chart for ${song}${artist ? ` by ${artist}` : ''}, from Practice Portal. Opens in the iReal Pro app.`,
+  };
+}
+
+/**
+ * The iReal Pro share page. The chart rides after the #, which never reaches
+ * the server, so the link also carries the song's title and artist in its
+ * query for the tab and link previews.
+ */
+function sendIreal(req: IncomingMessage, res: ServerResponse, filePath: string, query: URLSearchParams): void {
+  let html = fs.readFileSync(filePath, 'utf8');
+  const meta = irealPageMeta(query);
+  if (meta) {
+    html = html
+      .replace(/<title>[^<]*<\/title>/, `<title>${text(meta.title)}</title>`)
+      .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${attr(meta.title)}$2`)
+      .replace(/(<meta name="description" content=")[^"]*(")/, `$1${attr(meta.description)}$2`)
+      .replace(/(<meta property="og:description" content=")[^"]*(")/, `$1${attr(meta.description)}$2`);
+  }
+  sendHtml(req, res, html);
+}
+
+/** A page made per request: its ETag comes from what it says. */
+function sendHtml(req: IncomingMessage, res: ServerResponse, html: string): void {
   let body = Buffer.from(html);
   const etag = `W/"${createHash('sha1').update(body).digest('base64url').slice(0, 16)}"`;
   res.setHeader('Content-Type', CONTENT_TYPES['.html']);
@@ -247,6 +281,7 @@ async function sendIndex(
 export function createStaticHandler(root: string, opts: { pageTitle?: PageTitler } = {}) {
   const absRoot = path.resolve(root);
   const indexHtml = path.join(absRoot, 'index.html');
+  const irealHtml = path.join(absRoot, 'ireal.html');
   if (!fs.existsSync(indexHtml)) {
     throw new Error(`No SPA build at ${indexHtml} — run \`npm run build\` first`);
   }
@@ -271,6 +306,7 @@ export function createStaticHandler(root: string, opts: { pageTitle?: PageTitler
 
     const file = resolveFile(absRoot, pathname);
     if (file?.filePath === indexHtml) return sendIndex(req, res, indexHtml, pathname, query, opts.pageTitle);
+    if (file?.filePath === irealHtml) return sendIreal(req, res, irealHtml, query);
     if (file) return send(req, res, absRoot, file);
 
     // A missing script or stylesheet must 404 — answering with index.html
