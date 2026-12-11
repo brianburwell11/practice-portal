@@ -68,7 +68,8 @@ What the copy says depends on who's reading. Members see "Locked: the band's pla
 ### Deletion
 
 - **Locked songs are deleted 12 months after they locked.** The clock counts from the lock, not from the last use, so playing the band's free songs doesn't reset it. Emails go to the Owner 60, 30 and 7 days before, as `lapse.ts` does now.
-- **The band itself is never deleted for billing.** Once its locked songs are gone it fits Free, so `lapse.ts`'s whole-band deletion is replaced by deleting songs.
+- **A band with no paid subscription that no one has opened in 12 months is deleted,** whole, with the same 60, 30 and 7 day emails. This now includes Free bands within the Free limits; today `lapse.ts` deletes only bands over them. A comp counts as a plan, so a comped band is never deleted this way. "Opened" is the activity `activity.ts` already records: someone in the band opens it, plays a song, or edits something, or its guest link is used. Signing in to the site without opening the band doesn't count.
+- **The two clocks are separate.** Playing a band's free songs keeps the band alive but doesn't stop its locked songs from being deleted 12 months after they locked.
 - **Members over the Free 6 stay,** and no one new can join. Members cost almost nothing to keep, and removing people is worse than locking songs.
 
 ### Emails and the billing page
@@ -126,13 +127,15 @@ Everything ships behind `LOCKED_SONGS=off` (default), and only does anything whi
 - [ ] Offline: songs cached for offline use drop their audio when the song list says they're locked. Check with wifi off and with DevTools Offline.
 - [ ] The emails: going over, 7 days before the lock, and the lock.
 
-### Phase 5: Deleting locked songs
-- [ ] `lapse.ts` deletes songs locked for 12 months, after the 60, 30 and 7 day emails, through the song delete route so R2 and the audit log behave as they do for an Owner's own delete. It no longer deletes bands.
+### Phase 5: Deleting locked songs and unused bands
+- [ ] `lapse.ts` deletes songs locked for 12 months, after the 60, 30 and 7 day emails, through the song delete route so R2 and the audit log behave as they do for an Owner's own delete.
+- [ ] `lapse.ts` drops the "over the Free limits" condition: any band with no paid subscription and no comp, unused for 12 months, is deleted after the emails. The warning email's copy changes to match (no "delete songs until it fits" fix, since fitting Free no longer saves it).
 - [ ] Rewrite Decision 4 in `stripe-billing-plan.mdx` and the Terms: what locks, when, the grace period, and the 12 months before deletion.
 
 ### Phase 6: Turn it on
 - [ ] Run the sweep in dry-run mode on production data and compare against `/admin`.
 - [ ] Email bands that are already over the Free limits with no plan **before** turning it on. They get the full grace month from the day it's turned on, not from when their plan ended.
+- [ ] Free bands within the limits that have already gone unused for a year become eligible for deletion the day this ships. They still get at least 60 days from the first email, which `lapse.ts` already guarantees. Count them in `/admin` first.
 - [ ] `LOCKED_SONGS=on`.
 
 ## Decided
@@ -142,4 +145,5 @@ Everything ships behind `LOCKED_SONGS=off` (default), and only does anything whi
 - **Grace is given once every 6 months** (Dec 10 2026).
 - **The default pick is the most recently edited songs that fit,** with no priority for songs on setlists (Dec 10 2026).
 - **Locked stems download one song at a time,** not as one zip (Dec 10 2026).
+- **Bands with no paid subscription that no one has opened in 12 months are deleted,** including Free bands within the limits (Dec 10 2026).
 
