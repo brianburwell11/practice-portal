@@ -1,0 +1,147 @@
+---
+title: "Locked Songs: What Plays When a Band Pays for Less"
+description: "A plan for bands that keep more music than they pay for, after cancelling, a failed payment, fewer hours, or a comp ending: one billing period of full playback, then songs beyond the allowance lock until the band pays again, and are deleted 12 months later."
+pubDate: "Dec 10 2026"
+tags: ["server", "billing", "plan"]
+---
+
+**Status: plan, nothing built (Dec 10 2026).** This changes Decision 4 in [Paid Plans with Stripe](/docs/stripe-billing-plan/). Today a lapsed band keeps playing everything, and only a band unused for 12 months is deleted. Pricing is in [Usage-Based Pricing](/docs/usage-based-pricing-research/).
+
+## The problem
+
+A band can pay once for 4 hours ($14.96), upload 4 hours of music, cancel, and play all of it for as long as someone opens the band once a year. Each part of today's setup lets that happen:
+
+- **Cancelling locks adding, not playing.** `requireRoom` (`server/core/billing/entitlements.ts`) refuses new songs, uploads and members, but every song stays playable.
+- **Lapse deletion almost never happens to a band in use.** `lapse.ts` deletes only bands unused for 12 months, and playing a song counts as use.
+- **Raising hours isn't billed until the renewal.** The limit goes up right away and Stripe bills the new quantity at the next renewal, with no proration. Today the only thing stopping a band from raising, uploading, then lowering before the renewal is that `setPlanHours` refuses to go below the music kept (`handlers.ts:530`). This plan lets bands go lower, so it also has to close that gap.
+
+Storing the music costs us little: 4 hours is at most about 10 GB on R2, around $0.15 a month. What's lost is the subscription.
+
+## The rules
+
+### What a band can play: its allowance
+
+| The band has | Allowance |
+| --- | --- |
+| The Paid plan | The hours **billed at its last renewal**, not the hours set on the billing page |
+| A comp | The comp's hours, or its tier's limits |
+| No plan | Free: 5 songs and 250 MB |
+
+The allowance comes from what was billed, not what's set, so raising hours partway through a period and lowering them before the renewal gets nothing extra. Raising still lets the band add songs right away, as it does today. Those songs are covered once the renewal bills for them.
+
+### One billing period of grace
+
+When a band's allowance drops below the music it keeps, it gets **one more billing period of full playback**, then the songs over the allowance lock. It plays everything it was last billed for during that period.
+
+| What happened | Full playback until | Then the allowance is |
+| --- | --- | --- |
+| Cancelled | One month after the paid period ends | Free |
+| Renewal failed (`past_due`, then `unpaid`) | One month after the renewal that failed; the 14-day grace is inside it | Free |
+| Lowered hours or the "grow up to" limit below the music kept | The end of the first period billed at the lower amount | The lower hours |
+| Comp ended, or its hours were lowered | One month after it ended | The plan underneath, or Free |
+
+The Paid plan is monthly only, so one period is one month. Retired annual plans also get one month.
+
+**Grace is given once every 12 months.** Without that limit, a band could alternate between 4 hours and 1 hour each month and play 4 hours for half the price. A second drop within 12 months of the last grace locks at the next renewal. The billing page says so before the Owner confirms.
+
+Lowering hours below the music kept is allowed under this plan; today it's refused. The Owner confirms a sentence like: "3 hours of songs stay playable. The rest locks on January 10 unless you delete songs or add hours back. Choose which songs stay."
+
+### Which songs stay playable
+
+- **The Owner picks the songs that stay**, up to the allowance, on the billing page. Picking is open from the day the band goes over until the lock.
+- **If the Owner never picks,** the most recently updated songs that fit stay playable.
+- **After the lock, the Owner can change the picks once every 30 days.** Changing them freely would let a band reach its whole library a few songs at a time.
+- **The Free allowance is 5 songs and 250 MB,** so each song's size counts too. That's the song's R2 prefix, listed once when the lock is set.
+
+### What locked means
+
+- **Locked songs stay in the list,** with a lock, their title and their length. They're left out of playback and setlists skip them.
+- **No audio for them:** `media.read` refuses their audio (403, `code: 'locked'`), for members, guest links and public bands alike.
+- **Their settings are kept:** tap maps, notes, chords, lyrics and setlist positions all stay, so unlocking brings everything back as it was.
+- **The Owner can download a locked song's stems** to keep a copy. The value is playing in the app, not the files, and keeping someone's own uploads from them invites complaints and GDPR trouble.
+- **Locked songs can be deleted,** but can't be edited.
+- **Only playable songs count toward the hours.** A band can add new songs while it has locked songs, if they fit the allowance, and the Stripe quantity is based on playable songs only.
+- **Paying again unlocks songs right away,** by choosing a plan, adding hours or getting a comp. If the new allowance doesn't cover every locked song, the picker opens.
+
+What the copy says depends on who's reading. Members see "Locked: the band's plan doesn't cover this song. Ask the Owner." The Owner sees "Add hours to unlock."
+
+### Deletion
+
+- **Locked songs are deleted 12 months after they locked.** The clock counts from the lock, not from the last use, so playing the band's free songs doesn't reset it. Emails go to the Owner 60, 30 and 7 days before, as `lapse.ts` does now.
+- **The band itself is never deleted for billing.** Once its locked songs are gone it fits Free, so `lapse.ts`'s whole-band deletion is replaced by deleting songs.
+- **Members over the Free 6 stay,** and no one new can join. Members cost almost nothing to keep, and removing people is worse than locking songs.
+
+### Emails and the billing page
+
+- **When the band goes over:** what will lock, the date, and a link to choose the songs that stay.
+- **7 days before the lock,** and **on the lock date.**
+- **The 60, 30 and 7 day warnings** before locked songs are deleted.
+- **A banner on the billing page** while a lock is scheduled or in place, with the date and how many hours are over.
+
+## Data
+
+One migration, `0026_locked_songs`, which comes after `0025_comp_hours`.
+
+- **`band_paid_period`**: `band_id`, `period_start`, `period_end`, `hours`, `stripe_invoice_id` (unique). One row per paid renewal invoice, written on `invoice.paid`. The allowance and the once-in-12-months rule are both read from it.
+- **On `band`:**
+  - `over_since`: the day the allowance dropped below what it keeps.
+  - `lock_at`: when the songs over the allowance lock.
+  - `grace_used_at`: the start of the last grace, for the 12-month rule.
+  - `picks_changed_at`: for the 30-day rule.
+- **On `song`:**
+  - `kept`: picked to stay playable.
+  - `locked_at`: null while playable.
+
+A song is locked when `locked_at` is set. Nothing else has to work it out on every read.
+
+## Plan
+
+Everything ships behind `LOCKED_SONGS=off` (default), and only does anything while `BILLING` is on, like the lapse sweep.
+
+### Phase 1: Record what was paid
+- [ ] Migration `0026_locked_songs` with the table and columns above. Write `server/db/migrations/meta` snapshots with drizzle-kit, not by hand.
+- [ ] On `invoice.paid` for a renewal or a new subscription, write a `band_paid_period` row from the invoice's line item (quantity, period start and end). Skip invoices with no usage line. Idempotent on `stripe_invoice_id`.
+- [ ] Backfill existing live subscriptions from their latest paid invoice, with a one-off script run against the scratch DB first.
+- [ ] Tests: a renewal writes one row, a replayed event writes none, and a mid-period quantity change writes none.
+
+### Phase 2: Allowance and lock dates (computed, not enforced)
+- [ ] `server/core/billing/allowance.ts`: `allowanceFor(band, now)` returns the playable hours (or the Free songs and bytes) and why. `lockDateFor(band, now)` applies the rules above: cancel, failed payment, lower hours, comp end, and grace once every 12 months.
+- [ ] Unit tests for each row of the grace table, plus the abuse cases: raise then lower before the renewal (no grace), and alternating 4 and 1 hours (the second drop locks at the next renewal).
+- [ ] An hourly sweep sets and clears `over_since` and `lock_at` but locks nothing yet.
+- [ ] `/admin`: bands with a lock date, and what would lock. Check this against real bands before Phase 4.
+
+### Phase 3: Choosing what stays
+- [ ] `setPlanHours` allows going below the music kept, with the confirm sentence, and refuses a body without `confirmLock: true` when it would schedule a lock.
+- [ ] `PUT /api/bands/:bandId/billing/kept`: Owner only. Validates that the picks fit the allowance, and enforces the 30-day rule after the lock.
+- [ ] The default pick (most recently updated songs that fit) is filled when `over_since` is set.
+- [ ] The picker on the billing page: songs with lengths, a running total against the allowance, and the lock date.
+- [ ] The billing page banner.
+
+### Phase 4: Locking
+- [ ] The sweep locks songs at `lock_at` (sets `locked_at` on songs not kept) and unlocks them when the allowance covers them again.
+- [ ] `media.read` refuses locked songs' audio, except the Owner's download route.
+- [ ] `/api/data` marks locked songs. The song list, player and setlists show and skip them.
+- [ ] `audioSeconds` counts playable songs only, so `requireRoom` and `syncUsageQuantity` follow it.
+- [ ] Editing a locked song is refused. Deleting one is allowed.
+- [ ] Offline: songs cached for offline use drop their audio when the song list says they're locked. Check with wifi off and with DevTools Offline.
+- [ ] The emails: going over, 7 days before the lock, and the lock.
+
+### Phase 5: Deleting locked songs
+- [ ] `lapse.ts` deletes songs locked for 12 months, after the 60, 30 and 7 day emails, through the song delete route so R2 and the audit log behave as they do for an Owner's own delete. It no longer deletes bands.
+- [ ] Rewrite Decision 4 in `stripe-billing-plan.mdx` and the Terms: what locks, when, the grace period, and the 12 months before deletion.
+
+### Phase 6: Turn it on
+- [ ] Run the sweep in dry-run mode on production data and compare against `/admin`.
+- [ ] Email bands that are already over the Free limits with no plan **before** turning it on. They get the full grace month from the day it's turned on, not from when their plan ended.
+- [ ] `LOCKED_SONGS=on`.
+
+## Decided
+
+- **No hiatus plan** (Dec 10 2026).
+- **Grace is one billing period of full playback,** after cancelling and after lowering hours alike (Dec 10 2026).
+
+## Open questions
+
+- **The default pick** is the most recently updated songs that fit. Should it put songs that are on a setlist first instead?
+- **Is 12 months between graces right?** Six months is friendlier to a band that cuts back twice in a year.
+- **Should the Owner download locked stems as one zip, or song by song?** One zip is easier for the Owner, but it's a big download.
