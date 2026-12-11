@@ -1,5 +1,5 @@
 {
-  "id": "d7212387-3e83-4f85-b3d4-f18244fcdc6d",
+  "id": "d61cd0a9-0cbb-44b1-ad2c-536f44a93802",
   "prevId": "fbba86c5-1dd4-48b2-b797-9393a5606c6a",
   "version": "7",
   "dialect": "postgresql",
@@ -502,6 +502,12 @@
         "picks_changed_at": {
           "name": "picks_changed_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lock_notice": {
+          "name": "lock_notice",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

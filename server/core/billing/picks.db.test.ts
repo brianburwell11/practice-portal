@@ -177,6 +177,8 @@ describe('choosing the songs that stay', () => {
     const a = await song(40);
     const b = await song(30);
     await testDb.update(schema.band).set({ overSince: new Date(Date.now() - 40 * DAY), lockAt: new Date(Date.now() - DAY) });
+    // Both songs were there before the lock (a song added after it is kept automatically).
+    await testDb.update(schema.song).set({ createdAt: new Date(Date.now() - 50 * DAY) });
     expect((await pick([a])).status).toBe(200);
     expect((await band()).picksChangedAt).not.toBeNull();
     const again = await pick([b]);

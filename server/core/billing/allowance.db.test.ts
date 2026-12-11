@@ -95,7 +95,7 @@ describe('lockScheduleFor', () => {
 describe('the sweep', () => {
   it('writes nothing when off, and lists nothing', async () => {
     const b = await cancelledBand();
-    expect(await sweepLockSchedules(NOW)).toEqual({ scheduled: 0, cleared: 0, unchanged: 0 });
+    expect(await sweepLockSchedules(NOW)).toEqual({ scheduled: 0, cleared: 0, unchanged: 0, locked: 0, unlocked: 0 });
     expect(await scheduledLocks(NOW)).toEqual([]);
     expect((await bandRow(b.id)).lockAt).toBeNull();
   });

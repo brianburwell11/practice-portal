@@ -90,12 +90,19 @@ export function rateSentence(): string {
 
 // --------------------------------------------------------------- measuring
 
-/** Seconds of music a band keeps: every live song's length, stems not multiplied. */
-export async function audioSeconds(bandId: string): Promise<number> {
+/**
+ * Seconds of music a band keeps: every live song's length, stems not
+ * multiplied. Locked songs (docs: locked-songs-plan) don't count toward what
+ * the band may add or pays for, so they're left out unless `includeLocked`:
+ * whether the band is over its allowance counts everything it keeps.
+ */
+export async function audioSeconds(bandId: string, { includeLocked = false } = {}): Promise<number> {
   const [r] = await db().select({
     s: sql<string | null>`coalesce(sum(case when jsonb_typeof(${schema.song.config}->'durationSeconds') = 'number'
       then (${schema.song.config}->>'durationSeconds')::numeric else 0 end), 0)`,
-  }).from(schema.song).where(and(eq(schema.song.bandId, bandId), isNull(schema.song.deletedAt)));
+  }).from(schema.song).where(and(
+    eq(schema.song.bandId, bandId), isNull(schema.song.deletedAt), includeLocked ? undefined : isNull(schema.song.lockedAt),
+  ));
   return Number(r?.s ?? 0);
 }
 

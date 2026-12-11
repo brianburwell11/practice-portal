@@ -13,6 +13,7 @@ ALTER TABLE "band" ADD COLUMN "over_since" timestamp with time zone;--> statemen
 ALTER TABLE "band" ADD COLUMN "lock_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "band" ADD COLUMN "grace_used_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "band" ADD COLUMN "picks_changed_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "band" ADD COLUMN "lock_notice" text;--> statement-breakpoint
 ALTER TABLE "song" ADD COLUMN "kept" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "song" ADD COLUMN "locked_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "band_paid_period" ADD CONSTRAINT "band_paid_period_band_id_band_id_fk" FOREIGN KEY ("band_id") REFERENCES "public"."band"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

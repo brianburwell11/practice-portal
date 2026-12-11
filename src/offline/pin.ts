@@ -58,6 +58,7 @@ async function discography(band: string): Promise<Map<string, SongManifestEntry>
  * documents land in the worker's cache as a side effect of the fetch.
  */
 async function prepareSong(band: string, entry: SongManifestEntry): Promise<{ title: string; urls: string[] }> {
+  if (entry.locked) throw new Error(`“${entry.title}” is locked, so it can’t be kept offline.`);
   const res = await ok(await fetchDoc(`${band}/songs/${entry.id}/config.json`), `“${entry.title}”`);
   const config = songConfigSchema.parse(await res.json());
   // Lyrics, chords and notes may not exist; a 404 is fine.
@@ -171,7 +172,8 @@ export async function pinSong(band: string, entry: SongManifestEntry, onProgress
 /** The setlist's songs, in order, as the band's song list has them. */
 function setlistSongs(setlist: SetlistConfig, songs: Map<string, SongManifestEntry>): SongManifestEntry[] {
   const ids = [...new Set(setlist.entries.flatMap((e) => (e.type === 'song' ? [e.songId] : [])))];
-  return ids.map((id) => songs.get(id)).filter((s): s is SongManifestEntry => !!s);
+  // Locked songs (docs: locked-songs-plan) aren't kept offline.
+  return ids.map((id) => songs.get(id)).filter((s): s is SongManifestEntry => !!s && !s.locked);
 }
 
 /** Make every song in a setlist available offline. */

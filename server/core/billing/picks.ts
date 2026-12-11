@@ -12,11 +12,13 @@
  * 250 MB isn't checked per song: it still stops new uploads, and 5 songs is
  * already the limit that matters.
  */
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { bandByLegacyId } from '../auth/can';
+import { clearCache } from '../cache';
+import { publicUrl } from '../documents';
 import { HttpError, json } from '../http';
 import { auditActorKind } from '../store';
 import type { CoreRequest, CoreResponse } from '../types';
@@ -108,6 +110,39 @@ export async function clearPicks(bandId: string): Promise<void> {
   await db().update(schema.song).set({ kept: false }).where(and(eq(schema.song.bandId, bandId), eq(schema.song.kept, true)));
 }
 
+/**
+ * Lock and unlock the band's songs to match its schedule and picks. Before
+ * the lock date (or with none), nothing is locked. From it, every song not
+ * kept is locked and every kept one playable. With no picks at all, the
+ * default picks are filled first, so a band never locks everything because
+ * the Owner cleared the list. A song added after the lock date is kept: the
+ * band could only add it if it fit.
+ */
+export async function applyLocks(
+  band: BandRow,
+  facts: BandFacts,
+  now = new Date(),
+): Promise<{ locked: number; unlocked: number }> {
+  const songs = and(eq(schema.song.bandId, band.id), isNull(schema.song.deletedAt));
+  if (!band.lockAt || band.lockAt.getTime() > now.getTime()) {
+    const unlocked = await db().update(schema.song).set({ lockedAt: null })
+      .where(and(songs, isNotNull(schema.song.lockedAt))).returning({ id: schema.song.id });
+    if (unlocked.length) clearCache();
+    return { locked: 0, unlocked: unlocked.length };
+  }
+  await db().update(schema.song).set({ kept: true })
+    .where(and(songs, eq(schema.song.kept, false), isNull(schema.song.lockedAt), gt(schema.song.createdAt, band.lockAt)));
+  const [anyKept] = await db().select({ id: schema.song.id }).from(schema.song).where(and(songs, eq(schema.song.kept, true))).limit(1);
+  if (!anyKept) await fillDefaultPicks(band, facts);
+  const locked = await db().update(schema.song).set({ lockedAt: now })
+    .where(and(songs, eq(schema.song.kept, false), isNull(schema.song.lockedAt))).returning({ id: schema.song.id });
+  const unlocked = await db().update(schema.song).set({ lockedAt: null })
+    .where(and(songs, eq(schema.song.kept, true), isNotNull(schema.song.lockedAt))).returning({ id: schema.song.id });
+  // The song lists and the media gate are cached for 30 seconds: show the change now.
+  if (locked.length || unlocked.length) clearCache();
+  return { locked: locked.length, unlocked: unlocked.length };
+}
+
 /** When the Owner may next change the picks, or null for now. */
 export function picksChangeableAt(band: Pick<BandRow, 'lockAt' | 'picksChangedAt'>, now: Date): Date | null {
   if (!band.lockAt || band.lockAt.getTime() > now.getTime() || !band.picksChangedAt) return null;
@@ -147,7 +182,7 @@ export interface LocksView {
   target: { hours: number | null; songs: number | null };
   /** When the picks may next change, or null for now. */
   picksChangeableAt: Date | null;
-  songs: { id: string; title: string; artist: string; seconds: number; kept: boolean; locked: boolean }[];
+  songs: { id: string; title: string; artist: string; seconds: number; kept: boolean; locked: boolean; files?: string[] }[];
 }
 
 /**
@@ -168,8 +203,29 @@ export async function locksView(bandId: string, now = new Date()): Promise<Locks
     locked: !!band.lockAt && band.lockAt.getTime() <= now.getTime(),
     target: { hours: target.hours, songs: target.songs },
     picksChangeableAt: picksChangeableAt(band, now),
-    songs: songs.map((s) => ({ id: s.id, title: s.title, artist: s.artist, seconds: s.seconds, kept: s.kept, locked: !!s.lockedAt })),
+    songs: await Promise.all(songs.map(async (s) => ({
+      id: s.id, title: s.title, artist: s.artist, seconds: s.seconds, kept: s.kept, locked: !!s.lockedAt,
+      ...(s.lockedAt ? { files: await downloadUrls(s.id) } : {}),
+    }))),
   };
+}
+
+/**
+ * A locked song's audio and score, for its Owner to download one song at a
+ * time (`?download=1`, which `/api/media` allows only them).
+ */
+async function downloadUrls(songId: string): Promise<string[]> {
+  const [row] = await db().select({ config: schema.song.config, mediaPrefix: schema.song.mediaPrefix })
+    .from(schema.song).where(eq(schema.song.id, songId));
+  if (!row?.mediaPrefix) return [];
+  const c = row.config as { stems?: { file?: string }[]; sheetMusicUrl?: string; sheetMusicMsczUrl?: string };
+  const files = [...(c.stems ?? []).map((s) => s.file), c.sheetMusicUrl, c.sheetMusicMsczUrl]
+    .filter((f): f is string => typeof f === 'string' && f.length > 0 && !f.includes('/'));
+  try {
+    return files.map((f) => `${publicUrl(`${row.mediaPrefix}/${encodeURIComponent(f)}`)}?download=1`);
+  } catch {
+    return []; // No R2_PUBLIC_URL (a local scratch run): nothing to download.
+  }
 }
 
 const KeptBody = z.object({ songIds: z.array(z.string().uuid()).max(2000) }).strict();
@@ -204,7 +260,11 @@ export async function setKeptSongs(req: CoreRequest): Promise<CoreResponse> {
   }
   const locked = !!band.lockAt && band.lockAt.getTime() <= now.getTime();
   await writePicks(band.id, ids);
-  if (locked) await db().update(schema.band).set({ picksChangedAt: now }).where(eq(schema.band.id, band.id));
+  if (locked) {
+    await db().update(schema.band).set({ picksChangedAt: now }).where(eq(schema.band.id, band.id));
+    // After the lock the new picks take effect now: newly kept songs unlock, the rest lock.
+    await applyLocks(band, facts, now);
+  }
   await db().insert(schema.auditLog).values({
     bandId: band.id,
     actorId: req.actor?.userId ?? null,

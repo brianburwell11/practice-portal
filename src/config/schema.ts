@@ -212,6 +212,8 @@ export const songManifestEntrySchema = z.object({
   hasTapMap: z.boolean().optional(),
   hasLyrics: z.boolean().optional(),
   hasChords: z.boolean().optional(),
+  /** Locked: the band's plan doesn't cover it (server-built discography only; never written back). */
+  locked: z.boolean().optional(),
 });
 
 // A new band has no songs yet, so an empty list is valid.

@@ -29,7 +29,7 @@ import { billingEnabled, stripe } from './stripe';
 import { syncSubscription } from './sync';
 import { cancelYearly, planRefund, recordedRefund } from './refunds';
 import { deletionScheduleFor } from './lapse';
-import { lockedSongsMode } from './allowance';
+import { lockedSongsMode, refreshLocksFor } from './allowance';
 import { lockPreview, locksView } from './picks';
 import { cancelTerms, dealApplies, dealConsentText, dealPrice, dealSummary, lookupDeal, type Deal } from './promotions';
 import { entitlementFor, FREE_BAND_SWITCH_MS, makeFreeBand } from './entitlements';
@@ -530,7 +530,8 @@ export async function setPlanHours(req: CoreRequest): Promise<CoreResponse> {
   if (!row || row.tierId !== USAGE_TIER || !LIVE_STATUSES.has(row.status)) {
     throw new HttpError(409, 'Hours are only for bands on the paid plan');
   }
-  const seconds = await audioSeconds(band.id);
+  // Everything the band keeps, locked songs too: the plan has to cover them all to unlock them.
+  const seconds = await audioSeconds(band.id, { includeLocked: true });
   const kept = billedHours(seconds);
   if (body.growTo !== null && body.growTo <= body.hours) {
     throw new HttpError(400, 'To grow automatically, pick more hours than the plan has');
@@ -560,6 +561,8 @@ export async function setPlanHours(req: CoreRequest): Promise<CoreResponse> {
     throw new HttpError(503, 'Can’t reach our payment provider right now, so nothing was changed. Try again in a few minutes.');
   }
   await audit(req, band, 'billing.hours', { from: before, to: { hours: body.hours, growTo: body.growTo } });
+  // More hours can unlock songs at once; fewer only lock at a renewal, which the schedule handles.
+  await refreshLocksFor(band.id);
   return json(await billingView(band, await subscriptionRow(band.id)));
 }
 

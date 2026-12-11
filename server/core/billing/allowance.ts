@@ -219,8 +219,9 @@ export async function factsFor(band: BandRow, now: Date): Promise<BandFacts> {
     db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, band.id)),
     paidPeriodsFor(band.id, 3),
     compEndedAt(band.id, now),
-    audioSeconds(band.id),
-    songCount(band.id),
+    // Everything the band keeps, locked songs too: locking mustn't make it look within its allowance.
+    audioSeconds(band.id, { includeLocked: true }),
+    songCount(band.id, { includeLocked: true }),
   ]);
   return { now, ent, sub, paid, compEndedAt: ended, holdings: { seconds, songs, bytes: band.storageBytes } };
 }
@@ -261,39 +262,67 @@ export async function scheduledLocks(now = new Date()): Promise<(LockSchedule & 
   return out.sort((a, b) => a.lockAt!.getTime() - b.lockAt!.getTime());
 }
 
-export interface LockSweep { scheduled: number; cleared: number; unchanged: number }
+export interface LockSweep { scheduled: number; cleared: number; unchanged: number; locked: number; unlocked: number }
+
+export interface BandRefresh {
+  /** What happened to the schedule: newly set, cleared, or as it was. */
+  change: 'scheduled' | 'cleared' | 'unchanged';
+  /** Songs locked and unlocked just now. */
+  locked: number;
+  unlocked: number;
+  schedule: LockSchedule;
+}
 
 /**
- * For the hourly sweep, with `LOCKED_SONGS=on`: write each band's schedule.
- * A band newly over gets the default picks (the most recently edited songs
- * that fit) unless the Owner has chosen; one back within its allowance has
- * its picks cleared. Locks nothing yet (Phase 4).
+ * Bring one band's locks up to date: write its schedule, give a band newly
+ * over the default picks (the most recently edited songs that fit) unless the
+ * Owner has chosen, clear the picks of one back within its allowance, then
+ * lock and unlock songs to match (`applyLocks`).
  */
+export async function refreshLocks(band: BandRow, now = new Date()): Promise<BandRefresh> {
+  const { applyLocks, clearPicks, fillDefaultPicks } = await import('./picks');
+  const facts = await factsFor(band, now);
+  const s = scheduleFrom(band, facts, now);
+  const same = s.overSince?.getTime() === band.overSince?.getTime() && s.lockAt?.getTime() === band.lockAt?.getTime()
+    && s.graceUsedAt?.getTime() === band.graceUsedAt?.getTime();
+  let change: BandRefresh['change'] = 'unchanged';
+  if (!same) {
+    await db().update(schema.band).set({ overSince: s.overSince, lockAt: s.lockAt, graceUsedAt: s.graceUsedAt })
+      .where(eq(schema.band.id, band.id));
+    if (s.lockAt && !band.lockAt) {
+      await fillDefaultPicks(band, facts);
+      change = 'scheduled';
+      console.log(`[locks] ${band.slug}: over its ${s.allowance.source} allowance (${s.over.join(', ')}), locks ${s.lockAt.toISOString()}`);
+    } else if (!s.lockAt && band.lockAt) {
+      await clearPicks(band.id);
+      change = 'cleared';
+    }
+  }
+  const { locked, unlocked } = await applyLocks({ ...band, lockAt: s.lockAt }, facts, now);
+  if (locked || unlocked) console.log(`[locks] ${band.slug}: ${locked} song(s) locked, ${unlocked} unlocked`);
+  const { sendLockNotice } = await import('./lockEmails');
+  await sendLockNotice(band, s, locked, now);
+  return { change, locked, unlocked, schedule: s };
+}
+
+/** `refreshLocks` by band id, with `LOCKED_SONGS=on`: after a plan, its hours or the picks change. */
+export async function refreshLocksFor(bandId: string, now = new Date()): Promise<BandRefresh | null> {
+  if (lockedSongsMode() !== 'on') return null;
+  const [band] = await db().select().from(schema.band).where(and(eq(schema.band.id, bandId), live()));
+  return band ? refreshLocks(band, now) : null;
+}
+
+/** For the hourly sweep, with `LOCKED_SONGS=on`: `refreshLocks` for every band. */
 export async function sweepLockSchedules(now = new Date()): Promise<LockSweep> {
-  const result: LockSweep = { scheduled: 0, cleared: 0, unchanged: 0 };
+  const result: LockSweep = { scheduled: 0, cleared: 0, unchanged: 0, locked: 0, unlocked: 0 };
   if (lockedSongsMode() !== 'on') return result;
-  const { clearPicks, fillDefaultPicks } = await import('./picks');
   const bands = await db().select().from(schema.band).where(live());
   for (const b of bands) {
     try {
-      const facts = await factsFor(b, now);
-      const s = scheduleFrom(b, facts, now);
-      const same = s.overSince?.getTime() === b.overSince?.getTime() && s.lockAt?.getTime() === b.lockAt?.getTime()
-        && s.graceUsedAt?.getTime() === b.graceUsedAt?.getTime();
-      if (same) {
-        result.unchanged++;
-        continue;
-      }
-      await db().update(schema.band).set({ overSince: s.overSince, lockAt: s.lockAt, graceUsedAt: s.graceUsedAt })
-        .where(eq(schema.band.id, b.id));
-      if (s.lockAt && !b.lockAt) await fillDefaultPicks(b, facts);
-      if (!s.lockAt && b.lockAt) await clearPicks(b.id);
-      if (s.lockAt) {
-        result.scheduled++;
-        console.log(`[locks] ${b.slug}: over its ${s.allowance.source} allowance (${s.over.join(', ')}), locks ${s.lockAt.toISOString()}`);
-      } else {
-        result.cleared++;
-      }
+      const r = await refreshLocks(b, now);
+      result[r.change]++;
+      result.locked += r.locked;
+      result.unlocked += r.unlocked;
     } catch (err) {
       console.error(`[locks] ${b.slug} (${b.id}) failed:`, err);
     }

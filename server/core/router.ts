@@ -1,6 +1,7 @@
 import { DrizzleQueryError } from 'drizzle-orm';
 import { ZodError } from 'zod';
 import { authorizeAccess } from './access';
+import { refuseLockedSong } from './billing/limits';
 import { auditWrite, inRequestTransaction } from './store';
 import { HttpError, errorMessage } from './http';
 import { routes } from './routes';
@@ -54,6 +55,8 @@ export async function runRoute(
     await authorizeAccess(route.access, target);
     await route.authorizePath?.(target);
     route.precheck?.(target);
+    // A locked song can't be changed until the band pays for it again (docs: locked-songs-plan).
+    await refuseLockedSong(route.name, target.params);
     // Plan limits: before an upload is read when the path says enough, after
     // the body when the check needs it (is this config save a new song?).
     const limitNeedsBody = route.body === 'json';

@@ -33,6 +33,12 @@ export function addMonths(from: Date, months: number): Date {
   return d;
 }
 
+/** Locked songs (docs: locked-songs-plan): a comp changes what the band may play. Loaded late: allowance.ts imports this file. */
+async function refreshLocks(bandId: string): Promise<void> {
+  const { refreshLocksFor } = await import('./allowance');
+  await refreshLocksFor(bandId);
+}
+
 const longDate = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 async function auditAdmin(req: CoreRequest, bandId: string, action: string, diff: Record<string, unknown>): Promise<void> {
@@ -108,6 +114,7 @@ export async function grantComp(req: CoreRequest): Promise<CoreResponse> {
     reason: body.reason, grantedBy: req.actor?.userId,
   }).returning();
   await auditAdmin(req, band.id, 'billing.comp.grant', { compId: comp.id, tierId: body.tierId, months: body.months, reason: body.reason });
+  await refreshLocks(band.id);
   return json({ comp });
 }
 
@@ -126,6 +133,7 @@ export async function extendComp(req: CoreRequest): Promise<CoreResponse> {
   // A fresh end date gets fresh reminders.
   await db().update(schema.bandComp).set({ endsAt, compNotified: null }).where(eq(schema.bandComp.id, comp.id));
   await auditAdmin(req, comp.bandId, 'billing.comp.extend', { compId: comp.id, months, endsAt });
+  await refreshLocks(comp.bandId);
   return json({ endsAt });
 }
 
@@ -134,6 +142,7 @@ export async function endComp(req: CoreRequest): Promise<CoreResponse> {
   if (!comp || comp.endedAt) throw new HttpError(404, 'No such comp');
   await db().update(schema.bandComp).set({ endedAt: new Date() }).where(eq(schema.bandComp.id, comp.id));
   await auditAdmin(req, comp.bandId, 'billing.comp.end', { compId: comp.id });
+  await refreshLocks(comp.bandId);
   return json({ ended: true });
 }
 

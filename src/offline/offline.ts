@@ -6,7 +6,8 @@
  * removes a worker an earlier build installed and clears what it kept, so
  * turning the flag off is also a way to switch the cache off everywhere.
  */
-import { capBytes, CAP_CHOICES, clearOffline, DEFAULT_CAP_BYTES, purgeBands, setCapBytes, setLastVerified, usageBytes } from '../../sw/store';
+import { capBytes, CAP_CHOICES, clearOffline, DEFAULT_CAP_BYTES, purgeBands, purgeSongs, setCapBytes, setLastVerified, usageBytes } from '../../sw/store';
+import type { SongManifestEntry } from '../audio/types';
 
 export const OFFLINE_CACHE_ENABLED = import.meta.env.VITE_OFFLINE_CACHE === '1';
 export const OFFLINE_CAP_CHOICES = CAP_CHOICES;
@@ -50,6 +51,24 @@ export function noteBandsVerified(response: Response, bandIds: readonly string[]
     const { usePinStore } = await import('./pinStore');
     await usePinStore.getState().refresh();
   })().catch((err) => console.warn('[offline] check-in failed:', err));
+}
+
+/**
+ * After a band's song list loads from the server (not the offline copy):
+ * drop what this device keeps of its locked songs (docs: locked-songs-plan).
+ */
+export function noteSongsVerified(response: Response, band: string, songs: readonly SongManifestEntry[]): void {
+  if (!OFFLINE_CACHE_ENABLED || !supported()) return;
+  if (response.headers.get('X-Offline-Cache')) return;
+  const locked = new Set(songs.filter((s) => s.locked).map((s) => mediaSongKey(band, s)));
+  if (!locked.size) return;
+  void purgeSongs(locked).catch((err) => console.warn('[offline] dropping locked songs failed:', err));
+}
+
+/** The offline cache's key for a song: `<band>/<media folder>`, from where its audio lives. */
+export function mediaSongKey(band: string, song: SongManifestEntry): string {
+  const m = song.audioBasePath?.match(/\/api\/media\/([^/]+)\/songs\/([^/?]+)\/?$/);
+  return m ? `${m[1]}/${m[2]}` : `${band}/${song.id}`;
 }
 
 /** Everything the offline cache holds, gone (sign-out, the Clear button). */

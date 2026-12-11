@@ -121,6 +121,29 @@ export type SyncResult = 'synced' | 'unknown-customer' | 'band-mismatch' | 'unkn
  * land an older fetch over a newer one.
  */
 export async function syncSubscription(customerId: string): Promise<SyncResult> {
+  const result = await syncInTransaction(customerId);
+  if (result === 'synced') await refreshLocksAfterSync(customerId);
+  return result;
+}
+
+/**
+ * Locked songs (docs: locked-songs-plan): a plan bought, renewed, lowered or
+ * ended changes what the band may play, so its locks follow at once rather
+ * than at the next hourly sweep. Best effort: never fails the sync.
+ */
+async function refreshLocksAfterSync(customerId: string): Promise<void> {
+  try {
+    const [row] = await db().select({ bandId: schema.bandSubscription.bandId }).from(schema.bandSubscription)
+      .where(eq(schema.bandSubscription.stripeCustomerId, customerId));
+    if (!row) return;
+    const { refreshLocksFor } = await import('./allowance');
+    await refreshLocksFor(row.bandId);
+  } catch (err) {
+    console.error(`[billing] lock refresh after sync for ${customerId} failed:`, err);
+  }
+}
+
+async function syncInTransaction(customerId: string): Promise<SyncResult> {
   return db().transaction(async (tx) => {
     const [row] = await tx.select({ bandId: schema.bandSubscription.bandId })
       .from(schema.bandSubscription)

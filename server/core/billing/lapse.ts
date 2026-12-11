@@ -60,7 +60,7 @@ const free = TIERS[FREE_TIER];
 
 /** What a band holds beyond the Free limits, with the counts. */
 export async function overFree(band: Pick<BandRow, 'id' | 'storageBytes'>): Promise<{ over: OverKind[]; songs: number; members: number }> {
-  const [songs, members] = await Promise.all([songCount(band.id), memberCount(band.id)]);
+  const [songs, members] = await Promise.all([songCount(band.id, { includeLocked: true }), memberCount(band.id)]);
   const over: OverKind[] = [];
   if (free.songs !== null && songs > free.songs) over.push('songs');
   if (members > free.members) over.push('members');

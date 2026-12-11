@@ -9,6 +9,7 @@ import * as schema from '../../db/schema';
 import { storedConfig } from '../access';
 import { bandByLegacyId } from '../auth/can';
 import { hashToken } from '../auth/sessions';
+import { HttpError } from '../http';
 import type { CoreRequest } from '../types';
 import { requireRoom } from './entitlements';
 import { billingEnabled } from './stripe';
@@ -78,4 +79,31 @@ export async function limitInviteAccept(req: Pick<CoreRequest, 'params' | 'actor
 export async function limitApprove(req: Pick<CoreRequest, 'params' | 'actor'>): Promise<void> {
   if (!billingEnabled() || req.params.decision !== 'approve') return;
   await requireRoom(await bandByLegacyId(req.params.bandId), req.actor, 'member');
+}
+
+/**
+ * Routes that change a song, refused while it's locked (docs: locked-songs-plan):
+ * a locked song keeps its settings as they were until the band pays for it
+ * again. Deleting it is allowed.
+ */
+const SONG_EDITS = new Set([
+  'song.stems.create', 'song.stems.queue', 'song.stems.upload', 'song.stems.retry',
+  'song.config.write', 'song.lyrics.write', 'song.chords.write',
+  'note.create', 'note.update', 'note.delete',
+  'song.rename', 'song.score.convert', 'song.file.delete',
+]);
+
+/** 403 `code: 'locked'` for a change to a locked song. Runs for every route; a no-op for all but SONG_EDITS. */
+export async function refuseLockedSong(routeName: string, params: Record<string, string>): Promise<void> {
+  if (!billingEnabled() || !SONG_EDITS.has(routeName) || !params.bandId || !params.songId) return;
+  const [row] = await db().select({ lockedAt: schema.song.lockedAt }).from(schema.song)
+    .innerJoin(schema.band, eq(schema.band.id, schema.song.bandId))
+    .where(and(
+      eq(schema.band.legacyId, params.bandId),
+      eq(schema.song.mediaPrefix, `${params.bandId}/songs/${params.songId}`),
+      isNull(schema.song.deletedAt),
+    ));
+  if (row?.lockedAt) {
+    throw new HttpError(403, 'This song is locked, so it can’t be changed. The band’s plan doesn’t cover it.', { code: 'locked' });
+  }
 }

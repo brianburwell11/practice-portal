@@ -167,6 +167,8 @@ export const band = pgTable('band', {
   graceUsedAt: timestamp('grace_used_at', { withTimezone: true }),
   /** When the Owner last changed which songs stay playable after a lock. Changes are once every 30 days. */
   picksChangedAt: timestamp('picks_changed_at', { withTimezone: true }),
+  /** The last lock email sent for the current schedule: 'over', 'week' (7 days before) or 'locked'. Null when none. */
+  lockNotice: text('lock_notice'),
   createdAt: createdAt(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
 }, (t) => [

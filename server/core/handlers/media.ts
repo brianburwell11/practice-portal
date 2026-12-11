@@ -1,3 +1,6 @@
+import { and, eq, isNull } from 'drizzle-orm';
+import { db } from '../../db/client';
+import * as schema from '../../db/schema';
 import { isPlatformAdmin } from '../access';
 import { memo, viewerKey } from '../cache';
 import { noteBandActivityLater } from '../billing/activity';
@@ -15,6 +18,10 @@ import type { CoreRequest, CoreResponse } from '../types';
  * A logo is shown to anyone who has the band's address (the sign-in and
  * request-to-join pages, emails), so `<band>/assets/` skips the check.
  * JSON documents aren't media: they're served by `/api/data`.
+ *
+ * A locked song's audio and scores (docs: locked-songs-plan) are refused
+ * with `code: 'locked'`, for members, guests and public bands alike. The
+ * band's Owner can still download them, with `?download=1`, to keep a copy.
  */
 export async function readMedia(req: CoreRequest): Promise<CoreResponse> {
   let key: string;
@@ -35,16 +42,35 @@ export async function readMedia(req: CoreRequest): Promise<CoreResponse> {
   const allowed = await memo(`media:${viewerKey(viewer)}:${band}`, () => canReadBandMedia(band, viewer));
   if (!allowed) throw new HttpError(404, 'Not found');
   // A song's audio or score: someone is playing this band (lapsed-band clock).
-  if (folder === 'songs') noteBandActivityLater(band, viewer);
+  let downloadAs: string | undefined;
+  if (folder === 'songs') {
+    const prefix = key.split('/').slice(0, 3).join('/');
+    const lock = await memo(`media-lock:${prefix}`, () => songLock(band, prefix));
+    const ownerDownload = req.query.get('download') === '1' && !!req.actor && req.actor.userId === lock?.ownerUserId;
+    if (lock?.locked && !ownerDownload) {
+      throw new HttpError(403, 'This song is locked: the band’s plan doesn’t cover it.', { code: 'locked' });
+    }
+    if (ownerDownload) downloadAs = `${lock!.title} - ${key.split('/').pop()}`;
+    noteBandActivityLater(band, viewer);
+  }
 
   return {
     status: 302,
     body: null,
     headers: {
       // A new version of a file gets a new URL (see r2PresignGet).
-      Location: await r2PresignGet(key, Date.now(), req.query.get('v') ?? undefined),
+      Location: await r2PresignGet(key, Date.now(), req.query.get('v') ?? undefined, downloadAs),
       // Reuse the redirect for an hour; its target is good for at least six.
-      'Cache-Control': 'private, max-age=3600',
+      // A locked song's download isn't reused: each one is checked afresh.
+      'Cache-Control': downloadAs ? 'no-store' : 'private, max-age=3600',
     },
   };
+}
+
+/** Whether the song at this media prefix is locked, and its band's Owner. Null if no live song has it. */
+async function songLock(legacyId: string, prefix: string): Promise<{ locked: boolean; ownerUserId: string; title: string } | null> {
+  const [row] = await db().select({ lockedAt: schema.song.lockedAt, ownerUserId: schema.band.ownerUserId, title: schema.song.title })
+    .from(schema.song).innerJoin(schema.band, eq(schema.band.id, schema.song.bandId))
+    .where(and(eq(schema.band.legacyId, legacyId), eq(schema.song.mediaPrefix, prefix), isNull(schema.song.deletedAt)));
+  return row ? { locked: row.lockedAt !== null, ownerUserId: row.ownerUserId, title: row.title } : null;
 }

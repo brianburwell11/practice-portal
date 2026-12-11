@@ -157,9 +157,10 @@ export async function makeFreeBand(band: BandLike, now = Date.now()): Promise<vo
 
 // ------------------------------------------------------------------ usage
 
-export async function songCount(bandId: string): Promise<number> {
+/** The band's live songs. Locked songs (docs: locked-songs-plan) are left out unless `includeLocked`. */
+export async function songCount(bandId: string, { includeLocked = false } = {}): Promise<number> {
   const [r] = await db().select({ n: count() }).from(schema.song)
-    .where(and(eq(schema.song.bandId, bandId), isNull(schema.song.deletedAt)));
+    .where(and(eq(schema.song.bandId, bandId), isNull(schema.song.deletedAt), includeLocked ? undefined : isNull(schema.song.lockedAt)));
   return r.n;
 }
 

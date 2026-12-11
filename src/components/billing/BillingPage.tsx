@@ -103,7 +103,7 @@ interface Locks {
   target: { hours: number | null; songs: number | null };
   /** When the picks may change again, or null for now. */
   picksChangeableAt: string | null;
-  songs: { id: string; title: string; artist: string; seconds: number; kept: boolean; locked: boolean }[];
+  songs: { id: string; title: string; artist: string; seconds: number; kept: boolean; locked: boolean; files?: string[] }[];
 }
 
 /** Lowering the plan below the music kept: what the server says will happen, to confirm. */
@@ -1262,6 +1262,16 @@ function KeptPicker({ locks, busy, onSave }: { locks: Locks; busy: boolean; onSa
                 </Check>
               </fieldset>
               <span className="flex shrink-0 items-center gap-1.5 text-xs text-gray-400 tabular-nums">
+                {s.locked && s.files && s.files.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => downloadFiles(s.files!)}
+                    className="mr-1 underline underline-offset-4 hover:text-gray-200"
+                    aria-label={`Download ${s.title}`}
+                  >
+                    Download
+                  </button>
+                )}
                 {s.locked && <><LockIcon /><span className="sr-only">Locked,</span></>}
                 {musicLength(s.seconds)}
               </span>
@@ -1279,6 +1289,23 @@ function KeptPicker({ locks, busy, onSave }: { locks: Locks; busy: boolean; onSa
       </form>
     </Card>
   );
+}
+
+/**
+ * Save each of a locked song's files (its stems and score). The server sends
+ * them as downloads; a short gap between them keeps browsers from dropping any.
+ */
+function downloadFiles(urls: string[]): void {
+  urls.forEach((url, i) => {
+    setTimeout(() => {
+      const a = document.createElement('a');
+      a.href = url;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }, i * 400);
+  });
 }
 
 /** A − n hours + control, for picking hours. */
