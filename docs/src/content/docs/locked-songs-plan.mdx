@@ -5,7 +5,7 @@ pubDate: "Dec 10 2026"
 tags: ["server", "billing", "plan"]
 ---
 
-**Status: plan, nothing built (Dec 10 2026).** This changes Decision 4 in [Paid Plans with Stripe](/docs/stripe-billing-plan/). Today a lapsed band keeps playing everything, and only a band unused for 12 months is deleted. Pricing is in [Usage-Based Pricing](/docs/usage-based-pricing-research/).
+**Status: Phases 1 and 2 built (Dec 10 2026), behind `LOCKED_SONGS=off`; nothing locks yet.** This changes Decision 4 in [Paid Plans with Stripe](/docs/stripe-billing-plan/). Today a lapsed band keeps playing everything, and only a band unused for 12 months is deleted. Pricing is in [Usage-Based Pricing](/docs/usage-based-pricing-research/).
 
 ## The problem
 
@@ -81,7 +81,7 @@ What the copy says depends on who's reading. Members see "Locked: the band's pla
 
 ## Data
 
-One migration, `0026_locked_songs`, which comes after `0025_comp_hours`.
+One migration, `0026_locked_songs`, which comes after `0025_comp_hours`. It's generated as `0025_locked_songs` for now, because comp hours isn't on `development` yet; renumber it to `0026` with drizzle-kit once comp hours lands.
 
 - **`band_paid_period`**: `band_id`, `period_start`, `period_end`, `hours`, `stripe_invoice_id` (unique). One row per paid renewal invoice, written on `invoice.paid`. The allowance and the once-in-12-months rule are both read from it.
 - **On `band`:**
@@ -97,19 +97,19 @@ A song is locked when `locked_at` is set. Nothing else has to work it out on eve
 
 ## Plan
 
-Everything ships behind `LOCKED_SONGS=off` (default), and only does anything while `BILLING` is on, like the lapse sweep.
+Everything ships behind `LOCKED_SONGS=off` (default), and only does anything while `BILLING` is on, like the lapse sweep. `LOCKED_SONGS=dry-run` computes each band's schedule for `/admin` and writes nothing, so trying it out never uses up a band's grace or sets dates that pass before locking is on. `LOCKED_SONGS=on` writes the schedule to the band.
 
 ### Phase 1: Record what was paid
-- [ ] Migration `0026_locked_songs` with the table and columns above. Write `server/db/migrations/meta` snapshots with drizzle-kit, not by hand.
-- [ ] On `invoice.paid` for a renewal or a new subscription, write a `band_paid_period` row from the invoice's line item (quantity, period start and end). Skip invoices with no usage line. Idempotent on `stripe_invoice_id`.
-- [ ] Backfill existing live subscriptions from their latest paid invoice, with a one-off script run against the scratch DB first.
-- [ ] Tests: a renewal writes one row, a replayed event writes none, and a mid-period quantity change writes none.
+- [x] Migration with the table and columns above, generated with drizzle-kit. For now it's `0025_locked_songs`; renumber it to `0026` after comp hours.
+- [x] On `invoice.paid` for a renewal or a new subscription, write a `band_paid_period` row from the invoice's line item (quantity, period start and end). Skip invoices with no usage line. Idempotent on `stripe_invoice_id`. `server/core/billing/paidPeriods.ts`: the invoice and its Price are fetched from Stripe, as the webhook does for everything else, and a Stripe error fails the delivery so Stripe retries it.
+- [ ] Backfill existing live subscriptions from their latest paid invoice, with a one-off script run against the scratch DB first. Written: `scripts/backfill-paid-periods.ts` (a dry run by default, `--write` to record, refuses Neon without `--production`). Not run yet.
+- [x] Tests (`paidPeriods.db.test.ts`): a renewal writes one row, a replayed event writes none, and a mid-period quantity change writes none.
 
 ### Phase 2: Allowance and lock dates (computed, not enforced)
-- [ ] `server/core/billing/allowance.ts`: `allowanceFor(band, now)` returns the playable hours (or the Free songs and bytes) and why. `lockDateFor(band, now)` applies the rules above: cancel, failed payment, lower hours, comp end, and grace once every 6 months.
-- [ ] Unit tests for each row of the grace table, plus the abuse cases: raise then lower before the renewal (no grace), and alternating 4 and 1 hours (the second drop locks at the next renewal).
-- [ ] An hourly sweep sets and clears `over_since` and `lock_at` but locks nothing yet.
-- [ ] `/admin`: bands with a lock date, and what would lock. Check this against real bands before Phase 4.
+- [x] `server/core/billing/allowance.ts`: `allowanceAndDrop` gives the allowance and the drop that would start a lock. `decideLock` applies the rules above: cancel, failed payment, lower hours, comp end, and grace once every 6 months. Both are pure; `lockScheduleFor(band)` reads their inputs. While a usage plan renews, its allowance is also the plan's current limit, since raising hours is billed at the renewal. A comp of the Paid plan has no hours until comp hours lands, so for now it's unlimited.
+- [x] Unit tests (`allowance.test.ts`) for each row of the grace table, plus the abuse cases: raise then lower before the renewal (no grace), and alternating 4 and 1 hours (the second drop locks at the next renewal).
+- [x] An hourly sweep (`sweepLockSchedules`, in the worker's sweep) sets and clears `over_since`, `lock_at` and `grace_used_at` with `LOCKED_SONGS=on`, and locks nothing yet. A band given grace never locks less than 7 days after it's noticed, so the 7-day email always goes. Database tests in `allowance.db.test.ts`.
+- [ ] `/admin`: bands with a lock date, and what would lock. Check this against real bands before Phase 4. The data is ready (`scheduledLocks()`, which works in dry-run); the panel waits for comp hours, which also changes `AdminBillingSection.tsx`.
 
 ### Phase 3: Choosing what stays
 - [ ] `setPlanHours` allows going below the music kept, with the confirm sentence, and refuses a body without `confirmLock: true` when it would schedule a lock.
@@ -136,6 +136,7 @@ Everything ships behind `LOCKED_SONGS=off` (default), and only does anything whi
 - [ ] Run the sweep in dry-run mode on production data and compare against `/admin`.
 - [ ] Email bands that are already over the Free limits with no plan **before** turning it on. They get the full grace month from the day it's turned on, not from when their plan ended.
 - [ ] Free bands within the limits that have already gone unused for a year become eligible for deletion the day this ships. They still get at least 60 days from the first email, which `lapse.ts` already guarantees. Count them in `/admin` first.
+- [ ] Set `LOCKED_SONGS_SINCE` to the turn-on date: a drop before it counts from it, so bands that lapsed long ago get their full month.
 - [ ] `LOCKED_SONGS=on`.
 
 ## Decided
