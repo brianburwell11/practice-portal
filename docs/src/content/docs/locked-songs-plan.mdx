@@ -5,7 +5,7 @@ pubDate: "Dec 10 2026"
 tags: ["server", "billing", "plan"]
 ---
 
-**Status: Phases 1 to 3 built (Dec 10 2026), behind `LOCKED_SONGS=off`; nothing locks yet.** This changes Decision 4 in [Paid Plans with Stripe](/docs/stripe-billing-plan/). Today a lapsed band keeps playing everything, and only a band unused for 12 months is deleted. Pricing is in [Usage-Based Pricing](/docs/usage-based-pricing-research/).
+**Status: Phases 1 to 4 built (Dec 11 2026), behind `LOCKED_SONGS=off`; nothing locks until it's turned on.** This changes Decision 4 in [Paid Plans with Stripe](/docs/stripe-billing-plan/). Today a lapsed band keeps playing everything, and only a band unused for 12 months is deleted. Pricing is in [Usage-Based Pricing](/docs/usage-based-pricing-research/).
 
 ## The problem
 
@@ -83,12 +83,13 @@ What the copy says depends on who's reading. Members see "Locked: the band's pla
 
 One migration, `0026_locked_songs`, which comes after `0025_comp_hours`. It's generated as `0025_locked_songs` for now, because comp hours isn't on `development` yet; renumber it to `0026` with drizzle-kit once comp hours lands.
 
-- **`band_paid_period`**: `band_id`, `period_start`, `period_end`, `hours`, `stripe_invoice_id` (unique). One row per paid renewal invoice, written on `invoice.paid`. The allowance and the once-in-12-months rule are both read from it.
+- **`band_paid_period`**: `band_id`, `period_start`, `period_end`, `hours`, `stripe_invoice_id` (unique). One row per paid renewal invoice, written on `invoice.paid`. The allowance and the once-in-6-months grace rule are both read from it.
 - **On `band`:**
   - `over_since`: the day the allowance dropped below what it keeps.
   - `lock_at`: when the songs over the allowance lock.
-  - `grace_used_at`: the start of the last grace, for the 12-month rule.
+  - `grace_used_at`: the start of the last grace, for the 6-month rule.
   - `picks_changed_at`: for the 30-day rule.
+  - `lock_notice`: the last lock email sent for the current schedule (`over`, `week` or `locked`), so each goes once.
 - **On `song`:**
   - `kept`: picked to stay playable.
   - `locked_at`: null while playable.
@@ -119,13 +120,14 @@ Everything ships behind `LOCKED_SONGS=off` (default), and only does anything whi
 - [x] The billing page banner, before and after the lock. The copy that promised a lapsed band keeps playing everything changes once its songs lock.
 
 ### Phase 4: Locking
-- [ ] The sweep locks songs at `lock_at` (sets `locked_at` on songs not kept) and unlocks them when the allowance covers them again.
-- [ ] `media.read` refuses locked songs' audio, except the Owner's download route.
-- [ ] `/api/data` marks locked songs. The song list, player and setlists show and skip them.
-- [ ] `audioSeconds` counts playable songs only, so `requireRoom` and `syncUsageQuantity` follow it.
-- [ ] Editing a locked song is refused. Deleting one is allowed.
-- [ ] Offline: songs cached for offline use drop their audio when the song list says they're locked. Check with wifi off and with DevTools Offline.
-- [ ] The emails: going over, 7 days before the lock, and the lock.
+- [x] The sweep locks songs at `lock_at` (sets `locked_at` on songs not kept) and unlocks them when the allowance covers them again. One `refreshLocks` does a band's schedule, picks, locks and emails. Saving picks, changing hours, granting or ending a comp and every Stripe sync run it for that band at once, so paying again unlocks songs straight away instead of at the next hourly sweep.
+- [x] With no picks at the lock date, the default picks are filled first. A song added after the lock date is kept (the band could only add it if it fit).
+- [x] `media.read` refuses locked songs' audio and scores (403, `code: 'locked'`). The Owner downloads them with `?download=1`, served as attachments named after the song and never cached. The picker lists each locked song's files with a Download button, one song at a time.
+- [x] `/api/data` marks locked songs (`locked: true` in the song list; a locked song's config carries no media versions). The song list and setlists show them with a lock and can't open them, the song menu disables them, and setlist previous and next skip them. While any song is locked, a red banner under the header says so: the Owner gets a link to upgrade, everyone else is told to contact the Owner. It can be dismissed for the rest of the browser session.
+- [x] `audioSeconds` and `songCount` count playable songs only, so `requireRoom` and `syncUsageQuantity` follow them. Whether a band is over still counts every song (`includeLocked`), or locking would flip back and forth.
+- [x] Editing a locked song is refused in the router (403, `code: 'locked'`): config, lyrics, chords, notes, stems, score, rename and file deletes. Deleting the song is allowed. The edit page says so up front.
+- [ ] Offline: songs cached for offline use drop their audio and pins when the song list from the server says they're locked, and locked songs can't be pinned. Built; still to check by hand with wifi off and with DevTools Offline.
+- [x] The emails: going over, 7 days before the lock, and on the lock date. Each goes once per schedule (`band.lock_notice`); a lock less than 7 days off skips to the 7-day email. A band back within its allowance starts afresh.
 
 ### Phase 5: Deleting locked songs and unused bands
 - [ ] `lapse.ts` deletes songs locked for 12 months, after the 60, 30 and 7 day emails, through the song delete route so R2 and the audit log behave as they do for an Owner's own delete.
