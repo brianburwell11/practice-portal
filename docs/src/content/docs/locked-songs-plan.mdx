@@ -42,14 +42,14 @@ When a band's allowance drops below the music it keeps, it gets **one more billi
 
 The Paid plan is monthly only, so one period is one month. Retired annual plans also get one month.
 
-**Grace is given once every 12 months.** Without that limit, a band could alternate between 4 hours and 1 hour each month and play 4 hours for half the price. A second drop within 12 months of the last grace locks at the next renewal. The billing page says so before the Owner confirms.
+**Grace is given once every 6 months.** Without that limit, a band could alternate between 4 hours and 1 hour each month and play 4 hours for half the price. A second drop within 6 months of the last grace locks at the next renewal. The billing page says so before the Owner confirms.
 
 Lowering hours below the music kept is allowed under this plan; today it's refused. The Owner confirms a sentence like: "3 hours of songs stay playable. The rest locks on January 10 unless you delete songs or add hours back. Choose which songs stay."
 
 ### Which songs stay playable
 
 - **The Owner picks the songs that stay**, up to the allowance, on the billing page. Picking is open from the day the band goes over until the lock.
-- **If the Owner never picks,** the most recently updated songs that fit stay playable.
+- **If the Owner never picks,** the most recently edited songs that fit stay playable.
 - **After the lock, the Owner can change the picks once every 30 days.** Changing them freely would let a band reach its whole library a few songs at a time.
 - **The Free allowance is 5 songs and 250 MB,** so each song's size counts too. That's the song's R2 prefix, listed once when the lock is set.
 
@@ -58,7 +58,7 @@ Lowering hours below the music kept is allowed under this plan; today it's refus
 - **Locked songs stay in the list,** with a lock, their title and their length. They're left out of playback and setlists skip them.
 - **No audio for them:** `media.read` refuses their audio (403, `code: 'locked'`), for members, guest links and public bands alike.
 - **Their settings are kept:** tap maps, notes, chords, lyrics and setlist positions all stay, so unlocking brings everything back as it was.
-- **The Owner can download a locked song's stems** to keep a copy. The value is playing in the app, not the files, and keeping someone's own uploads from them invites complaints and GDPR trouble.
+- **The Owner can download a locked song's stems,** one song at a time, to keep a copy. The value is playing in the app, not the files, and keeping someone's own uploads from them invites complaints and GDPR trouble.
 - **Locked songs can be deleted,** but can't be edited.
 - **Only playable songs count toward the hours.** A band can add new songs while it has locked songs, if they fit the allowance, and the Stripe quantity is based on playable songs only.
 - **Paying again unlocks songs right away,** by choosing a plan, adding hours or getting a comp. If the new allowance doesn't cover every locked song, the picker opens.
@@ -105,7 +105,7 @@ Everything ships behind `LOCKED_SONGS=off` (default), and only does anything whi
 - [ ] Tests: a renewal writes one row, a replayed event writes none, and a mid-period quantity change writes none.
 
 ### Phase 2: Allowance and lock dates (computed, not enforced)
-- [ ] `server/core/billing/allowance.ts`: `allowanceFor(band, now)` returns the playable hours (or the Free songs and bytes) and why. `lockDateFor(band, now)` applies the rules above: cancel, failed payment, lower hours, comp end, and grace once every 12 months.
+- [ ] `server/core/billing/allowance.ts`: `allowanceFor(band, now)` returns the playable hours (or the Free songs and bytes) and why. `lockDateFor(band, now)` applies the rules above: cancel, failed payment, lower hours, comp end, and grace once every 6 months.
 - [ ] Unit tests for each row of the grace table, plus the abuse cases: raise then lower before the renewal (no grace), and alternating 4 and 1 hours (the second drop locks at the next renewal).
 - [ ] An hourly sweep sets and clears `over_since` and `lock_at` but locks nothing yet.
 - [ ] `/admin`: bands with a lock date, and what would lock. Check this against real bands before Phase 4.
@@ -113,7 +113,7 @@ Everything ships behind `LOCKED_SONGS=off` (default), and only does anything whi
 ### Phase 3: Choosing what stays
 - [ ] `setPlanHours` allows going below the music kept, with the confirm sentence, and refuses a body without `confirmLock: true` when it would schedule a lock.
 - [ ] `PUT /api/bands/:bandId/billing/kept`: Owner only. Validates that the picks fit the allowance, and enforces the 30-day rule after the lock.
-- [ ] The default pick (most recently updated songs that fit) is filled when `over_since` is set.
+- [ ] The default pick (most recently edited songs that fit) is filled when `over_since` is set.
 - [ ] The picker on the billing page: songs with lengths, a running total against the allowance, and the lock date.
 - [ ] The billing page banner.
 
@@ -139,9 +139,7 @@ Everything ships behind `LOCKED_SONGS=off` (default), and only does anything whi
 
 - **No hiatus plan** (Dec 10 2026).
 - **Grace is one billing period of full playback,** after cancelling and after lowering hours alike (Dec 10 2026).
+- **Grace is given once every 6 months** (Dec 10 2026).
+- **The default pick is the most recently edited songs that fit,** with no priority for songs on setlists (Dec 10 2026).
+- **Locked stems download one song at a time,** not as one zip (Dec 10 2026).
 
-## Open questions
-
-- **The default pick** is the most recently updated songs that fit. Should it put songs that are on a setlist first instead?
-- **Is 12 months between graces right?** Six months is friendlier to a band that cuts back twice in a year.
-- **Should the Owner download locked stems as one zip, or song by song?** One zip is easier for the Owner, but it's a big download.
