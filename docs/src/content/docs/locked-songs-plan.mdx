@@ -5,7 +5,7 @@ pubDate: "Dec 10 2026"
 tags: ["server", "billing", "plan"]
 ---
 
-**Status: Phases 1 and 2 built (Dec 10 2026), behind `LOCKED_SONGS=off`; nothing locks yet.** This changes Decision 4 in [Paid Plans with Stripe](/docs/stripe-billing-plan/). Today a lapsed band keeps playing everything, and only a band unused for 12 months is deleted. Pricing is in [Usage-Based Pricing](/docs/usage-based-pricing-research/).
+**Status: Phases 1 to 3 built (Dec 10 2026), behind `LOCKED_SONGS=off`; nothing locks yet.** This changes Decision 4 in [Paid Plans with Stripe](/docs/stripe-billing-plan/). Today a lapsed band keeps playing everything, and only a band unused for 12 months is deleted. Pricing is in [Usage-Based Pricing](/docs/usage-based-pricing-research/).
 
 ## The problem
 
@@ -51,7 +51,7 @@ Lowering hours below the music kept is allowed under this plan; today it's refus
 - **The Owner picks the songs that stay**, up to the allowance, on the billing page. Picking is open from the day the band goes over until the lock.
 - **If the Owner never picks,** the most recently edited songs that fit stay playable.
 - **After the lock, the Owner can change the picks once every 30 days.** Changing them freely would let a band reach its whole library a few songs at a time.
-- **The Free allowance is 5 songs and 250 MB,** so each song's size counts too. That's the song's R2 prefix, listed once when the lock is set.
+- **On Free, the picks are counted by songs: 5.** The 250 MB isn't checked per song. It still stops new uploads, and 5 songs is the limit that matters.
 
 ### What locked means
 
@@ -112,11 +112,11 @@ Everything ships behind `LOCKED_SONGS=off` (default), and only does anything whi
 - [ ] `/admin`: bands with a lock date, and what would lock. Check this against real bands before Phase 4. The data is ready (`scheduledLocks()`, which works in dry-run); the panel waits for comp hours, which also changes `AdminBillingSection.tsx`.
 
 ### Phase 3: Choosing what stays
-- [ ] `setPlanHours` allows going below the music kept, with the confirm sentence, and refuses a body without `confirmLock: true` when it would schedule a lock.
-- [ ] `PUT /api/bands/:bandId/billing/kept`: Owner only. Validates that the picks fit the allowance, and enforces the 30-day rule after the lock.
-- [ ] The default pick (most recently edited songs that fit) is filled when `over_since` is set.
-- [ ] The picker on the billing page: songs with lengths, a running total against the allowance, and the lock date.
-- [ ] The billing page banner.
+- [x] `setPlanHours` allows going below the music kept, with the confirm sentence, and refuses a body without `confirmLock: true` when it would schedule a lock. The refusal (409, `code: 'confirm-lock'`) carries the lock date and whether the band gets grace. With locked songs off it refuses as before.
+- [x] `POST /api/bands/:bandId/billing/kept` (`picks.ts`): Owner only. Validates that the picks are the band's songs and fit what the band will be allowed (the plan's hours from the next renewal, or Free if the plan is ending), and enforces the 30-day rule after the lock. Audited.
+- [x] The default pick (most recently edited songs that fit) is filled when the sweep first schedules a lock, unless the Owner has already chosen. The picks are cleared when the band is back within its allowance.
+- [x] The picker on the billing page: songs with lengths, a running total against the allowance, and the lock date.
+- [x] The billing page banner, before and after the lock. The copy that promised a lapsed band keeps playing everything changes once its songs lock.
 
 ### Phase 4: Locking
 - [ ] The sweep locks songs at `lock_at` (sets `locked_at` on songs not kept) and unlocks them when the allowance covers them again.
