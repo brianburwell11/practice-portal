@@ -16,7 +16,7 @@
  * locks a song yet: with `LOCKED_SONGS=dry-run` the schedule is only
  * computed, for /admin; with `on` the sweep writes it to the band.
  */
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { addMonths } from './comps';
@@ -201,13 +201,16 @@ export function allowanceAndDrop(f: BandFacts): { allowance: Allowance; drop: Dr
 
 type BandRow = typeof schema.band.$inferSelect;
 
+/** When the band's latest comp ended (its end date, or earlier if a site admin ended it), if one has. */
 async function compEndedAt(bandId: string, now: Date): Promise<Date | null> {
-  const [row] = await db().select({ ended: sql<Date>`least(coalesce(${schema.bandComp.endedAt}, ${schema.bandComp.endsAt}), ${schema.bandComp.endsAt})` })
-    .from(schema.bandComp)
-    .where(and(eq(schema.bandComp.bandId, bandId), sql`least(coalesce(${schema.bandComp.endedAt}, ${schema.bandComp.endsAt}), ${schema.bandComp.endsAt}) <= ${now}`))
-    .orderBy(desc(sql`least(coalesce(${schema.bandComp.endedAt}, ${schema.bandComp.endsAt}), ${schema.bandComp.endsAt})`))
-    .limit(1);
-  return row ? new Date(row.ended) : null;
+  // Compared here, not in SQL: the production driver won't take a Date inside a raw `sql` fragment.
+  const rows = await db().select({ endsAt: schema.bandComp.endsAt, endedAt: schema.bandComp.endedAt })
+    .from(schema.bandComp).where(eq(schema.bandComp.bandId, bandId));
+  const ends = rows
+    .map((r) => (r.endedAt && r.endedAt.getTime() < r.endsAt.getTime() ? r.endedAt : r.endsAt))
+    .filter((d) => d.getTime() <= now.getTime())
+    .sort((a, b) => b.getTime() - a.getTime());
+  return ends[0] ?? null;
 }
 
 export async function factsFor(band: BandRow, now: Date): Promise<BandFacts> {
@@ -230,7 +233,10 @@ export interface LockSchedule extends LockState {
 
 /** A band's allowance, what it keeps beyond it, and its lock schedule as the rule decides it now. */
 export async function lockScheduleFor(band: BandRow, now = new Date()): Promise<LockSchedule> {
-  const facts = await factsFor(band, now);
+  return scheduleFrom(band, await factsFor(band, now), now);
+}
+
+function scheduleFrom(band: BandRow, facts: BandFacts, now: Date): LockSchedule {
   const { allowance, drop } = allowanceAndDrop(facts);
   const over = overBy(allowance, facts.holdings);
   const state = decideLock({
@@ -259,15 +265,19 @@ export interface LockSweep { scheduled: number; cleared: number; unchanged: numb
 
 /**
  * For the hourly sweep, with `LOCKED_SONGS=on`: write each band's schedule.
- * Locks nothing yet (Phase 4).
+ * A band newly over gets the default picks (the most recently edited songs
+ * that fit) unless the Owner has chosen; one back within its allowance has
+ * its picks cleared. Locks nothing yet (Phase 4).
  */
 export async function sweepLockSchedules(now = new Date()): Promise<LockSweep> {
   const result: LockSweep = { scheduled: 0, cleared: 0, unchanged: 0 };
   if (lockedSongsMode() !== 'on') return result;
+  const { clearPicks, fillDefaultPicks } = await import('./picks');
   const bands = await db().select().from(schema.band).where(live());
   for (const b of bands) {
     try {
-      const s = await lockScheduleFor(b, now);
+      const facts = await factsFor(b, now);
+      const s = scheduleFrom(b, facts, now);
       const same = s.overSince?.getTime() === b.overSince?.getTime() && s.lockAt?.getTime() === b.lockAt?.getTime()
         && s.graceUsedAt?.getTime() === b.graceUsedAt?.getTime();
       if (same) {
@@ -276,6 +286,8 @@ export async function sweepLockSchedules(now = new Date()): Promise<LockSweep> {
       }
       await db().update(schema.band).set({ overSince: s.overSince, lockAt: s.lockAt, graceUsedAt: s.graceUsedAt })
         .where(eq(schema.band.id, b.id));
+      if (s.lockAt && !b.lockAt) await fillDefaultPicks(b, facts);
+      if (!s.lockAt && b.lockAt) await clearPicks(b.id);
       if (s.lockAt) {
         result.scheduled++;
         console.log(`[locks] ${b.slug}: over its ${s.allowance.source} allowance (${s.over.join(', ')}), locks ${s.lockAt.toISOString()}`);

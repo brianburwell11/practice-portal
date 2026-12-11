@@ -68,6 +68,10 @@ interface Billing {
   deletion: { deletesAt: string; lastActiveAt: string; over: ('songs' | 'members' | 'storage')[]; notified: number | null } | null;
   plans: Plan[];
   adultConsentText: string;
+  /** Locked songs are on: the plan's hours can go below the music kept, and songs over the allowance lock. */
+  locking: boolean;
+  /** The band keeps more than it will be allowed: when its songs lock, and the songs to choose from. */
+  locks: Locks | null;
   /** The music the band keeps, and what the paid plan charges for it. */
   hours: {
     seconds: number;
@@ -88,6 +92,28 @@ interface Billing {
     rates: { baseCents: number; includedHours: number; perHourCents: number; breakAtHours: number; afterCents: number };
     rateText: string;
   };
+}
+
+interface Locks {
+  overSince: string | null;
+  lockAt: string | null;
+  /** The lock date has come: songs not kept are locked. */
+  locked: boolean;
+  /** What the band will be allowed: hours on the Paid plan, songs on Free. */
+  target: { hours: number | null; songs: number | null };
+  /** When the picks may change again, or null for now. */
+  picksChangeableAt: string | null;
+  songs: { id: string; title: string; artist: string; seconds: number; kept: boolean; locked: boolean }[];
+}
+
+/** Lowering the plan below the music kept: what the server says will happen, to confirm. */
+interface LockConfirm {
+  hours: number;
+  growTo: number | null;
+  limit: number;
+  keptSeconds: number;
+  lockAt: string | null;
+  grace: boolean;
 }
 
 const LIVE = new Set(['active', 'trialing', 'past_due', 'incomplete', 'unpaid', 'paused']);
@@ -120,7 +146,7 @@ async function post<T>(url: string, body?: unknown): Promise<T> {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? 'Something went wrong. Try again.');
+  if (!res.ok) throw Object.assign(new Error(data.error ?? 'Something went wrong. Try again.'), { data });
   return data as T;
 }
 
@@ -138,6 +164,7 @@ export function BillingPage() {
   const [billing, setBilling] = useState<Billing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [lockConfirm, setLockConfirm] = useState<LockConfirm | null>(null);
   const [busy, setBusy] = useState(false);
   // Checking a promotion code: its own flag, so the checkout button never reads "Opening checkout…" meanwhile.
   const [checkingCode, setCheckingCode] = useState(false);
@@ -300,17 +327,42 @@ export function BillingPage() {
     }
   };
 
-  const saveHours = async (hours: number, growTo: number | null) => {
+  const saveHours = async (hours: number, growTo: number | null, confirmLock = false) => {
     setBusy(true);
     setError(null);
     try {
-      setBilling(await post<Billing>(`${base}/hours`, { hours, growTo }));
+      setBilling(await post<Billing>(`${base}/hours`, { hours, growTo, ...(confirmLock ? { confirmLock } : {}) }));
+      setLockConfirm(null);
+    } catch (err) {
+      const data = (err as { data?: { code?: string } & Omit<LockConfirm, 'hours' | 'growTo'> }).data;
+      // Fewer hours than the band's music: say what locks and when, then ask.
+      if (data?.code === 'confirm-lock') setLockConfirm({ ...data, hours, growTo });
+      else setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveKept = async (songIds: string[]) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { locks } = await post<{ locks: Locks | null }>(`${base}/kept`, { songIds });
+      setBilling((b) => (b ? { ...b, locks } : b));
+      setNotice('Saved which songs stay playable.');
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setBusy(false);
     }
   };
+
+  const locksSection = billing.locks && (
+    <>
+      <LocksBanner locks={billing.locks} />
+      <KeptPicker key={billing.locks.songs.filter((x) => x.kept).map((x) => x.id).join()} locks={billing.locks} busy={busy} onSave={saveKept} />
+    </>
+  );
 
   const makeFree = async () => {
     setBusy(true);
@@ -352,6 +404,7 @@ export function BillingPage() {
         }
       >
         {messages}
+        {locksSection}
         {failed && (
           <section role="alert" className="flex flex-col gap-4 rounded-xl border border-red-900/60 bg-red-950/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
@@ -359,7 +412,7 @@ export function BillingPage() {
               <p className="text-sm text-gray-300 max-w-prose">
                 Update your card to keep the {billing.tier.name} plan.
                 {billing.plan.graceEndsAt
-                  ? ` It stays on until ${longDate(billing.plan.graceEndsAt)}, then the band moves to Free and keeps everything it has.`
+                  ? ` It stays on until ${longDate(billing.plan.graceEndsAt)}, then the band moves to Free.${billing.locking ? ' Its songs stay playable for a month after the last paid one ends, then only what Free holds.' : ' It keeps everything it has.'}`
                   : ' Until then, the band keeps everything it has.'}
               </p>
             </div>
@@ -375,7 +428,10 @@ export function BillingPage() {
           <Usage billing={billing} />
         </Card>
         <div className={billing.tier.usage ? 'grid items-stretch gap-6 md:grid-cols-2' : 'contents'}>
-        {billing.tier.usage && <HoursPanel key={`${billing.hours.plan}-${billing.hours.growTo}`} billing={billing} busy={busy} onSave={saveHours} />}
+        {billing.tier.usage && <HoursPanel
+          key={`${billing.hours.plan}-${billing.hours.growTo}`} billing={billing} busy={busy} onSave={saveHours}
+          confirm={lockConfirm} onConfirm={() => lockConfirm && saveHours(lockConfirm.hours, lockConfirm.growTo, true)} onCancelConfirm={() => setLockConfirm(null)}
+        />}
         <Card title="Payment">
           <div className="space-y-2">
             <button onClick={manage} disabled={busy} className={PRIMARY_BUTTON}>
@@ -474,12 +530,13 @@ export function BillingPage() {
     >
       {messages}
       {deletion}
+      {locksSection}
       {billing.plan.state === 'unpaid' && (
         <section aria-label="This band needs a plan" className="space-y-3 rounded-xl border border-amber-400/30 bg-amber-400/5 p-5 sm:p-6">
           <h2 className="text-lg font-semibold text-gray-100">Nothing new can be added yet</h2>
           <p className="text-sm text-gray-300 max-w-prose">
             {billing.plan.freeBand ? <>Your Free Band Portal is <span className="text-gray-100">{billing.plan.freeBand.name}</span>, so this band needs a plan before anyone can add songs, uploads or members. </> : 'This band needs a plan before anyone can add songs, uploads or members. '}
-            Everyone can still play everything, and nothing has been deleted.
+            {billing.locks?.locked ? 'Songs over the Free limits are locked until the band has a plan. Nothing has been deleted.' : 'Everyone can still play everything, and nothing has been deleted.'}
           </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <button onClick={toOffer} className={PRIMARY_BUTTON}>See the plan</button>
@@ -1047,15 +1104,19 @@ function PriceBreakdown({ rates: r, count, adjust, total = { label: 'A month, pl
  * On the paid plan: the hours the Owner bought, to add or remove, and
  * whether the plan grows on its own when the band fills them.
  */
-function HoursPanel({ billing, busy, onSave }: {
+function HoursPanel({ billing, busy, onSave, confirm, onConfirm, onCancelConfirm }: {
   billing: Billing;
   busy: boolean;
   onSave: (hours: number, growTo: number | null) => void;
+  /** Lowering below the music kept: what locks and when, waiting for the Owner to confirm. */
+  confirm: LockConfirm | null;
+  onConfirm: () => void;
+  onCancelConfirm: () => void;
 }) {
   const { hours, subscription: sub } = billing;
   const current = hours.plan ?? hours.billed;
-  // Never below the music the band keeps: delete songs first to go lower.
-  const min = Math.max(1, hours.billed);
+  // With locked songs on, any number of hours: the songs over it lock. Without, never below the music kept.
+  const min = billing.locking ? 1 : Math.max(1, hours.billed);
   const [count, setCount] = useState(current);
   const [grow, setGrow] = useState(hours.growTo !== null);
   const [growTo, setGrowTo] = useState(String(hours.growTo ?? current + 3));
@@ -1099,7 +1160,25 @@ function HoursPanel({ billing, busy, onSave }: {
               : 'When the band fills its hours, new songs wait until you add more. We email you when it’s close.'}
           </p>
         </div>
-        {changed && (
+        {confirm && (
+          <div role="alert" className="space-y-3 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-3 text-gray-200">
+            <p className="max-w-prose">
+              The band keeps {musicLength(confirm.keptSeconds)} of music. {capitalize(hoursWord(confirm.limit))} of songs stay playable.
+              {confirm.lockAt ? ` The rest locks on ${longDate(confirm.lockAt)} unless you delete songs or add hours back.` : ' The rest locks at your next renewal.'}
+              {!confirm.grace && ' There’s no extra month of playback this time.'}
+            </p>
+            <p className="max-w-prose text-gray-400">Locked songs aren’t deleted. You choose which songs stay playable below.</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={onConfirm} disabled={busy} className={SECONDARY_BUTTON}>
+                {busy ? 'Saving…' : `Change to ${hoursWord(confirm.hours)}`}
+              </button>
+              <button type="button" onClick={onCancelConfirm} disabled={busy} className="text-gray-400 underline underline-offset-4 hover:text-gray-200">
+                Keep {hoursWord(current)}
+              </button>
+            </div>
+          </div>
+        )}
+        {changed && !confirm && (
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" disabled={busy || !growValid} className={SECONDARY_BUTTON}>
               {busy ? 'Saving…' : 'Save'}
@@ -1112,6 +1191,89 @@ function HoursPanel({ billing, busy, onSave }: {
               Cancel
             </button>
             {grow && !growValid && <span className="text-xs text-red-400">Pick more hours than the plan has.</span>}
+          </div>
+        )}
+      </form>
+    </Card>
+  );
+}
+
+/** The band keeps more than it will be allowed: when its songs lock, or that they have. */
+function LocksBanner({ locks }: { locks: Locks }) {
+  const room = locks.target.hours !== null ? hoursWord(locks.target.hours) + ' of music' : `${locks.target.songs} songs`;
+  const lockedCount = locks.songs.filter((s) => s.locked).length;
+  if (locks.locked) {
+    return (
+      <section role="status" className="space-y-1 rounded-xl border border-amber-400/30 bg-amber-400/5 px-5 py-4">
+        <h2 className="font-medium text-amber-200">{lockedCount === 1 ? '1 song is locked' : `${lockedCount} songs are locked`}</h2>
+        <p className="text-sm text-gray-300 max-w-prose">
+          The band’s plan covers {room}, so only the songs you chose can be played. Add hours or pick a plan to unlock the rest.
+        </p>
+      </section>
+    );
+  }
+  return (
+    <section role="status" className="space-y-1 rounded-xl border border-amber-400/30 bg-amber-400/5 px-5 py-4">
+      <h2 className="font-medium text-amber-200">
+        {locks.lockAt ? `Some songs lock on ${longDate(locks.lockAt)}` : 'Some songs will lock'}
+      </h2>
+      <p className="text-sm text-gray-300 max-w-prose">
+        The band keeps more music than its plan will cover ({room}).
+        {locks.lockAt ? ' Until then, everyone can play everything.' : ''} Choose which songs stay playable below, or add hours to keep them all.
+      </p>
+    </section>
+  );
+}
+
+/** The Owner picks the songs that stay playable, up to what the band will be allowed. */
+function KeptPicker({ locks, busy, onSave }: { locks: Locks; busy: boolean; onSave: (songIds: string[]) => void }) {
+  const initial = locks.songs.filter((s) => s.kept).map((s) => s.id);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(initial));
+  const chosen = locks.songs.filter((s) => picked.has(s.id));
+  const usedSeconds = chosen.reduce((sum, s) => sum + s.seconds, 0);
+  const { hours, songs } = locks.target;
+  const fits = (hours === null || usedSeconds <= hours * 3600) && (songs === null || chosen.length <= songs);
+  const changed = chosen.length !== initial.length || initial.some((id) => !picked.has(id));
+  const waiting = locks.picksChangeableAt !== null;
+  const toggle = (id: string, on: boolean) => setPicked((prev) => {
+    const next = new Set(prev);
+    if (on) next.add(id); else next.delete(id);
+    return next;
+  });
+  const total = hours !== null ? `${musicLength(usedSeconds)} of ${hoursWord(hours)}` : `${chosen.length} of ${songs} songs`;
+  return (
+    <Card
+      title="Songs that stay playable"
+      note={locks.locked
+        ? `You can change these once every 30 days.${waiting ? ` Next on ${longDate(locks.picksChangeableAt)}.` : ''}`
+        : 'If you don’t choose, the most recently edited songs that fit stay playable.'}
+    >
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (fits && changed) onSave([...picked]); }}>
+        <p className={`text-sm tabular-nums ${fits ? 'text-gray-300' : 'text-red-300'}`} aria-live="polite">
+          {total}{fits ? '' : ', more than the plan covers'}
+        </p>
+        <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
+          {locks.songs.map((s) => (
+            <li key={s.id} className="flex items-start justify-between gap-4">
+              <fieldset disabled={waiting || busy} className="min-w-0">
+                <Check checked={picked.has(s.id)} onChange={(on) => toggle(s.id, on)}>
+                  <span className="text-gray-100">{s.title}</span>
+                  {s.artist && <span className="text-gray-400"> · {s.artist}</span>}
+                </Check>
+              </fieldset>
+              <span className="flex shrink-0 items-center gap-1.5 text-xs text-gray-400 tabular-nums">
+                {s.locked && <><LockIcon /><span className="sr-only">Locked,</span></>}
+                {musicLength(s.seconds)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {changed && !waiting && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="submit" disabled={busy || !fits} className={SECONDARY_BUTTON}>{busy ? 'Saving…' : 'Save'}</button>
+            <button type="button" disabled={busy} onClick={() => setPicked(new Set(initial))} className="text-sm text-gray-400 underline underline-offset-4 hover:text-gray-200">
+              Cancel
+            </button>
           </div>
         )}
       </form>

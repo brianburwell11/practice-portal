@@ -29,6 +29,8 @@ import { billingEnabled, stripe } from './stripe';
 import { syncSubscription } from './sync';
 import { cancelYearly, planRefund, recordedRefund } from './refunds';
 import { deletionScheduleFor } from './lapse';
+import { lockedSongsMode } from './allowance';
+import { lockPreview, locksView } from './picks';
 import { cancelTerms, dealApplies, dealConsentText, dealPrice, dealSummary, lookupDeal, type Deal } from './promotions';
 import { entitlementFor, FREE_BAND_SWITCH_MS, makeFreeBand } from './entitlements';
 import {
@@ -36,7 +38,7 @@ import {
   type BillingInterval, type TierId,
 } from './tiers';
 import {
-  audioSeconds, billedHours, planHours, priceMatchesUsage, rateSentence, syncUsageQuantity, USAGE, usagePriceCents, usageStorageLimit,
+  audioSeconds, billedHours, musicLength, planHours, priceMatchesUsage, rateSentence, syncUsageQuantity, USAGE, usagePriceCents, usageStorageLimit,
 } from './usage';
 
 /** Statuses where the band has a subscription to manage, not one to start. */
@@ -320,6 +322,9 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal
     usage: await usageOf(band.id),
     // A lapsed band over the Free limits, inside the 60 days before it's deleted.
     deletion: await deletionScheduleFor(band.id),
+    // Locked songs: on, the plan's hours can go below the music kept, and the songs over the allowance lock.
+    locking: lockedSongsMode() === 'on',
+    locks: await locksView(band.id),
     plans,
     adultConsentText: ADULT_CONSENT_TEXT,
   };
@@ -507,12 +512,16 @@ const PlanHoursBody = z.object({
   hours: z.number().int().min(1).max(MAX_HOURS_CAP),
   /** "Grow automatically, up to": more than `hours`, or null to stay at `hours`. */
   growTo: z.number().int().min(2).max(MAX_HOURS_CAP).nullable(),
+  /** The Owner has seen which songs will lock and when, for a plan smaller than the band's music. */
+  confirmLock: z.boolean().optional(),
 }).strict();
 
 /**
  * `POST …/billing/hours`: the Owner adds or removes hours, or turns growing
  * on or off. Never prorated: access changes now, the next renewal charges the
- * new amount. Can't go below the music the band keeps (delete songs first).
+ * new amount. With locked songs on, it can go below the music the band
+ * keeps once the Owner confirms when the songs over it lock; without, it
+ * can't (delete songs first).
  */
 export async function setPlanHours(req: CoreRequest): Promise<CoreResponse> {
   const body = PlanHoursBody.parse(req.body ?? {});
@@ -521,12 +530,23 @@ export async function setPlanHours(req: CoreRequest): Promise<CoreResponse> {
   if (!row || row.tierId !== USAGE_TIER || !LIVE_STATUSES.has(row.status)) {
     throw new HttpError(409, 'Hours are only for bands on the paid plan');
   }
-  const kept = billedHours(await audioSeconds(band.id));
-  if (body.hours < kept) {
-    throw new HttpError(409, `The band keeps ${kept === 1 ? '1 hour' : `${kept} hours`} of music, so the plan can’t be smaller than that. Delete songs first to go lower.`);
-  }
+  const seconds = await audioSeconds(band.id);
+  const kept = billedHours(seconds);
   if (body.growTo !== null && body.growTo <= body.hours) {
     throw new HttpError(400, 'To grow automatically, pick more hours than the plan has');
+  }
+  const limit = body.growTo ?? body.hours;
+  if (limit < kept) {
+    if (lockedSongsMode() !== 'on') {
+      throw new HttpError(409, `The band keeps ${kept === 1 ? '1 hour' : `${kept} hours`} of music, so the plan can’t be smaller than that. Delete songs first to go lower.`);
+    }
+    if (!body.confirmLock) {
+      const [full] = await db().select().from(schema.band).where(eq(schema.band.id, band.id));
+      const preview = await lockPreview(full, limit, seconds);
+      throw new HttpError(409, `The band keeps ${musicLength(seconds)} of music, more than ${limit === 1 ? '1 hour' : `${limit} hours`}. Confirm to lock the songs over it.`, {
+        code: 'confirm-lock', limit, keptSeconds: Math.round(seconds), lockAt: preview?.lockAt ?? null, grace: preview?.grace ?? false,
+      });
+    }
   }
   const before = { hours: row.planHours, growTo: row.hoursCap };
   await db().update(schema.bandSubscription).set({ planHours: body.hours, hoursCap: body.growTo, updatedAt: new Date() })

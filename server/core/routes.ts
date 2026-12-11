@@ -60,6 +60,7 @@ import {
 } from './billing/limits';
 import { cancelBeforeBandDelete } from './billing/lifecycle';
 import { adminBilling, endComp, extendComp, grantComp } from './billing/comps';
+import { setKeptSongs } from './billing/picks';
 import {
   askOwnerForHours, billingPrecheck, cancelPlan, getBilling, makeFreeBandPortal, openPortal, setPlanHours, startCheckout, syncBilling,
 } from './billing/handlers';
@@ -736,6 +737,19 @@ export const routes: RouteDef[] = [
     precheck: billingPrecheck,
     handler: setPlanHours,
     errorMessage: 'Couldn’t change the plan’s hours',
+  },
+  {
+    // Locked songs: the Owner picks the songs that stay playable.
+    name: 'billing.kept',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/kept$/,
+    body: 'json',
+    maxBodyBytes: 128 * 1024,
+    precheck: billingPrecheck,
+    handler: setKeptSongs,
+    errorMessage: 'Couldn’t save which songs stay playable',
   },
   {
     // A member stopped by the band's hours asks the Owner to add some.
