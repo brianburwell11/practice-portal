@@ -24,6 +24,7 @@ import { alertSiteAdmins } from './lifecycle';
 import { sendDealEndingEmail } from './comps';
 import { applyYearlyRules, refuseNonUsCheckout } from './refunds';
 import { emailNonUsRefusal } from './lifecycle';
+import { recordPaidPeriod } from './paidPeriods';
 
 /** Stripe's events are a few KB; anything near this isn't from Stripe. */
 export const MAX_WEBHOOK_BYTES = 1024 * 1024;
@@ -152,6 +153,12 @@ export async function stripeWebhook(req: CoreRequest): Promise<CoreResponse> {
       await applyRefundRules(event, customer);
       const result = await syncSubscription(customer);
       console.log(`[billing] ${event.type} ${event.id}: ${result}`);
+      // What a start or renewal billed, for locked songs (`paidPeriods.ts`).
+      if (event.type === 'invoice.paid') {
+        const invoiceId = objectId(event);
+        const recorded = invoiceId ? await recordPaidPeriod(invoiceId) : 'skipped';
+        if (recorded === 'recorded') console.log(`[billing] ${event.id}: paid period recorded for ${invoiceId}`);
+      }
       // The first full-price renewal after a deal: say so before it's charged.
       if (event.type === 'invoice.upcoming' && result === 'synced') {
         // A few days before renewal: make sure the usage plan's quantity is the

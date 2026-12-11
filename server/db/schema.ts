@@ -155,6 +155,18 @@ export const band = pgTable('band', {
   lapseDeletesAt: timestamp('lapse_deletes_at', { withTimezone: true }),
   /** The days-before-deletion warning last emailed (60, 30, then 7), so the hourly sweep sends each once. */
   lapseNotified: smallint('lapse_notified'),
+  /**
+   * Locked songs (docs: locked-songs-plan). When the band's allowance (what
+   * it was last billed for, a comp, or Free) first fell below the music it
+   * keeps. Null while it's within its allowance.
+   */
+  overSince: timestamp('over_since', { withTimezone: true }),
+  /** When the songs over the allowance lock: one billing period after it dropped, or the next renewal without grace. */
+  lockAt: timestamp('lock_at', { withTimezone: true }),
+  /** When the band's last grace period began. Grace is given once every 6 months. */
+  graceUsedAt: timestamp('grace_used_at', { withTimezone: true }),
+  /** When the Owner last changed which songs stay playable after a lock. Changes are once every 30 days. */
+  picksChangedAt: timestamp('picks_changed_at', { withTimezone: true }),
   createdAt: createdAt(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
 }, (t) => [
@@ -242,6 +254,10 @@ export const song = pgTable('song', {
    */
   mediaPrefix: text('media_prefix'),
   uploadedBy: uuid('uploaded_by').references(() => appUser.id),
+  /** Picked by the Owner (or by default, the last edited) to stay playable when the band is over its allowance. */
+  kept: boolean('kept').notNull().default(false),
+  /** When the song locked: no audio until the band pays for it again. Null while playable. */
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -494,6 +510,26 @@ export const bandSubscription = pgTable('band_subscription', {
 });
 
 /** Webhook event IDs already handled, so a redelivery is a no-op. Swept after 30 days. */
+/**
+ * What each paid renewal billed (docs: locked-songs-plan): one row per paid
+ * invoice that started or renewed the usage plan, written on `invoice.paid`.
+ * A band's playable allowance is what it was billed, not what the billing
+ * page is set to, so raising hours and lowering them before the renewal
+ * gets nothing extra.
+ */
+export const bandPaidPeriod = pgTable('band_paid_period', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  bandId: uuid('band_id').notNull().references(() => band.id, { onDelete: 'cascade' }),
+  stripeInvoiceId: text('stripe_invoice_id').notNull().unique(),
+  periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+  periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+  /** Whole hours of music the invoice billed: the usage line's quantity. */
+  hours: smallint('hours').notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  index('band_paid_period_band_idx').on(t.bandId, t.periodEnd),
+]);
+
 export const stripeEvent = pgTable('stripe_event', {
   id: text('id').primaryKey(),
   type: text('type').notNull(),

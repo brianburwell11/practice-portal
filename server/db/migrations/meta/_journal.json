@@ -176,6 +176,13 @@
       "when": 1796936261874,
       "tag": "0024_hours_ahead",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796957911843,
+      "tag": "0025_locked_songs",
+      "breakpoints": true
     }
   ]
 }
