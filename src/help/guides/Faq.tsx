@@ -1,4 +1,5 @@
 import { HelpSection } from '../HelpLayout';
+import { LOCKED_SONGS_TERMS } from '../../config/legal';
 import { GuideLink, Question, Ui } from '../parts';
 
 const SUPPORT = 'support@practiceportal.app';
@@ -54,8 +55,9 @@ export default function Faq() {
         </Question>
         <Question q="It says the band needs a plan to add a song or a member.">
           <p>
-            The band is at its plan’s limit, or it has no plan. Everyone can still play everything. Only the band’s
-            Owner can choose a plan, so ask them. Owners, see <GuideLink slug="plans-and-billing">Plans and billing</GuideLink>.
+            The band is at its plan’s limit, or it has no plan.
+            {LOCKED_SONGS_TERMS ? ' Songs past what its plan covers may be locked.' : ' Everyone can still play everything.'}
+            {' '}Only the band’s Owner can choose a plan, so ask them. Owners, see <GuideLink slug="plans-and-billing">Plans and billing</GuideLink>.
           </p>
         </Question>
         <Question q="My invite link doesn’t work.">

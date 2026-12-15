@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { LOCKED_SONGS_TERMS } from '../../config/legal';
 import { HelpSection } from '../HelpLayout';
 import { Bullets, GuideLink, Note, Steps, Ui } from '../parts';
 
@@ -94,8 +95,10 @@ export default function PlansAndBilling() {
       <HelpSection title="One Free band per account">
         <p>
           Each account can have one band on the Free plan, called your <Ui>Free Band Portal</Ui>. If you own other
-          bands, they need a paid plan before anything new can be added to them: songs, uploads or members. Everyone in
-          them can still play everything that’s already there, and nothing is deleted.
+          bands, they need a paid plan before anything new can be added to them: songs, uploads or members.
+          {LOCKED_SONGS_TERMS
+            ? ' Songs past what the Free plan covers lock, as when a plan ends (below).'
+            : ' Everyone in them can still play everything that’s already there, and nothing is deleted.'}
         </p>
         <p>
           To make a different band your Free Band Portal, open that band’s Plan &amp; Billing page and choose{' '}
@@ -176,24 +179,54 @@ export default function PlansAndBilling() {
         </p>
       </HelpSection>
 
-      <HelpSection title="When a plan ends">
-        <p>
-          The band moves to the Free plan, or, if you already have a Free Band Portal, it needs a plan before anything
-          new can be added. Either way:
-        </p>
-        <Bullets>
-          <li>Nothing is deleted, and everyone can still play every song and setlist.</li>
-          <li>
-            If the band holds more than the Free plan allows (5 songs, 6 members), it can’t add more until it’s back
-            under those limits or has a plan.
-          </li>
-        </Bullets>
-        <Note>
-          A band with no plan that holds more than the Free plan allows, and that nobody in the band has used for 12
-          months, is deleted. We email the Owner 60, 30 and 7 days before. Choosing a plan, getting under the Free
-          limits, or anyone in the band using it stops this.
-        </Note>
-      </HelpSection>
+      {LOCKED_SONGS_TERMS ? (
+        <HelpSection title="When a plan ends, or its hours go down">
+          <p>
+            The band moves to the Free plan, or, if you already have a Free Band Portal, it needs a plan before anything
+            new can be added. The band keeps all its songs, but only as many as its plan covers stay playable: the hours
+            it pays for, or 5 songs on the Free plan.
+          </p>
+          <Bullets>
+            <li>
+              Everyone can still play everything for one more billing period after you cancel or lower your hours.
+              If a payment fails, there’s no extra period.
+            </li>
+            <li>
+              Choose which songs stay playable on <Ui>Plan &amp; Billing</Ui>. If you don’t, the most recently edited
+              songs that fit stay playable. You can change your choice once every 30 days after the songs lock.
+            </li>
+            <li>
+              The rest lock. Nobody can play or change a locked song. The Owner can delete it, or download it from{' '}
+              <Ui>Plan &amp; Billing</Ui>, one song at a time. Adding hours or choosing a plan unlocks songs right away.
+            </li>
+            <li>We email the Owner when the band goes over, 7 days before songs lock, and when they do.</li>
+          </Bullets>
+          <Note>
+            A song locked for 12 months is deleted, and so is a band with no paid plan that nobody in the band has used
+            for 12 months, even if it fits the Free plan. We email the Owner 60, 30 and 7 days before either. Paying for
+            the songs or choosing a plan stops this; for a band, so does anyone in it using it.
+          </Note>
+        </HelpSection>
+      ) : (
+        <HelpSection title="When a plan ends">
+          <p>
+            The band moves to the Free plan, or, if you already have a Free Band Portal, it needs a plan before anything
+            new can be added. Either way:
+          </p>
+          <Bullets>
+            <li>Nothing is deleted, and everyone can still play every song and setlist.</li>
+            <li>
+              If the band holds more than the Free plan allows (5 songs, 6 members), it can’t add more until it’s back
+              under those limits or has a plan.
+            </li>
+          </Bullets>
+          <Note>
+            A band with no plan that holds more than the Free plan allows, and that nobody in the band has used for 12
+            months, is deleted. We email the Owner 60, 30 and 7 days before. Choosing a plan, getting under the Free
+            limits, or anyone in the band using it stops this.
+          </Note>
+        </HelpSection>
+      )}
 
       <HelpSection title="Handing the band to someone else">
         <p>
@@ -209,8 +242,8 @@ export default function PlansAndBilling() {
           Bands that were on Practice Portal when paid plans started get 6 months free on Standard, a plan that holds
           about 4 hours of music, with no card.
           Plan &amp; Billing shows when the free months end, and we email you 14 days and 3 days before. After that, the
-          band moves to the Free plan and keeps everything. If you own more than one, choose which one is your Free Band
-          Portal; the others need a plan to add anything new.
+          band moves to the Free plan{LOCKED_SONGS_TERMS ? ', as when any plan ends (above)' : ' and keeps everything'}.
+          If you own more than one, choose which one is your Free Band Portal; the others need a plan to add anything new.
         </p>
       </HelpSection>
 
