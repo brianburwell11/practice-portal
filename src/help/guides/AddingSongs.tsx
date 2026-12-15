@@ -6,8 +6,8 @@ export default function AddingSongs() {
     <>
       <p>
         Owners, Managers and Contributors can add songs (see{' '}
-        <GuideLink slug="roles-and-permissions">Roles and permissions</GuideLink>). Open the <Ui>Songs</Ui> menu and choose{' '}
-        <Ui>Add Song</Ui>. It takes four steps, and nothing is uploaded until you save at the end.
+        <GuideLink slug="roles-and-permissions">Roles and permissions</GuideLink>). Open the <Ui>Band</Ui> menu and choose{' '}
+        <Ui>Add song</Ui>. It takes four steps, and nothing is uploaded until you save at the end.
       </p>
 
       <HelpSection title="What you’ll need">
@@ -81,13 +81,13 @@ export default function AddingSongs() {
       </HelpSection>
 
       <HelpSection title="Changing a song later">
-        <p>Open the song, then <Ui>Songs</Ui> → <Ui>Edit Song</Ui>. You can:</p>
+        <p>Open the song, then <Ui>Song</Ui> → <Ui>Edit song details</Ui>. You can:</p>
         <Bullets>
           <li>change its title, artist, key, tags and link;</li>
           <li>replace or remove the sheet music;</li>
           <li>rename, recolor, reorder or remove stems, or add one with <Ui>+ Add Stem</Ui>;</li>
           <li>change its groups and mixer order;</li>
-          <li>add <Ui>Nav Links</Ui>: links shown above the player while the song is open, like a chart or a recording;</li>
+          <li>add <Ui>Nav Links</Ui>: links everyone finds in the <Ui>Song</Ui> menu while the song is open, like a chart or a recording;</li>
           <li>add up to four YouTube videos, which play in sync with the song.</li>
         </Bullets>
         <p>
@@ -95,7 +95,7 @@ export default function AddingSongs() {
           lyrics and chords, see <GuideLink slug="timing-and-lyrics">Timing, lyrics and chords</GuideLink>.
         </p>
         <Note>
-          Deleting a song (<Ui>Songs</Ui> → <Ui>Delete Song</Ui>) can’t be undone. Only Managers and the Owner can do it.
+          Deleting a song (<Ui>Song</Ui> → <Ui>Delete song…</Ui>) can’t be undone. Only Managers and the Owner can do it.
         </Note>
       </HelpSection>
 

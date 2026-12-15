@@ -18,6 +18,9 @@
   --color-accent-ink: #ffffff;
   /* Text on a fill of the accent itself (blue-500): the desktop admin ribbon. */
   --color-on-accent: #ffffff;
+  /* The ribbon's fill: the accent deepened just enough for its small text to
+     reach 4.5:1 (blue-500 under white is 3.8:1). bandTheme's accentSurface. */
+  --color-accent-surface: #2571e5;
   /* The accent pushed away from `--color-on-accent`, for the ribbon's gradient. */
   --color-accent-deep: oklch(48.8% 0.243 264.376);
   --font-brand: "Hanken Grotesk", system-ui, sans-serif;
@@ -53,6 +56,33 @@
   /* Quiet text that follows the deal (a plan it skips, the checkout summary): fades only, with the notes. */
   --animate-deal-quiet-in: backdrop-in 0.3s ease-out 360ms backwards;
   --animate-fade-in: backdrop-in 0.2s ease-out;
+  /* The phone's ☰ sheet rises from the bottom edge and settles; it drops
+     back faster than it came, accelerating away. Its backdrop fades with it. */
+  --animate-sheet-in: sheet-in 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-sheet-out: sheet-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
+  --animate-backdrop-out: backdrop-out 0.2s ease-in forwards;
+  /* A menu grows out of the button that opened it (set the origin there). */
+  --animate-menu-in: menu-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
+}
+@keyframes sheet-out {
+  to { transform: translateY(100%); }
+}
+@keyframes backdrop-out {
+  to { opacity: 0; }
+}
+@keyframes menu-in {
+  from { opacity: 0; transform: scale(0.95); }
+}
+/* Reduce Motion: nothing travels or grows; the sheet and menus fade instead. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-in { animation: backdrop-in 0.2s ease-out; }
+  .animate-sheet-out,
+  .animate-backdrop-out { animation: backdrop-out 0.15s ease-in forwards; }
+  .animate-menu-in { animation: backdrop-in 0.15s ease-out; }
 }
 
 @keyframes deal-banner-in {
@@ -360,6 +390,7 @@ body {
   --color-blue-950: oklch(28.2% 0.091 267.935);
   --color-accent-ink: #ffffff;
   --color-on-accent: #ffffff;
+  --color-accent-surface: #2571e5;
   --color-accent-deep: oklch(48.8% 0.243 264.376);
   --color-red-300: oklch(80.8% 0.114 19.571);
   --color-red-400: oklch(70.4% 0.191 22.216);

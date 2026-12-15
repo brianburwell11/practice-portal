@@ -155,6 +155,18 @@ describe('band accent', () => {
     }
   });
 
+  it('gives the ribbon a fill its small text reads on, for any accent', () => {
+    const accents = ['#3b82f6', '#2b7fff', '#fde047', '#22c55e', '#e11d48', '#f97316', '#a855f7', '#14b8a6', '#ffffff', '#000000', '#808080', '#ff00ff'];
+    for (const accent of accents) {
+      const t = bandTheme({ background: DEFAULT_PAGE_BG, accent })!;
+      const on = t.vars['--color-on-accent'];
+      expect(contrastHex(on, t.vars['--color-accent-surface'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastHex(on, t.vars['--color-accent-deep'])).toBeGreaterThanOrEqual(4.5);
+    }
+    // An accent that already reads is left as the band chose it.
+    expect(bandTheme({ background: DEFAULT_PAGE_BG, accent: '#1d4ed8' })!.vars['--color-accent-surface']).toBe('#1d4ed8');
+  });
+
   it('leaves the blues alone without an accent', () => {
     const t = bandTheme({ background: '#ffffff' })!;
     expect(t.vars['--color-blue-600']).toBeUndefined();

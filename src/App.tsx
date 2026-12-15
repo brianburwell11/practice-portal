@@ -1,9 +1,7 @@
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import type { CSSProperties } from 'react';
 import { AudioEngineContext, useCreateEngine } from './hooks/useAudioEngine';
-import { SongList, SetlistDropdown, SetlistNav } from './components/song-select/SongList';
-import { CurrentSongOfflineToggle } from './offline/OfflineToggle';
-import { SyncStatus } from './offline/SyncStatus';
+import { SongList } from './components/song-select/SongList';
 import { useSyncedDocs } from './offline/useSyncedDocs';
 import { TransportBar } from './components/transport/TransportBar';
 import { LyricsDisplay } from './components/LyricsDisplay';
@@ -22,7 +20,7 @@ import { LyricsEditorModal } from './components/lyrics-editor/LyricsEditorModal'
 import { ChordsEditorModal } from './components/chords-editor/ChordsEditorModal';
 import { DeleteSongModal } from './components/song-select/DeleteSongModal';
 import { AdminRibbon } from './admin/AdminRibbon';
-import { AccountMenu } from './components/account/AccountMenu';
+import { BandHeader } from './components/BandHeader';
 import { MembersModal } from './components/account/MembersModal';
 import { HomeScreenOffer } from './components/HomeScreen';
 import { useSessionStore } from './store/sessionStore';
@@ -35,22 +33,19 @@ import { useLyricsStore } from './store/lyricsStore';
 import { useChordsStore } from './store/chordsStore';
 import { useChordsEditorStore } from './store/chordsEditorStore';
 import { useSheetMusicStore } from './store/sheetMusicStore';
-import { safeHref } from './utils/url';
 import { chordsDataSchema } from './config/schema';
 import { phonePanelOpen, rememberPhonePanel } from './utils/phonePanels';
 import { useSongStore } from './store/songStore';
 import { useBandStore } from './store/bandStore';
 import { bandTheme, DEFAULT_PAGE_BG } from './utils/bandTheme';
 import { useSetlistStore } from './store/setlistStore';
-import { Link, useNavigate } from 'react-router-dom';
-import practicePortalLogo from './assets/practice-portal-logo.png';
+import { useNavigate } from 'react-router-dom';
 import { useMixerPersistence } from './hooks/useMixerPersistence';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { readDoc } from './offline/sync';
-import { HelpButton, OnboardingLayer } from './onboarding/Onboarding';
+import { OnboardingLayer } from './onboarding/Onboarding';
 import { SetupActionsContext } from './onboarding/setupActions';
 import { SetupLayer } from './onboarding/SetupLayer';
-import { SetupPill } from './onboarding/SetupPill';
 import { editorSwap } from './utils/editorSwap';
 import type { NewScore } from './admin/ScoreStartPanel';
 import { LockedSongsNotice } from './components/billing/LockedSongsNotice';
@@ -258,6 +253,8 @@ export default function App() {
     hasBand: !!currentBand,
     hasSong: !!selectedSong,
     hasSetlist: !!activeSetlist,
+    songTitle: selectedSong?.title,
+    setlistName: activeSetlist?.name,
     onManageMembers: () => setShowMembersModal(true),
     onEditBand: async () => {
       if (!(await closeOtherEditors())) return;
@@ -334,86 +331,13 @@ export default function App() {
           color: theme ? theme.ink : '#f3f4f6',
         }}
       >
-        {/* Header */}
-        <header
-          ref={headerRef}
-          data-phone-pin
-          className={`px-3 py-2 md:px-4 md:py-3 border-b border-gray-700 flex flex-wrap items-center gap-y-1.5 md:relative ${
-            phonePageScroll ? 'sticky top-0 z-30' : ''
-          }`}
-          style={{
-            borderColor: 'color-mix(in srgb, var(--band-accent, #374151) 40%, transparent)',
-            ...(phonePageScroll ? { backgroundColor: 'var(--band-bg, var(--color-page))' } : {}),
-          }}
-        >
-          <div className="flex items-center gap-2 md:gap-3 min-w-0">
-            {/* Practice Portal's own mark: back to the band picker. */}
-            <Link
-              to="/"
-              title="Practice Portal home"
-              className="inline-block shrink-0 origin-left transition-transform hover:scale-105"
-            >
-              {/* A soft shadow lifts the mark off any band's colours. */}
-              <img
-                src={practicePortalLogo}
-                alt="Practice Portal home"
-                className="h-8 md:h-10 w-auto drop-shadow-[0_2px_4px_rgba(0,0,0,0.35)]"
-              />
-            </Link>
-            {(() => {
-              // The page's one H1: the band's logo (its alt text is the name) or its name.
-              const name = currentBand?.logo ? (
-                <img
-                  src={currentBand.logo}
-                  alt={currentBand.name}
-                  className="h-8 md:h-10 max-w-[45vw] md:max-w-none object-contain"
-                />
-              ) : (
-                currentBand?.name ?? 'Practice Portal'
-              );
-              return (
-                <h1 className={currentBand?.logo ? 'flex min-w-0' : 'text-base md:text-lg font-semibold tracking-tight truncate'}>
-                  {currentBand?.website ? (
-                    <a
-                      href={safeHref(currentBand.website)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={currentBand.website}
-                      className="inline-block origin-left transition-transform hover:scale-105"
-                    >
-                      {name}
-                    </a>
-                  ) : (
-                    name
-                  )}
-                </h1>
-              );
-            })()}
-          </div>
-          {!editorFocus && (
-            // In the flow between the band and the right-hand group, not
-            // absolutely centered: centering on the page let the pickers
-            // slide over the right-hand group on tablets.
-            <div className="w-full order-last flex items-center gap-2 md:w-auto md:order-none md:flex-1 md:min-w-0 md:justify-center md:px-3 lg:px-4">
-              {/* The setlist picker sits with the song picker: it decides which songs that one lists. */}
-              <SetlistDropdown className="shrink-0 max-w-[38%] px-2 md:shrink md:min-w-0 md:max-w-[12rem] md:px-3" />
-              <SetlistNav />
-              {/* Phones: in the top row instead, so the song picker keeps its width. */}
-              {isDesktop && <CurrentSongOfflineToggle />}
-            </div>
-          )}
-          {/* One right-aligned group; it never shrinks, the pickers do. */}
-          <div className="ml-auto shrink-0 flex items-center gap-2 md:gap-3">
-            {/* Here, not by the song picker, so it shows (and can ask about
-                a conflict) while an editor fills the page. */}
-            <SyncStatus />
-            {!editorFocus && !isDesktop && <CurrentSongOfflineToggle />}
-            {showAdmin && !isDesktop && <AdminRibbon variant="menu" {...adminProps} />}
-            {!editorFocus && <SetupPill />}
-            {!editorFocus && <HelpButton />}
-            <AccountMenu bandId={currentBand?.id} />
-          </div>
-        </header>
+        <BandHeader
+          headerRef={headerRef}
+          phonePageScroll={phonePageScroll}
+          editorFocus={editorFocus}
+          isDesktop={isDesktop}
+          phoneAdminMenu={showAdmin && !isDesktop ? <AdminRibbon variant="menu" {...adminProps} /> : null}
+        />
         {/* First-run tour and control labels, in the band's colors. */}
         <OnboardingLayer editorOpen={editorFocus || showEditBandModal} />
         <SetupLayer
@@ -433,8 +357,9 @@ export default function App() {
         {/* Some songs locked: the band's plan doesn't cover them (docs: locked-songs-plan). */}
         {!editorFocus && <LockedSongsNotice />}
 
-        {/* Admin toolbar: menus for what you may do here, plus nav links.
-            Phones get the same things from the ☰ menu in the header. */}
+        {/* Admin toolbar: setlist, song and band menus, each with what you
+            may do there (and its links). Phones get the same from the
+            ☰ menu in the header. */}
         {showAdmin && isDesktop && <AdminRibbon {...adminProps} />}
 
         {/* Song loader (headless — runs effects only) */}

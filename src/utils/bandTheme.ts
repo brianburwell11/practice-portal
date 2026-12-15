@@ -477,6 +477,31 @@ function inkOn(fill: RGB): string {
   return contrastRatio(WHITE, fill) >= contrastRatio(parseHex(DARK_INK)!, fill) ? '#ffffff' : DARK_INK;
 }
 
+/** Contrast the admin ribbon's small text needs on its fill. */
+export const ACCENT_SURFACE_MIN = 4.5;
+
+/**
+ * The accent as a fill for small text in `onAccent`: the accent itself when
+ * it already reads, otherwise pushed away from the text (darker under white,
+ * lighter under dark) just far enough to reach ACCENT_SURFACE_MIN. Many
+ * accents, Tailwind's blue-500 among them, sit near 3.7:1 with either ink.
+ */
+export function accentSurface(accent: RGB, onAccent: RGB): RGB {
+  if (contrastRatio(onAccent, accent) >= ACCENT_SURFACE_MIN) return accent;
+  const away = relativeLuminance(onAccent) > 0.5 ? BLACK : WHITE;
+  const from = rgbToOklab(accent);
+  const to = rgbToOklab(away);
+  const at = (t: number) => oklabToRgb(mixLab(from, to, t));
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (contrastRatio(onAccent, at(mid)) >= ACCENT_SURFACE_MIN + HEADROOM) hi = mid;
+    else lo = mid;
+  }
+  return at(hi);
+}
+
 export interface BandTheme {
   /** CSS custom properties to set on the band page root. */
   vars: Record<string, string>;
@@ -508,10 +533,13 @@ export function bandTheme(
     for (const [name, hex] of Object.entries(buildAccentScale(accent, bg))) vars[`--color-${name}`] = hex;
     vars['--color-accent-ink'] = inkOn(parseHex(vars['--color-blue-600'])!);
     vars['--color-on-accent'] = inkOn(accent);
-    // The accent pushed away from that text color, for gradients that only
+    // The ribbon's fill: the accent, deepened only as far as its text needs.
+    const surface = accentSurface(accent, parseHex(vars['--color-on-accent'])!);
+    vars['--color-accent-surface'] = toHex(surface);
+    // That fill pushed further from the text color, for gradients that only
     // ever gain contrast: darker under white text, lighter under dark.
     const away = vars['--color-on-accent'] === '#ffffff' ? BLACK : WHITE;
-    vars['--color-accent-deep'] = toHex(oklabToRgb(mixLab(rgbToOklab(accent), rgbToOklab(away), away === BLACK ? 0.28 : 0.35)));
+    vars['--color-accent-deep'] = toHex(oklabToRgb(mixLab(rgbToOklab(surface), rgbToOklab(away), away === BLACK ? 0.28 : 0.35)));
   }
   return { vars, ink: inkHex };
 }

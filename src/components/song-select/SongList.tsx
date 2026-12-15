@@ -379,12 +379,22 @@ export function SongSelectDropdown() {
 
   if (!manifest) return null;
 
+  // Phones: the closed control shows just the title, centered, with the
+  // native picker laid invisibly over it, so a tap still opens the phone's
+  // own list of "title by artist". Desktop: the select as it is.
+  const shown = loading ? 'Loading…' : selectedSong?.title ?? 'Select a song';
   return (
+    <div className="relative flex-1 min-w-0 h-10 md:contents">
+    <span aria-hidden="true" className="md:hidden h-full px-1 flex items-center justify-center gap-1 text-sm text-gray-100 font-medium pointer-events-none">
+      <span className="truncate">{shown}</span>
+      <svg className="w-3 h-3 shrink-0 text-gray-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="m4 6 4 4 4-4" /></svg>
+    </span>
     <select
       data-help="Load a song"
       data-tour="pick"
       aria-label="Song"
-      className="bg-gray-800 text-gray-200 rounded px-3 py-1.5 text-sm tab:text-base tab:min-h-11 border border-gray-600 focus:outline-none focus:border-blue-500 flex-1 min-w-0 text-center md:flex-initial md:text-left md:w-auto md:max-w-[26rem]"
+      // Phones: invisible over the title above, inside SetlistNav's joined control.
+      className="bg-gray-800 text-gray-200 rounded px-3 py-1.5 text-sm tab:text-base tab:min-h-11 border border-gray-600 focus:outline-none focus:border-blue-500 flex-1 min-w-0 text-center md:flex-initial md:text-left md:w-auto md:max-w-[26rem] max-md:absolute max-md:inset-0 max-md:w-full max-md:h-full max-md:opacity-0"
       value={inSetlist ? (selectedSong ? String(activeIndex) : '-1') : (selectedSong?.id ?? '')}
       onChange={(e) => {
         if (inSetlist) {
@@ -420,6 +430,7 @@ export function SongSelectDropdown() {
           ))
       }
     </select>
+    </div>
   );
 }
 
@@ -499,9 +510,18 @@ export function SetlistDropdown({ className = 'ml-auto' }: { className?: string 
   const setlists = setlistIndex ?? [];
   if (setlists.length === 0 && collections.length === 0) return null;
 
+  // Phones: the box shows the name, shortened with an ellipsis, with the
+  // native picker laid invisibly over it, like the song picker beside it.
+  // Desktop: the wrapper drops out of the layout and the select is as it was.
+  const shown = activeSetlist?.name ?? (activeTag ? collectionLabel(activeTag) : 'All Songs');
   return (
+    <div className={`relative min-w-0 ${className} max-md:h-10 max-md:rounded max-md:border max-md:border-gray-600 max-md:bg-gray-800 max-md:focus-within:border-blue-500 md:contents`}>
+    <span aria-hidden="true" className="md:hidden h-full flex items-center gap-1 text-sm text-gray-200 pointer-events-none">
+      <span className="truncate">{shown}</span>
+      <svg className="w-3 h-3 shrink-0 text-gray-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="m4 6 4 4 4-4" /></svg>
+    </span>
     <select
-      className={`bg-gray-800 text-gray-200 rounded px-3 py-1.5 text-sm tab:text-base tab:min-h-11 border border-gray-600 focus:outline-none focus:border-blue-500 ${className}`}
+      className={`bg-gray-800 text-gray-200 rounded px-3 py-1.5 text-sm tab:text-base tab:min-h-11 border border-gray-600 focus:outline-none focus:border-blue-500 ${className} max-md:absolute max-md:inset-0 max-md:w-full max-md:max-w-none max-md:h-full max-md:opacity-0`}
       value={activeSetlist?.id ?? (activeTag ? TAG_PREFIX + activeTag : '')}
       onChange={(e) => handleSetlistChange(e.target.value)}
       aria-label="Setlist or collection"
@@ -523,6 +543,7 @@ export function SetlistDropdown({ className = 'ml-auto' }: { className?: string 
         </optgroup>
       )}
     </select>
+    </div>
   );
 }
 
@@ -551,49 +572,50 @@ export function SetlistNav() {
     if (entry) handleSelect(entry);
   };
 
+  // Phones: previous, the song and next are one joined control, so the
+  // arrows plainly step through this list. They stay put (dimmed) at its
+  // ends, so the picker doesn't shift. Desktop: arrows either side, with
+  // the neighbors' titles where there's room.
+  const arrow = 'shrink-0 flex items-center justify-center text-sm md:text-xs text-gray-400 hover:text-gray-200 disabled:text-gray-700 disabled:cursor-default max-md:w-10 max-md:h-10 max-md:text-gray-300 max-md:active:bg-gray-700/60';
   return (
-    <div className="flex items-center gap-1 md:gap-3 flex-1 min-w-0 md:flex-initial">
-      <div className="shrink-0 text-left py-2 px-2 md:px-0">
-        {activeSetlist && (
-          <button
-            disabled={!prevSong || loading}
-            onClick={() => navigate(prevIndex)}
-            data-help="Previous song"
-            aria-label={prevSong ? `Previous song: ${prevSong.title}` : undefined}
-            title={prevSong?.title}
-            className="text-sm md:text-xs text-gray-500 hover:text-gray-300 disabled:text-gray-700 disabled:cursor-default"
-          >
-            {prevSong ? (
-              <>
-                <span>{'\u2190'}</span>
-                {/* Titles only where the header has room for them. */}
-                <span className="hidden xl:inline-block max-w-[10rem] truncate align-bottom">&nbsp;{prevSong.title}</span>
-              </>
-            ) : ''}
-          </button>
-        )}
-      </div>
+    <div className="flex items-center flex-1 min-w-0 md:flex-initial md:gap-3 max-md:h-10 max-md:rounded max-md:border max-md:border-gray-600 max-md:bg-gray-800 max-md:overflow-hidden max-md:focus-within:border-blue-500">
+      {activeSetlist && (
+        <button
+          disabled={!prevSong || loading}
+          onClick={() => navigate(prevIndex)}
+          data-help="Previous song"
+          aria-label={prevSong ? `Previous song: ${prevSong.title}` : 'No previous song'}
+          title={prevSong?.title}
+          className={`${arrow} md:py-2 ${!prevSong ? 'md:invisible' : ''}`}
+        >
+          <Chevron dir="left" />
+          {/* Titles only where the header has room for them. */}
+          {prevSong && <span className="hidden xl:inline-block max-w-[10rem] truncate">&nbsp;{prevSong.title}</span>}
+        </button>
+      )}
       <SongSelectDropdown />
-      <div className="shrink-0 text-right py-2 px-2 md:px-0">
-        {activeSetlist && (
-          <button
-            disabled={!nextSong || loading}
-            onClick={() => navigate(nextIndex)}
-            data-help="Next song"
-            aria-label={nextSong ? `Next song: ${nextSong.title}` : undefined}
-            title={nextSong?.title}
-            className="text-sm md:text-xs text-gray-500 hover:text-gray-300 disabled:text-gray-700 disabled:cursor-default"
-          >
-            {nextSong ? (
-              <>
-                <span className="hidden xl:inline-block max-w-[10rem] truncate align-bottom">{nextSong.title}&nbsp;</span>
-                <span>{'\u2192'}</span>
-              </>
-            ) : ''}
-          </button>
-        )}
-      </div>
+      {activeSetlist && (
+        <button
+          disabled={!nextSong || loading}
+          onClick={() => navigate(nextIndex)}
+          data-help="Next song"
+          aria-label={nextSong ? `Next song: ${nextSong.title}` : 'No next song'}
+          title={nextSong?.title}
+          className={`${arrow} md:py-2 ${!nextSong ? 'md:invisible' : ''}`}
+        >
+          {nextSong && <span className="hidden xl:inline-block max-w-[10rem] truncate">{nextSong.title}&nbsp;</span>}
+          <Chevron dir="right" />
+        </button>
+      )}
     </div>
+  );
+}
+
+function Chevron({ dir }: { dir: 'left' | 'right' }) {
+  return (
+    <svg className="w-4 h-4 md:w-3.5 md:h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={dir === 'left' ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'} />
+    </svg>
   );
 }
 

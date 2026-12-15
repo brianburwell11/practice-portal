@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { confirmDialog, toast } from '../store/dialogStore';
 import { OFFLINE_CACHE_ENABLED } from './offline';
 import { usePinStore } from './pinStore';
@@ -40,6 +40,8 @@ export function OfflineToggle({ pinId, what, name, onPin, coveredBy, compact = f
   const progress = usePinStore((s) => s.progress[pinId]);
   const error = usePinStore((s) => s.errors[pinId]);
   const unpin = usePinStore((s) => s.unpin);
+  // A download you started here pops its finished cloud once, so you see it land.
+  const [popWhenReady, setPopWhenReady] = useState(false);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (error) toast(error, 'error'); }, [error]);
@@ -79,6 +81,7 @@ export function OfflineToggle({ pinId, what, name, onPin, coveredBy, compact = f
       await unpin(pinId);
       return;
     }
+    setPopWhenReady(true);
     onPin();
   };
 
@@ -94,19 +97,19 @@ export function OfflineToggle({ pinId, what, name, onPin, coveredBy, compact = f
       } ${partial ? 'text-yellow-400' : 'text-blue-400'} ${className}`}
     >
       {downloading ? (
-        <svg className="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <svg key="spin" className="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
           <path d="M12 2a10 10 0 0 1 10 10" />
         </svg>
       ) : filled ? (
         // Filled cloud, the check cut out in the page's background.
-        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg key="filled" className={`w-5 h-5 ${popWhenReady ? 'motion-safe:animate-pop' : ''}`} viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d={CLOUD} />
           <polyline points="9 14 11.5 16.5 15.5 12" fill="none" style={{ stroke: 'var(--color-gray-950)' }} />
         </svg>
       ) : (
         // Outline cloud with a down arrow.
-        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg key="outline" className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d={CLOUD} />
           <line x1="12" y1="11" x2="12" y2="16.5" />
           <polyline points="9.5 14 12 16.5 14.5 14" />
@@ -126,7 +129,7 @@ function coveringSetlist(pins: Record<string, Pin>, band: string, songId: string
 }
 
 /** The toolbar's toggle for the song that's open. */
-export function CurrentSongOfflineToggle() {
+export function CurrentSongOfflineToggle({ className }: { className?: string } = {}) {
   const band = useBandStore((s) => s.currentBand?.id);
   const selectedSong = useSongStore((s) => s.selectedSong);
   const entry = useSongStore((s) => s.manifest?.songs.find((x) => x.id === s.selectedSong?.id));
@@ -135,7 +138,10 @@ export function CurrentSongOfflineToggle() {
   if (!band || !selectedSong || !entry) return null;
   return (
     <OfflineToggle
+      // Per song: one song's finished download doesn't pop the next.
+      key={entry.id}
       compact
+      className={className}
       pinId={songPinId(band, entry.id)}
       what="song"
       name={entry.title}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ROLE_LABELS, useSessionStore, type BandRole } from '../../store/sessionStore';
 import { Avatar } from './AccountMenu';
 import { Modal } from '../ui/Modal';
+import { LinkIcon } from '../ui/LinkIcon';
 import { confirmDialog, toast } from '../../store/dialogStore';
 import { looksLikeEmail } from '../../utils/email';
 
@@ -625,7 +626,7 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
                     onClick={copyGuestLink}
                     className={`shrink-0 min-h-10 md:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-sm md:text-xs ${guestCopied ? 'text-green-400' : 'text-gray-100'}`}
                   >
-                    {guestCopied ? <CheckIcon /> : <CopyIcon />}
+                    {guestCopied ? <CheckIcon /> : <LinkIcon />}
                     {guestCopied ? 'Copied' : 'Copy'}
                   </button>
                 </div>
