@@ -502,7 +502,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
       >
         <div className="flex items-center justify-between shrink-0 mb-4">
           <h2 id="setlist-modal-title" className="text-lg font-semibold">
-            {isEdit ? 'Edit Setlist' : 'Create Setlist'}
+            {isEdit ? 'Edit setlist' : 'Create setlist'}
           </h2>
           <button
             type="button"
@@ -522,7 +522,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
             <div className="flex-1 min-h-0 overflow-y-auto scrollbar-none space-y-4">
             {/* Name input */}
             <div>
-              <label className="block text-sm text-gray-400 mb-1">Setlist Name</label>
+              <label className="block text-sm text-gray-400 mb-1">Setlist name</label>
               <div className="relative">
                 <input
                   type="text"
@@ -592,7 +592,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
               </div>
               <div className="flex items-end gap-3">
               <div>
-                <label className="block text-sm text-gray-400 mb-1">Set Length</label>
+                <label className="block text-sm text-gray-400 mb-1">Set length</label>
                 <input
                   type="text"
                   value={desiredLengthText}
@@ -667,7 +667,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
               {/* Song picker */}
               <div className={`md:w-1/2 space-y-2 ${isPhone && mobileTab !== 'songs' ? 'hidden' : ''}`}>
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-medium text-gray-400">Available Songs</h3>
+                  <h3 className="text-sm font-medium text-gray-400">Available songs</h3>
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => setWheelOpen((v) => !v)}
@@ -933,7 +933,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
                   disabled={saving}
                   className="w-full text-xs text-gray-400 hover:text-gray-200 border border-dashed border-gray-600 rounded px-3 py-1.5 hover:border-gray-400"
                 >
-                  + Add Set Heading
+                  + Add set heading
                 </button>
               </div>
 
@@ -1049,7 +1049,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
 
             {/* Nav Links */}
             <div className="space-y-2 border-t border-gray-700 pt-4">
-              <h3 className="text-sm font-medium text-gray-400">Nav Links</h3>
+              <h3 className="text-sm font-medium text-gray-400">Nav links</h3>
               <p className="text-xs text-gray-500">Links shown in the production navigation bar when this setlist is active.</p>
               {navLinks.map((link, i) => (
                 <div
@@ -1155,7 +1155,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
                 disabled={!canSave}
                 className="px-4 py-2 bg-blue-700 hover:bg-blue-600 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium text-accent-ink"
               >
-                {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Setlist'}
+                {saving ? 'Saving...' : isEdit ? 'Save changes' : 'Create setlist'}
               </button>
             </div>
           </>

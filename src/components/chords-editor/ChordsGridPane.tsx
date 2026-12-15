@@ -123,7 +123,7 @@ export function ChordsGridPane() {
         <p>
           Use{' '}
           <button type="button" className="underline text-gray-200" onClick={() => setMode('stamp')}>Stamp</button>{' '}
-          to tap chords in as the song plays, or add a beat map in the Beat Map Editor first.
+          to tap chords in as the song plays, or add a beat map in the beat map editor first.
         </p>
         <FreeTimeList chords={free} />
       </div>

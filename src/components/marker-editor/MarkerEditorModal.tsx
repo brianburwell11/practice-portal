@@ -347,7 +347,7 @@ export function MarkerEditorModal() {
           phones the file actions collapse into a More menu. */}
       <div className="relative flex items-center justify-between gap-2 px-3 md:px-5 py-2">
         <h2 className="absolute inset-0 hidden md:flex items-center justify-center text-sm font-semibold text-gray-100 pointer-events-none">
-          Edit Beat Map
+          Edit beat map
         </h2>
         <div className="flex items-center gap-2 relative z-10 min-w-0">
           <button className={`${btn} hidden md:inline-block`} onClick={() => fileInputRef.current?.click()}>
@@ -358,7 +358,7 @@ export function MarkerEditorModal() {
             onClick={() => setLatencyOpen(true)}
             title="Line up taps and the beat counter with what you hear on Bluetooth headphones"
           >
-            Calibrate Audio Latency
+            Calibrate audio latency
           </button>
           {canShowScore && (
             <button
@@ -368,7 +368,7 @@ export function MarkerEditorModal() {
               title={showScore ? 'Hide the sheet music' : 'Show the sheet music while you tap'}
             >
               <SheetMusicIcon className="w-4 h-4" />
-              Sheet Music
+              Sheet music
             </button>
           )}
           <div ref={moreMenuRef} className="relative md:hidden">
@@ -387,7 +387,7 @@ export function MarkerEditorModal() {
                   Export MusicXML
                 </button>
                 <button className={menuItem} onClick={() => { setMoreOpen(false); setLatencyOpen(true); }}>
-                  Calibrate Audio Latency
+                  Calibrate audio latency
                 </button>
               </div>
             )}

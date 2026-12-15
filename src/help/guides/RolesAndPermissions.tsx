@@ -174,14 +174,14 @@ export default function RolesAndPermissions() {
         <p>
           A <span className="text-gray-100">Public</span> band can be played by anyone with the link, signed in or
           not, the same way a Guest plays it. Only members can add notes or change anything. The Owner chooses
-          between the two in Band → Members &amp; Sharing.
+          between the two in Band → Members &amp; sharing.
         </p>
       </HelpSection>
 
       <HelpSection title="Giving someone access">
         <ul className="list-disc pl-5 space-y-2">
           <li>
-            <span className="text-gray-100">Invite them.</span> In Band → Members &amp; Sharing, an Owner or Manager
+            <span className="text-gray-100">Invite them.</span> In Band → Members &amp; sharing, an Owner or Manager
             picks a role and sends an invite. The link works once, and doesn’t expire until it’s used or revoked.
           </li>
           <li>
@@ -191,7 +191,7 @@ export default function RolesAndPermissions() {
           </li>
           <li>
             <span className="text-gray-100">Share the guest link.</span> For someone who only needs to play along for
-            a while, turn on the guest link in Members &amp; Sharing and send it to them. You can set it to expire.
+            a while, turn on the guest link in Members &amp; sharing and send it to them. You can set it to expire.
           </li>
           <li>
             <span className="text-gray-100">Change their role later.</span> An Owner or Manager can change anyone’s

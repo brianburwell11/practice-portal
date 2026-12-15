@@ -6,7 +6,7 @@ describe('irealPageMeta', () => {
   it('names the song and artist', () => {
     const meta = irealPageMeta(new URLSearchParams({ title: 'Superstition', artist: 'Stevie Wonder' }));
     expect(meta).toEqual({
-      title: '“Superstition” Chord Chart for iReal Pro',
+      title: '“Superstition” Chord chart for iReal Pro',
       description: 'The chord chart for Superstition by Stevie Wonder, from Practice Portal. Opens in the iReal Pro app.',
     });
   });

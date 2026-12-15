@@ -760,7 +760,7 @@ export function AlignmentCanvas({ stems, onOffsetChange }: Props) {
         </dd>
 
         <dt className="text-gray-500">Set exact</dt>
-        <dd>type a millisecond value in the field on the right — sets every selected track to that value</dd>
+        <dd>type milliseconds in the field on the right to set every selected track to that value</dd>
 
         <dt className="text-gray-500">Audition</dt>
         <dd>

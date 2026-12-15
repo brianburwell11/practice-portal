@@ -41,7 +41,7 @@ export function MasterSliders({ className = '' }: Props) {
         value={masterVolume}
         onChange={handleMasterVolume}
         onDoubleClick={() => handleMasterVolume(1.0)}
-        label="Master Volume"
+        label="Master volume"
         help="Adjust master volume"
         helpAt="right"
       />

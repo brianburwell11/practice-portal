@@ -131,7 +131,7 @@ async function requeueStale(): Promise<void> {
   const stale = and(eq(schema.job.status, 'running'), lt(schema.job.lockedAt, new Date(Date.now() - STALE_MS)));
   const now = new Date();
   await db().update(schema.job)
-    .set({ status: 'queued', lockedAt: null, updatedAt: now, error: 'Interrupted — trying again' })
+    .set({ status: 'queued', lockedAt: null, updatedAt: now, error: 'Interrupted. Trying again.' })
     .where(and(stale, lt(schema.job.attempts, MAX_ATTEMPTS)));
   await db().update(schema.job)
     .set({ status: 'failed', lockedAt: null, updatedAt: now, finishedAt: now, error: 'Interrupted too many times' })

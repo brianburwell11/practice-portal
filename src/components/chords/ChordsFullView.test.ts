@@ -235,7 +235,7 @@ describe('iReal Pro export', () => {
   it('names the PDF "Song - Artist (Chords)" while printing, then puts the title back', () => {
     expect(pdfTitle('Here Comes the Sun', 'The Beatles')).toBe('Here Comes the Sun - The Beatles (Chords)');
     expect(pdfTitle('Jam', undefined)).toBe('Jam (Chords)');
-    expect(pdfTitle('Jam', 'Band', true)).toBe('Jam - Band (Lyrics and Chords)');
+    expect(pdfTitle('Jam', 'Band', true)).toBe('Jam - Band (Lyrics and chords)');
     useSongStore.getState().setSelectedSong({ title: 'Song', artist: 'Band', tapMap, timeSignatureMap: ts44 } as unknown as SongConfig);
     document.title = 'Practice Portal';
     render();

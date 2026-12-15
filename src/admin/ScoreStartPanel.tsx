@@ -86,7 +86,7 @@ export function ScoreStartPanel({ song, onOpen, onClose }: Props) {
           title, no song name: the header above shows it). */}
       <div className="relative flex items-center justify-end gap-2 px-3 md:px-5 py-2">
         <h2 className="absolute inset-0 hidden md:flex items-center justify-center text-sm font-semibold text-gray-100 pointer-events-none">
-          Edit Sheet Music
+          Edit sheet music
         </h2>
         <button className={`${btn} relative z-10`} onClick={onClose}>
           Close
@@ -156,7 +156,7 @@ export function ScoreStartPanel({ song, onOpen, onClose }: Props) {
 
           {measureCount === 0 && (
             <p className="text-sm text-gray-500">
-              Tap out the song’s measures in the Beat Map Editor and you can start a score from them here.
+              Tap out the song’s measures in the beat map editor and you can start a score from them here.
             </p>
           )}
           {error && <p role="alert" className="text-sm text-red-300">{error}</p>}

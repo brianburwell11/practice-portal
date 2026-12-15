@@ -90,7 +90,7 @@ export async function resetGuestLink(req: CoreRequest): Promise<CoreResponse> {
   } catch (err) {
     // Two resets at once: the one-live-link index lets only one through.
     if (/grant_link_one_live_band_link/.test(String((err as { cause?: unknown })?.cause ?? err))) {
-      throw new HttpError(409, 'Someone else just changed the link — reopen this window');
+      throw new HttpError(409, 'Someone else just changed the link. Reopen this window.');
     }
     throw err;
   }
@@ -134,9 +134,9 @@ export async function openGuestLink(req: CoreRequest): Promise<CoreResponse> {
     .innerJoin(schema.band, eq(schema.band.id, schema.grantLink.bandId))
     .where(eq(schema.grantLink.tokenHash, hashToken(token)));
   if (!row || row.bandDeletedAt) throw new HttpError(404, 'This link isn’t valid');
-  if (row.link.revokedAt) throw new HttpError(410, 'This link was turned off — ask the band for the new one');
+  if (row.link.revokedAt) throw new HttpError(410, 'This link was turned off. Ask the band for the new one.');
   if (row.link.expiresAt && row.link.expiresAt.getTime() <= Date.now()) {
-    throw new HttpError(410, 'This link has expired — ask the band for a new one');
+    throw new HttpError(410, 'This link has expired. Ask the band for a new one.');
   }
 
   // Resolve through the same path every later request takes.

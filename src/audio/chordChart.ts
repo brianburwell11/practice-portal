@@ -135,5 +135,5 @@ export function chartBars(items: ChartItem[]): ChartBar[] {
  */
 export function pdfTitle(title: string | undefined, artist: string | undefined, lyrics = false): string {
   const name = [title?.trim() || 'Chords', artist?.trim()].filter(Boolean).join(' - ');
-  return `${name} (${lyrics ? 'Lyrics and Chords' : 'Chords'})`;
+  return `${name} (${lyrics ? 'Lyrics and chords' : 'Chords'})`;
 }

@@ -249,7 +249,7 @@ export async function afterCompEnds(band: { id: string; ownerUserId: string; sto
   const [sub] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, band.id));
   if (sub && ['active', 'trialing'].includes(sub.status) && isPaidTierId(sub.tierId)) {
     const tier = TIERS[sub.tierId as TierId].name;
-    return { outcome: 'paid', lines: [`After that, its paid ${tier} plan carries on, so nothing changes.`], button: 'Open Plan & Billing' };
+    return { outcome: 'paid', lines: [`After that, its paid ${tier} plan carries on, so nothing changes.`], button: 'Open Plan & billing' };
   }
   const free = TIERS[FREE_TIER];
   const freeMb = Math.round(free.storageBytes / (1024 * 1024));
@@ -264,7 +264,7 @@ export async function afterCompEnds(band: { id: string; ownerUserId: string; sto
       outcome: 'over',
       lines: [
         `After that, the band keeps everything it has and can still play all of it. It has ${holds}, so adding more needs a plan.`,
-        'Pick one in Plan & Billing, or bring the band back within the Free limits.',
+        'Pick one in Plan & billing, or bring the band back within the Free limits.',
       ],
       button: 'Pick a plan',
     };
@@ -276,7 +276,7 @@ export async function afterCompEnds(band: { id: string; ownerUserId: string; sto
       outcome: 'slotTaken',
       lines: [
         `After that, the band keeps everything it has and can still play all of it, but adding more needs a plan, because your Free Band Portal is ${other?.name ?? 'another band'}.`,
-        'Pick a plan in Plan & Billing, or make this band your Free Band Portal instead.',
+        'Pick a plan in Plan & billing, or make this band your Free Band Portal instead.',
       ],
       button: 'Pick a plan',
     };
@@ -285,9 +285,9 @@ export async function afterCompEnds(band: { id: string; ownerUserId: string; sto
     outcome: 'free',
     lines: [
       `After that, it moves to the Free plan as your Free Band Portal. It keeps everything, and can keep adding up to ${free.songs} songs, ${free.members} members and ${freeMb} MB of audio.`,
-      'For more room, pick a plan in Plan & Billing.',
+      'For more room, pick a plan in Plan & billing.',
     ],
-    button: 'Open Plan & Billing',
+    button: 'Open Plan & billing',
   };
 }
 
@@ -360,7 +360,7 @@ export async function sendDealEndingEmail(customerId: string): Promise<boolean> 
     html: htmlEmail([
       `<strong>${escapeHtml(row.band)}</strong>’s discount ends with this period.`,
       `On ${escapeHtml(when)}, its plan renews at ${price} a ${every}, plus any sales tax. To change or cancel it before then, open Manage billing.`,
-    ], { label: 'Open Plan & Billing', url: link }),
+    ], { label: 'Open Plan & billing', url: link }),
   });
   return true;
 }

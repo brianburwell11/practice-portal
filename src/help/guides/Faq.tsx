@@ -75,7 +75,7 @@ export default function Faq() {
         <Question q="How do I leave a band, or hand it to someone else?">
           <p>
             To leave, open the band, click your picture at the top right and choose <Ui>Leave this band</Ui>. An Owner
-            can’t leave, but can hand the band to another member in <Ui>Members &amp; Sharing</Ui> and stays on as a
+            can’t leave, but can hand the band to another member in <Ui>Members &amp; sharing</Ui> and stays on as a
             Manager. To delete your account, or download what we hold about you, choose <Ui>Account settings</Ui> in the
             same menu. If you own a band, hand it on or delete it first.
           </p>

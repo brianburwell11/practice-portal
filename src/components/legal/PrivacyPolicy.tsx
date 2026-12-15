@@ -59,7 +59,7 @@ export function PrivacyPolicy() {
           <li>To show you the bands you belong to and let you do what your role allows.</li>
           <li>To show band members who else is in the band (Owners and Managers see members’ names and email addresses).</li>
           <li>To show who wrote each note on a song: everyone who can see the song sees the name and profile photo of whoever added each of its notes, but never their email address.</li>
-          <li>To run paid plans: to apply what a band’s plan allows, to show its Owner the plan in Plan &amp; Billing, and to email the Owner about it, for example before a free period or a discount ends, or when the band is handed to someone else. Receipts and invoices come from Stripe.</li>
+          <li>To run paid plans: to apply what a band’s plan allows, to show its Owner the plan in Plan &amp; billing, and to email the Owner about it, for example before a free period or a discount ends, or when the band is handed to someone else. Receipts and invoices come from Stripe.</li>
           <li>To pass on a request to join: the band’s Owner gets an email with your name, email address and message, and can reply to you directly. Owners and Managers see it in the app too. We email you when the band answers.</li>
           <li>To keep the site running and secure, for example to investigate errors or misuse.</li>
         </ul>
@@ -111,7 +111,7 @@ export function PrivacyPolicy() {
         <ul className="list-disc pl-5 space-y-1">
           <li>Sign out at any time from your account menu.</li>
           <li>Leave any band you belong to from your account menu, unless you’re its Owner. An Owner can hand the band to another member first.</li>
-          <li>If you own a band on a paid plan, update your card, see invoices, change the plan or cancel it in <span className="text-gray-100">Plan &amp; Billing</span>, under Manage billing.</li>
+          <li>If you own a band on a paid plan, update your card, see invoices, change the plan or cancel it in <span className="text-gray-100">Plan &amp; billing</span>, under Manage billing.</li>
           <li>Download a copy of the information we hold about you, including what you agreed to when choosing a plan, or delete your account, on your <span className="text-gray-100">Account</span> page (choose Account settings in your account menu).</li>
           <li>Remove Practice Portal’s access in your Google account’s security settings.</li>
           <li>Email {mail} to correct your information, or with any other request about it.</li>

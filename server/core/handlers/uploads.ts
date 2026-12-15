@@ -19,7 +19,7 @@ export const MSCZ_MAX_BYTES = 50 * 1024 * 1024;
 function msczTargetFilename(query: URLSearchParams): string {
   const filename = query.get('filename') ?? 'score.mxl';
   if (!/^[a-z0-9-]{1,40}\.mxl$/.test(filename)) {
-    throw new HttpError(400, `Invalid filename "${filename}" — expected [a-z0-9-]{1,40}.mxl`);
+    throw new HttpError(400, `Invalid filename "${filename}". Expected [a-z0-9-]{1,40}.mxl`);
   }
   return filename;
 }

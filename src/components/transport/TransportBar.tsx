@@ -277,7 +277,7 @@ export function TransportBar({ showSliders, onToggleSliders, minimal = false, st
                   e.target.value = '';
                 }}
               >
-                <option value="" disabled>Jump to Section</option>
+                <option value="" disabled>Jump to section</option>
                 {sections.map((s, i) => (
                   <option key={i} value={s.time}>{s.label || `Section ${i + 1}`}</option>
                 ))}
@@ -306,7 +306,7 @@ export function TransportBar({ showSliders, onToggleSliders, minimal = false, st
           onClick={() => setShowBookmark(!showBookmark)}
           data-help="Jump to a time or section"
           data-tour="phone-tools"
-          title="Position & Sections"
+          title="Position & sections"
           aria-label="Position and sections"
           aria-pressed={showBookmark}
         >
@@ -368,7 +368,7 @@ export function TransportBar({ showSliders, onToggleSliders, minimal = false, st
           onClick={onToggleSliders}
           data-help="Mixer and speed"
           data-tour="phone-tools"
-          title="Mixer & Sliders"
+          title="Mixer & sliders"
           aria-label="Mixer and sliders"
           aria-pressed={showSliders}
         >
@@ -405,7 +405,7 @@ export function TransportBar({ showSliders, onToggleSliders, minimal = false, st
                   e.target.value = '';
                 }}
               >
-                <option value="" disabled>Jump to Section</option>
+                <option value="" disabled>Jump to section</option>
                 {sections.map((s, i) => (
                   <option key={i} value={s.time}>{s.label || `Section ${i + 1}`}</option>
                 ))}

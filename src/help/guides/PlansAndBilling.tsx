@@ -77,7 +77,7 @@ export default function PlansAndBilling() {
             the band is close. Members who try to add a song can ask you for more hours, and we email you who asked.
           </li>
           <li>
-            Add hours any time in <Ui>Hours</Ui> on Plan &amp; Billing. They can be used right away and are charged from
+            Add hours any time in <Ui>Hours</Ui> on Plan &amp; billing. They can be used right away and are charged from
             your next renewal. You can also remove hours you don’t need, down to the music the band keeps.
           </li>
           <li>
@@ -86,7 +86,7 @@ export default function PlansAndBilling() {
             fewer than your plan’s. We email you when it grows.
           </li>
           <li>
-            Prices are in US dollars, plus sales tax where it applies. Plan &amp; Billing always shows the current
+            Prices are in US dollars, plus sales tax where it applies. Plan &amp; billing always shows the current
             prices and what your band would pay.
           </li>
         </Bullets>
@@ -101,7 +101,7 @@ export default function PlansAndBilling() {
             : ' Everyone in them can still play everything that’s already there, and nothing is deleted.'}
         </p>
         <p>
-          To make a different band your Free Band Portal, open that band’s Plan &amp; Billing page and choose{' '}
+          To make a different band your Free Band Portal, open that band’s Plan &amp; billing page and choose{' '}
           <Ui>Make this my Free Band Portal instead</Ui>. Your old Free band then needs a plan. You can move it once
           every 30 days.
         </p>
@@ -109,7 +109,7 @@ export default function PlansAndBilling() {
 
       <HelpSection title="Choosing a plan">
         <Steps>
-          <li>Open the <Ui>Band</Ui> menu and choose <Ui>Plan &amp; Billing</Ui>. Only the Owner sees it.</li>
+          <li>Open the <Ui>Band</Ui> menu and choose <Ui>Plan &amp; billing</Ui>. Only the Owner sees it.</li>
           <li>Check the price for the music your band keeps now.</li>
           <li>
             Read the sentence that says what you’ll pay and when it renews, and tick it. Tick that you’re 18 or older.
@@ -119,7 +119,7 @@ export default function PlansAndBilling() {
             Click the <Ui>Upgrade</Ui> button, which shows your monthly price. You enter your card on Stripe’s own checkout page; we never see it.
             For now, plans are only sold with a billing address in the United States.
           </li>
-          <li>When you’re done, you come back to Plan &amp; Billing, and the new plan applies straight away.</li>
+          <li>When you’re done, you come back to Plan &amp; billing, and the new plan applies straight away.</li>
         </Steps>
         <p>
           Your plan renews automatically every month until you cancel. The band’s name is on each
@@ -129,8 +129,8 @@ export default function PlansAndBilling() {
 
       <HelpSection title="Promotion codes">
         <Bullets>
-          <li>A link with a code in it applies the code for you when it opens Plan &amp; Billing.</li>
-          <li>If you have a code without a link, choose <Ui>Have a code?</Ui> on Plan &amp; Billing, or type it at checkout.</li>
+          <li>A link with a code in it applies the code for you when it opens Plan &amp; billing.</li>
+          <li>If you have a code without a link, choose <Ui>Have a code?</Ui> on Plan &amp; billing, or type it at checkout.</li>
           <li>If you already have a plan, add a code in <Ui>Manage billing</Ui>.</li>
           <li>
             One code per plan. Each deal ends on the date it gives, and then the plan renews at its normal price. Plan
@@ -142,7 +142,7 @@ export default function PlansAndBilling() {
 
       <HelpSection title="Changing or canceling your plan">
         <p>
-          On Plan &amp; Billing, choose <Ui>Manage billing</Ui>. It opens Stripe’s billing page for your band, where
+          On Plan &amp; billing, choose <Ui>Manage billing</Ui>. It opens Stripe’s billing page for your band, where
           you can:
         </p>
         <Bullets>
@@ -151,7 +151,7 @@ export default function PlansAndBilling() {
         </Bullets>
         <p>
           There’s nothing to switch between: there’s one plan, sized in hours. Hours, and growing automatically, are
-          set on Plan &amp; Billing itself.
+          set on Plan &amp; billing itself.
         </p>
       </HelpSection>
 
@@ -174,7 +174,7 @@ export default function PlansAndBilling() {
 
       <HelpSection title="If a payment fails">
         <p>
-          Plan &amp; Billing tells you, and Stripe emails you. Update your card in <Ui>Manage billing</Ui>. The band keeps
+          Plan &amp; billing tells you, and Stripe emails you. Update your card in <Ui>Manage billing</Ui>. The band keeps
           its plan for 14 days while you sort it out; after that, it moves to the Free plan.
         </p>
       </HelpSection>
@@ -192,12 +192,12 @@ export default function PlansAndBilling() {
               If a payment fails, there’s no extra period.
             </li>
             <li>
-              Choose which songs stay playable on <Ui>Plan &amp; Billing</Ui>. If you don’t, the most recently edited
+              Choose which songs stay playable on <Ui>Plan &amp; billing</Ui>. If you don’t, the most recently edited
               songs that fit stay playable. You can change your choice once every 30 days after the songs lock.
             </li>
             <li>
               The rest lock. Nobody can play or change a locked song. The Owner can delete it, or download it from{' '}
-              <Ui>Plan &amp; Billing</Ui>, one song at a time. Adding hours or choosing a plan unlocks songs right away.
+              <Ui>Plan &amp; billing</Ui>, one song at a time. Adding hours or choosing a plan unlocks songs right away.
             </li>
             <li>We email the Owner when the band goes over, 7 days before songs lock, and when they do.</li>
           </Bullets>
@@ -232,7 +232,7 @@ export default function PlansAndBilling() {
         <p>
           The plan stays with the band, but your card comes off it, and you won’t be charged for it again. The new Owner
           adds their card in <Ui>Manage billing</Ui> before the next renewal. If they already have a Free Band Portal, a
-          band arriving with no plan will need one before anything new can be added. Members &amp; Sharing tells you
+          band arriving with no plan will need one before anything new can be added. Members &amp; sharing tells you
           both of this before you confirm.
         </p>
       </HelpSection>
@@ -241,7 +241,7 @@ export default function PlansAndBilling() {
         <p>
           Bands that were on Practice Portal when paid plans started get 6 months free on Standard, a plan that holds
           about 4 hours of music, with no card.
-          Plan &amp; Billing shows when the free months end, and we email you 14 days and 3 days before. After that, the
+          Plan &amp; billing shows when the free months end, and we email you 14 days and 3 days before. After that, the
           band moves to the Free plan{LOCKED_SONGS_TERMS ? ', as when any plan ends (above)' : ' and keeps everything'}.
           If you own more than one, choose which one is your Free Band Portal; the others need a plan to add anything new.
         </p>

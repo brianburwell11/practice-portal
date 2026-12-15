@@ -221,10 +221,10 @@ function useMenus(props: Props): Menu[] {
           { kind: 'action', label: 'Edit band', icon: MENU_ICONS.settings, show: can('band.settings'), enabled: !!hasBand, onClick: onEditBand },
           // These two keep their capitals: they're the names of the places
           // they open, as the rest of the app and the help call them.
-          { kind: 'action', label: 'Members & Sharing', icon: MENU_ICONS.members, show: can('member.invite'), enabled: !!hasBand, onClick: onManageMembers },
+          { kind: 'action', label: 'Members & sharing', icon: MENU_ICONS.members, show: can('member.invite'), enabled: !!hasBand, onClick: onManageMembers },
           {
             kind: 'action',
-            label: 'Plan & Billing',
+            label: 'Plan & billing',
             icon: MENU_ICONS.billing,
             show: billingEnabled && can('band.billing'),
             enabled: !!hasBand && !!bandRoute,

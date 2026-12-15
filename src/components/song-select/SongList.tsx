@@ -513,7 +513,7 @@ export function SetlistDropdown({ className = 'ml-auto' }: { className?: string 
   // Phones: the box shows the name, shortened with an ellipsis, with the
   // native picker laid invisibly over it, like the song picker beside it.
   // Desktop: the wrapper drops out of the layout and the select is as it was.
-  const shown = activeSetlist?.name ?? (activeTag ? collectionLabel(activeTag) : 'All Songs');
+  const shown = activeSetlist?.name ?? (activeTag ? collectionLabel(activeTag) : 'All songs');
   return (
     <div className={`relative min-w-0 ${className} max-md:h-10 max-md:rounded max-md:border max-md:border-gray-600 max-md:bg-gray-800 max-md:focus-within:border-blue-500 md:contents`}>
     <span aria-hidden="true" className="md:hidden h-full flex items-center gap-1 text-sm text-gray-200 pointer-events-none">
@@ -527,7 +527,7 @@ export function SetlistDropdown({ className = 'ml-auto' }: { className?: string 
       aria-label="Setlist or collection"
       data-help="Load a setlist or filter by collection"
     >
-      <option value="">All Songs</option>
+      <option value="">All songs</option>
       {setlists.length > 0 && (
         <optgroup label="Setlists">
           {setlists.map((s) => (

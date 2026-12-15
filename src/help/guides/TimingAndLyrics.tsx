@@ -5,15 +5,15 @@ export default function TimingAndLyrics() {
   return (
     <>
       <p>
-        Three editors make a song easier to practice: the <Ui>Beat Map Editor</Ui> marks where its sections and measures
-        fall, and the <Ui>Lyrics Editor</Ui> and <Ui>Chords Editor</Ui> line the words and chords up with the music. All
+        Three editors make a song easier to practice: the <Ui>beat map editor</Ui> marks where its sections and measures
+        fall, and the <Ui>lyrics editor</Ui> and <Ui>chords editor</Ui> line the words and chords up with the music. All
         three are in the <Ui>Song</Ui> menu while a song is open.
       </p>
 
       <HelpSection title="The beat map">
         <p>
           A song’s beat map is the list of where each section, measure and beat starts. Once a song has one, the player
-          shows measure and beat numbers, <Ui>Jump to Section</Ui> lists the sections, and the sheet music follows
+          shows measure and beat numbers, <Ui>Jump to section</Ui> lists the sections, and the sheet music follows
           along. Managers and the Owner can edit it.
         </p>
         <Steps>
@@ -119,17 +119,17 @@ export default function TimingAndLyrics() {
 
       <HelpSection title="Lining up videos">
         <p>
-          If a song has YouTube videos (added in <Ui>Edit Song</Ui>), Owners, Managers and Editors see a <Ui>Sync</Ui>{' '}
+          If a song has YouTube videos (added in <Ui>Edit song</Ui>), Owners, Managers and Editors see a <Ui>Sync</Ui>{' '}
           button on each video. Click it and the video stops following the song, so you can put both at the same
           moment, like the first downbeat: the video with its own controls, the song with the waveform. Then click{' '}
-          <Ui>Set Sync</Ui>. From then on the video keeps time with the song.
+          <Ui>Set sync</Ui>. From then on the video keeps time with the song.
         </p>
       </HelpSection>
 
       <HelpSection title="Who can do what">
         <Bullets>
-          <li>Beat Map Editor: Managers and the Owner.</li>
-          <li>Lyrics Editor, Chords Editor and video sync: Owners, Managers and Editors.</li>
+          <li>Beat map editor: Managers and the Owner.</li>
+          <li>Lyrics editor, chords editor and video sync: Owners, Managers and Editors.</li>
         </Bullets>
         <p>The full list is in <GuideLink slug="roles-and-permissions">Roles and permissions</GuideLink>.</p>
       </HelpSection>

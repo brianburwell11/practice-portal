@@ -215,7 +215,7 @@ export function YouTubeMiniPlayer({
                   opacity: savingSync || !ready ? 0.6 : 1,
                 }}
               >
-                {savingSync ? 'Saving…' : 'Set Sync'}
+                {savingSync ? 'Saving…' : 'Set sync'}
               </button>
               <button
                 type="button"

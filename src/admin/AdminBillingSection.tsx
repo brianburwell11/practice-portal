@@ -203,7 +203,7 @@ export function AdminBillingSection({ bands, onChanged }: {
               </div>
             )}
             <p className="text-xs text-gray-500">
-              {data.rates.text}. Owners choose their hours and add more in Plan &amp; Billing, charged from the next renewal.
+              {data.rates.text}. Owners choose their hours and add more in Plan &amp; billing, charged from the next renewal.
               They’re emailed at {Math.round(data.rates.warnAt * 100)}% full.
             </p>
           </div>

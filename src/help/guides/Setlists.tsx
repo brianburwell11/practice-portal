@@ -21,7 +21,7 @@ export default function Setlists() {
       <HelpSection title="Collections">
         <p>
           A collection is a group of songs in no particular order, like Christmas, Wedding or New songs to learn. Each
-          collection is a tag on the band’s songs: tag a song “christmas” in <Ui>Edit Song</Ui>, and it’s in the
+          collection is a tag on the band’s songs: tag a song “christmas” in <Ui>Edit song</Ui>, and it’s in the
           Christmas collection. A song can be in as many collections as you like.
         </p>
         <p>
@@ -38,11 +38,11 @@ export default function Setlists() {
         <Steps>
           <li>Open the <Ui>Band</Ui> menu and choose <Ui>New setlist</Ui>.</li>
           <li>
-            Give it a <Ui>Setlist Name</Ui>, like Friday Night Gig. Its link is made from the name, and you can change it.
+            Give it a <Ui>Setlist name</Ui>, like Friday Night Gig. Its link is made from the name, and you can change it.
           </li>
           <li>Click songs in the list to add them, then drag them into order.</li>
           <li>
-            <Ui>+ Add Set Heading</Ui> splits the list into sets (Set 1, Set 2…). Rename and drag headings like songs.
+            <Ui>+ Add set heading</Ui> splits the list into sets (Set 1, Set 2…). Rename and drag headings like songs.
             Each set shows how long it runs.
           </li>
           <li>Save. You need a name and at least one song.</li>
@@ -52,7 +52,7 @@ export default function Setlists() {
       <HelpSection title="Finding the right song">
         <Bullets>
           <li>
-            <Ui>Set Length</Ui>: enter how long you’re playing (hours, minutes and seconds), and the setlist shows how much
+            <Ui>Set length</Ui>: enter how long you’re playing (hours, minutes and seconds), and the setlist shows how much
             time is left, or how far over you are.
           </li>
           <li>
@@ -69,7 +69,7 @@ export default function Setlists() {
         </Bullets>
         <Note>
           A song’s length comes from its audio. Its key and tags come from whoever added it; fill them in with{' '}
-          <Ui>Edit Song</Ui> so the filters and the wheel can use them.
+          <Ui>Edit song</Ui> so the filters and the wheel can use them.
         </Note>
       </HelpSection>
 
@@ -82,7 +82,7 @@ export default function Setlists() {
             <Ui>Delete setlist…</Ui> asks you to type “delete” and its name first. It can’t be undone, but the songs in it aren’t touched.
           </li>
           <li>
-            <Ui>Nav Links</Ui> are links everyone finds in the <Ui>Setlist</Ui> menu while the setlist is open, like the venue’s address or
+            <Ui>Nav links</Ui> are links everyone finds in the <Ui>Setlist</Ui> menu while the setlist is open, like the venue’s address or
             a shared chart folder.
           </li>
         </Bullets>
@@ -94,7 +94,7 @@ export default function Setlists() {
         </p>
         <Steps>
           <li>
-            Make sure the guest link is on: <Ui>Band</Ui> → <Ui>Members &amp; Sharing</Ui> → <Ui>Turn on guest link</Ui>.
+            Make sure the guest link is on: <Ui>Band</Ui> → <Ui>Members &amp; sharing</Ui> → <Ui>Turn on guest link</Ui>.
           </li>
           <li>Open the setlist, then <Ui>Setlist</Ui> → <Ui>Copy guest link</Ui>.</li>
           <li>Send them the link. It opens on that setlist.</li>

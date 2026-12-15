@@ -582,7 +582,7 @@ const ASK_EVERY_MS = 24 * 60 * 60 * 1000;
 export async function askOwnerForHours(req: CoreRequest): Promise<CoreResponse> {
   const band = await bandByLegacyId(req.params.bandId);
   const actor = req.actor!;
-  if (actor.userId === band.ownerUserId) throw new HttpError(400, 'You’re the Owner: add hours in Plan & Billing');
+  if (actor.userId === band.ownerUserId) throw new HttpError(400, 'You’re the Owner: add hours in Plan & billing');
   const row = await subscriptionRow(band.id);
   const ent = await entitlementFor(band);
   const compHours = ent.state === 'comp' ? ent.comp?.hours ?? null : null;
@@ -614,8 +614,8 @@ export async function askOwnerForHours(req: CoreRequest): Promise<CoreResponse> 
   const url = billingUrl(req, band);
   // On a free plan there's nothing to add to: the Owner chooses the Paid plan.
   const next = paying
-    ? `They requested an upgraded plan. You can add hours in Plan & Billing: each one is ${formatUsd(USAGE.perHourCents)} a month (${formatUsd(USAGE.afterCents)} past ${USAGE.breakAtHours} hours), starting at your next renewal.`
-    : `They requested an upgraded plan. Your free plan gives ${size}; for more room, choose the Paid plan in Plan & Billing.`;
+    ? `They requested an upgraded plan. You can add hours in Plan & billing: each one is ${formatUsd(USAGE.perHourCents)} a month (${formatUsd(USAGE.afterCents)} past ${USAGE.breakAtHours} hours), starting at your next renewal.`
+    : `They requested an upgraded plan. Your free plan gives ${size}; for more room, choose the Paid plan in Plan & billing.`;
   await audit(req, band, 'billing.ask_owner', { limit, seconds: Math.round(seconds) });
   const emailed = sendEmailLater({
     to: owner.email,

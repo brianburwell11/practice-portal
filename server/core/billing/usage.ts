@@ -257,13 +257,13 @@ async function warnNearLimit(bandId: string, row: SubscriptionRow, seconds: numb
       ? `${o.name} has used all ${hoursWord(limit)} of music on its plan, so no new songs can be added.`
       : `${o.name} has used ${musicLength(seconds)} of the ${hoursWord(limit)} of music on its plan.`
         + ' Once it’s full, no new songs can be added.',
-    `To make room, add hours in Plan & Billing (${usd(USAGE.perHourCents)} a month each, or ${usd(USAGE.afterCents)} past ${hoursWord(USAGE.breakAtHours)}), or delete songs the band no longer needs.`,
+    `To make room, add hours in Plan & billing (${usd(USAGE.perHourCents)} a month each, or ${usd(USAGE.afterCents)} past ${hoursWord(USAGE.breakAtHours)}), or delete songs the band no longer needs.`,
   ];
   sendEmailLater({
     to: o.email,
     subject: full ? `${o.name} is out of room for music` : `${o.name} is almost out of room for music`,
     text: `${lines.join('\n\n')}\n\n${o.link}`,
-    html: htmlEmail(lines.map(escapeHtml), { label: 'Open Plan & Billing', url: o.link }),
+    html: htmlEmail(lines.map(escapeHtml), { label: 'Open Plan & billing', url: o.link }),
   });
 }
 
@@ -276,13 +276,13 @@ async function emailHoursUp(bandId: string, row: SubscriptionRow, from: number, 
   const price = usd(usagePriceCents(to));
   const lines = [
     `${o.name} grew to ${to} hours of music (it was ${from}), so its plan renews on ${when} at ${price} a month, plus any sales tax.`,
-    'Deleting songs before then lowers it again. You can change how far it grows in Plan & Billing.',
+    'Deleting songs before then lowers it again. You can change how far it grows in Plan & billing.',
   ];
   sendEmailLater({
     to: o.email,
     subject: `${o.name}’s plan goes up to ${price} a month`,
     text: `${lines.join(' ')} ${o.link}`,
-    html: htmlEmail(lines.map(escapeHtml), { label: 'Open Plan & Billing', url: o.link }),
+    html: htmlEmail(lines.map(escapeHtml), { label: 'Open Plan & billing', url: o.link }),
   });
 }
 

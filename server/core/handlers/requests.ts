@@ -29,7 +29,7 @@ const recentRequests = new Map<string, number[]>();
 function rateLimitRequests(userId: string): void {
   const now = Date.now();
   const recent = (recentRequests.get(userId) ?? []).filter((t) => now - t < REQUEST_RATE.windowMs);
-  if (recent.length >= REQUEST_RATE.max) throw new HttpError(429, 'Too many requests in the last hour — try again later');
+  if (recent.length >= REQUEST_RATE.max) throw new HttpError(429, 'Too many requests in the last hour. Try again later.');
   recent.push(now);
   recentRequests.set(userId, recent);
 }
@@ -108,9 +108,9 @@ export async function requestAccess(req: CoreRequest): Promise<CoreResponse> {
   if (message && message.length > MESSAGE_MAX) throw new HttpError(400, `Keep the message to ${MESSAGE_MAX} characters`);
 
   const { member, request, canRequest, retryAt } = await standing(band, actor);
-  if (band.visibility !== 'private') throw new HttpError(400, 'This band is Public — no need to ask');
+  if (band.visibility !== 'private') throw new HttpError(400, 'This band is Public. No need to ask.');
   if (member) throw new HttpError(400, 'You’re already in this band');
-  if (request?.status === 'pending') throw new HttpError(409, 'You’ve already asked — the band hasn’t answered yet');
+  if (request?.status === 'pending') throw new HttpError(409, 'You’ve already asked. The band hasn’t answered yet.');
   if (!canRequest) throw new HttpError(429, `You can ask again after ${retryAt?.toDateString() ?? 'a while'}`);
   rateLimitRequests(actor.userId);
 
@@ -124,7 +124,7 @@ export async function requestAccess(req: CoreRequest): Promise<CoreResponse> {
     });
   } catch (err) {
     if (/access_request_one_pending/.test(String((err as { cause?: unknown })?.cause ?? err))) {
-      throw new HttpError(409, 'You’ve already asked — the band hasn’t answered yet');
+      throw new HttpError(409, 'You’ve already asked. The band hasn’t answered yet.');
     }
     throw err;
   }
@@ -146,7 +146,7 @@ export async function requestAccess(req: CoreRequest): Promise<CoreResponse> {
     text: [
       `${who} asked to join ${bandName} on Practice Portal.`,
       ...(note ? [`Their message:\n\n${note}`] : []),
-      `Approve or decline in Members & Sharing: ${url}`,
+      `Approve or decline in Members & sharing: ${url}`,
       'Reply to this email to write back to them.',
     ].join('\n\n'),
     html: htmlEmail([

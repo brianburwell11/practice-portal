@@ -6,7 +6,7 @@ import { StemsStep } from './steps/StemsStep';
 import { ReviewStep } from './steps/ReviewStep';
 import { confirmDiscard } from '../store/dialogStore';
 
-const stepLabels = ['Metadata', 'Stems & Groups', 'Review'];
+const stepLabels = ['Metadata', 'Stems & groups', 'Review'];
 
 export default function AddSongWizard() {
   // A new key starts a fresh wizard, for "Add another song".
@@ -50,7 +50,7 @@ function Wizard({ onAddAnother }: { onAddAnother: () => void }) {
     <div className="min-h-screen bg-page text-gray-100">
       {/* Header */}
       <header className="px-4 py-3 border-b border-gray-700 flex items-center justify-between">
-        <h1 className="text-lg font-semibold tracking-tight">Add Song</h1>
+        <h1 className="text-lg font-semibold tracking-tight">Add song</h1>
         <button
           onClick={leave}
           className="text-sm text-gray-400 hover:text-gray-200"

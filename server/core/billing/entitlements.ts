@@ -220,7 +220,7 @@ export async function requireRoom(band: BandRef, actor: Actor | undefined, kind:
 
   if (ent.state === 'unpaid' || (ent.state === 'free' && !(await claimFreeBand(band, now)))) {
     throw new LimitReached(isOwner
-      ? 'This band needs a plan before anything new can be added. Your other band is your Free Band Portal. Open Plan & Billing to pick a plan, or make this band your Free Band Portal instead.'
+      ? 'This band needs a plan before anything new can be added. Your other band is your Free Band Portal. Open Plan & billing to pick a plan, or make this band your Free Band Portal instead.'
       : `This band needs a plan before anything new can be added. ${ask}`, { code: 'unpaid' });
   }
 
@@ -246,8 +246,8 @@ export async function requireRoom(band: BandRef, actor: Actor | undefined, kind:
     if (limit !== null && (kind === 'song' ? seconds >= limit * 3600 : seconds > limit * 3600)) {
       throw new LimitReached(isOwner
         ? comped
-          ? `This band has used all ${hoursText(limit)} of music its free plan gives. Choose the Paid plan in Plan & Billing for more room, or delete a song.`
-          : `This band has used all ${hoursText(limit)} of music on its plan. Add hours in Plan & Billing, or delete a song, to add more.`
+          ? `This band has used all ${hoursText(limit)} of music its free plan gives. Choose the Paid plan in Plan & billing for more room, or delete a song.`
+          : `This band has used all ${hoursText(limit)} of music on its plan. Add hours in Plan & billing, or delete a song, to add more.`
         : 'This band is out of room for music. Request an upgraded plan from the band’s Owner.',
       { code: 'hours', limit, used: Math.round(seconds / 36) / 100, owner: isOwner });
     }
@@ -264,7 +264,7 @@ export async function requireRoom(band: BandRef, actor: Actor | undefined, kind:
     return;
   }
   const fix = isOwner
-    ? (ent.tierId === FREE_TIER ? 'Pick a plan in Plan & Billing to add more.' : 'Choose a bigger plan in Plan & Billing to add more.')
+    ? (ent.tierId === FREE_TIER ? 'Pick a plan in Plan & billing to add more.' : 'Choose a bigger plan in Plan & billing to add more.')
     : ask;
 
   if (kind === 'song' && tier.songs !== null) {

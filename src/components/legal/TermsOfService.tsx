@@ -52,11 +52,11 @@ export function TermsOfService() {
 
         <SubSection title="The Free plan">
           <p>A band on the Free plan can have up to 6 members, counting the Owner, and 5 songs. It needs no card and has no end date. It never turns into a paid plan on its own.</p>
-          <p>Each account can have one band on the Free plan, called its Free Band Portal. Any other band you own needs a paid plan, or a free period from us, before anything new can be added to it: songs, uploads or members. Everyone in it can still play everything that’s already there. You can choose which of your bands is your Free Band Portal on its Plan &amp; Billing page, at most once every 30 days.</p>
+          <p>Each account can have one band on the Free plan, called its Free Band Portal. Any other band you own needs a paid plan, or a free period from us, before anything new can be added to it: songs, uploads or members. Everyone in it can still play everything that’s already there. You can choose which of your bands is your Free Band Portal on its Plan &amp; billing page, at most once every 30 days.</p>
         </SubSection>
 
         <SubSection title="The Paid plan">
-          <p>Our Paid plan is priced by hours of music: the total length of a band’s songs, however many stems each one has. The Owner chooses how many hours the plan has. The price includes a first hour, and each further hour costs more, at the rates on the band’s Plan &amp; Billing page. A part of an hour of music counts as a whole one. Prices are in US dollars.</p>
+          <p>Our Paid plan is priced by hours of music: the total length of a band’s songs, however many stems each one has. The Owner chooses how many hours the plan has. The price includes a first hour, and each further hour costs more, at the rates on the band’s Plan &amp; billing page. A part of an hour of music counts as a whole one. Prices are in US dollars.</p>
           <p>The plan includes the whole band, up to 50 members as a fair-use limit; if your band needs more, email us. Guests never count as members. To keep storage fair, a band can keep up to about 2 GB of audio for each hour of music; if yours needs more, email us.</p>
           <p>A band can keep as much music as its plan’s hours. A band that has used them all keeps everything, but can’t add new songs until the Owner adds hours or songs are deleted. The Owner can instead let the plan grow automatically, up to a number of hours they choose.</p>
           <p>A free period we give a band may be on one of our sized plans, Starter, Standard or Pro, which hold a set amount of audio instead. The band keeps that plan’s limits until the free period ends.</p>
@@ -68,10 +68,10 @@ export function TermsOfService() {
         </SubSection>
 
         <SubSection title="Renewal and canceling">
-          <p>A paid plan renews automatically, every month or every year, whichever you chose, until you cancel. The Paid plan is monthly. Each renewal is charged to the card on file at the start of the new period. Before you pay, Plan &amp; Billing shows the price, how often the plan renews and how to cancel, and asks you to agree to it.</p>
+          <p>A paid plan renews automatically, every month or every year, whichever you chose, until you cancel. The Paid plan is monthly. Each renewal is charged to the card on file at the start of the new period. Before you pay, Plan &amp; billing shows the price, how often the plan renews and how to cancel, and asks you to agree to it.</p>
           <p>On the Paid plan, each renewal charges for the hours on the plan that day. Hours the Owner adds during a month can be used right away and are charged from the next renewal; nothing extra is charged before then. If the plan grows automatically, each renewal charges for the whole hours of music the band keeps that day, never fewer than the plan’s hours, and when they go up we email the Owner the new monthly price before the renewal that charges it.</p>
           <p>We’ll email you a reminder before a yearly plan renews.</p>
-          <p>You can cancel online at any time, without contacting us: open Plan &amp; Billing and choose Manage billing. Canceling stops the next renewal. The plan stays on until the end of the time you’ve paid for (see “Refunds” for yearly plans), and then the band moves to the Free plan.</p>
+          <p>You can cancel online at any time, without contacting us: open Plan &amp; billing and choose Manage billing. Canceling stops the next renewal. The plan stays on until the end of the time you’ve paid for (see “Refunds” for yearly plans), and then the band moves to the Free plan.</p>
         </SubSection>
 
         <SubSection title="Refunds">
@@ -91,7 +91,7 @@ export function TermsOfService() {
           {LOCKED_SONGS_TERMS ? (
             <>
               <p>When a paid plan or a free period ends, the band moves to the Free plan, or, if you already have a Free Band Portal, it can’t add anything new until it has a plan. The band keeps all its songs, but only as many as its plan covers stay playable: on the Free plan, 5 songs. The same goes for lowering a plan’s hours below the music the band keeps.</p>
-              <p>The Owner chooses which songs stay playable on the Plan &amp; Billing page. If they don’t, the most recently edited songs that fit stay playable. The rest lock: nobody can play or change a locked song, but the Owner can delete it or download it, one song at a time. Paying for the songs again unlocks them right away.</p>
+              <p>The Owner chooses which songs stay playable on the Plan &amp; billing page. If they don’t, the most recently edited songs that fit stay playable. The rest lock: nobody can play or change a locked song, but the Owner can delete it or download it, one song at a time. Paying for the songs again unlocks them right away.</p>
               <p>Songs lock one billing period after the plan ends or its hours go down, and everyone can play everything until then. This grace period is given once every 6 months, and only for music the band paid for. We’ll email the Owner when the band goes over, 7 days before the songs lock, and when they do. If a payment fails, or the band keeps more music than it paid for, there’s no grace period: the songs lock when the plan ends or at the next renewal.</p>
               <p>A song that stays locked for 12 months may be deleted, with its recordings. A band with no paid plan that nobody in the band has used for 12 months may be deleted, with everything in it, even if it fits the Free plan. Before either, we’ll email the Owner 60, 30 and 7 days ahead. Paying for the songs again, or choosing a plan, stops this; for a band, so does anyone in the band using it.</p>
             </>

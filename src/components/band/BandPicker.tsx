@@ -147,7 +147,7 @@ const FEATURES = [
   { title: 'Every part on its own fader', body: 'Solo the bass, drop the drums, or mute your own part and play along with the band.' },
   { title: 'Charts that follow the song', body: 'Sheet music and lyrics scroll in time, so you never lose your place.' },
   { title: 'Slow it down', body: 'Work through the hard bars at your own tempo, then bring it back up to speed.' },
-  { title: 'Set lists for the gig', body: 'Run the night in order, with every song ready to play.' },
+  { title: 'Setlists for the gig', body: 'Run the night in order, with every song ready to play.' },
 ];
 
 /** The signed-out home page: what Practice Portal is, and a way to sign up. */

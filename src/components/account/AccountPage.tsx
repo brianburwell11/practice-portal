@@ -68,7 +68,7 @@ export function AccountPage() {
           {owned.length > 0 ? (
             <p className="text-sm text-gray-400">
               You own {owned.map((b) => b.name).join(', ')}. Before you can delete your account, hand{' '}
-              {owned.length > 1 ? 'each band' : 'it'} to another member in Members &amp; Sharing, or delete{' '}
+              {owned.length > 1 ? 'each band' : 'it'} to another member in Members &amp; sharing, or delete{' '}
               {owned.length > 1 ? 'them' : 'it'}.
             </p>
           ) : (

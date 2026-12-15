@@ -73,7 +73,7 @@ export function DeleteBandModal({ band, onClose }: Props) {
   };
 
   return (
-    <Modal onClose={onClose} title="Delete Band" titleClassName="text-lg font-semibold text-red-400" dismissible={!deleting}>
+    <Modal onClose={onClose} title="Delete band" titleClassName="text-lg font-semibold text-red-400" dismissible={!deleting}>
       <div className="text-sm text-gray-300 space-y-2">
         <p>
           This will permanently delete the band{' '}
@@ -136,7 +136,7 @@ export function DeleteBandModal({ band, onClose }: Props) {
           disabled={!canDelete}
           className="px-4 py-2 bg-red-700 hover:bg-red-600 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium"
         >
-          {deleting ? 'Deleting...' : 'Delete Forever'}
+          {deleting ? 'Deleting...' : 'Delete forever'}
         </button>
       </div>
     </Modal>

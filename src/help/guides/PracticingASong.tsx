@@ -12,7 +12,7 @@ export default function PracticingASong() {
       <HelpSection title="Picking a song">
         <p>
           Choose a song from the menu at the top of the band’s page. The menu beside it switches between{' '}
-          <Ui>All Songs</Ui>, a setlist and a collection (see{' '}
+          <Ui>All songs</Ui>, a setlist and a collection (see{' '}
           <GuideLink slug="setlists">Setlists and collections</GuideLink>). In a setlist, <Ui>Previous</Ui> and{' '}
           <Ui>Next</Ui> step through its songs in order.
         </p>
@@ -79,7 +79,7 @@ export default function PracticingASong() {
             time. Click either one and type where to go.
           </li>
           <li>
-            <Ui>By section:</Ui> choose from <Ui>Jump to Section</Ui>.
+            <Ui>By section:</Ui> choose from <Ui>Jump to section</Ui>.
           </li>
         </Bullets>
         <p>

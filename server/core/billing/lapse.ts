@@ -183,7 +183,7 @@ function warningEmail(band: BandRow, s: DeletionSchedule, counts: { songs: numbe
   const until = 'Until then, nothing changes: the band keeps everything and can still play all of it.';
   return {
     subject: `${band.name} will be deleted on ${when}`,
-    text: `${band.name} will be deleted on ${when}, with its songs, setlists and recordings. ${why} ${keep} ${until} Plan & Billing: ${link}`,
+    text: `${band.name} will be deleted on ${when}, with its songs, setlists and recordings. ${why} ${keep} ${until} Plan & billing: ${link}`,
     html: htmlEmail([
       `<strong>${escapeHtml(band.name)}</strong> will be deleted on ${escapeHtml(when)}, with its songs, setlists and recordings.`,
       escapeHtml(why),

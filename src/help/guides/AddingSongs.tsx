@@ -65,7 +65,7 @@ export default function AddingSongs() {
 
       <HelpSection title="Step 3: Review and save">
         <p>
-          Check the summary and click <Ui>Save Song</Ui>. Each stem uploads and is then converted so it streams quickly.
+          Check the summary and click <Ui>Save song</Ui>. Each stem uploads and is then converted so it streams quickly.
           You’ll see each one go from Uploading to Done.
         </p>
         <Bullets>
@@ -75,7 +75,7 @@ export default function AddingSongs() {
           </li>
           <li>If a stem fails, click <Ui>Retry</Ui> next to it. Nothing is saved until every stem is done.</li>
           <li>
-            When it’s done, <Ui>Open Song</Ui> takes you to it, or <Ui>Add another song</Ui> starts again.
+            When it’s done, <Ui>Open song</Ui> takes you to it, or <Ui>Add another song</Ui> starts again.
           </li>
         </Bullets>
       </HelpSection>
@@ -85,9 +85,9 @@ export default function AddingSongs() {
         <Bullets>
           <li>change its title, artist, key, tags and link;</li>
           <li>replace or remove the sheet music;</li>
-          <li>rename, recolor, reorder or remove stems, or add one with <Ui>+ Add Stem</Ui>;</li>
+          <li>rename, recolor, reorder or remove stems, or add one with <Ui>+ Add stem</Ui>;</li>
           <li>change its groups and mixer order;</li>
-          <li>add <Ui>Nav Links</Ui>: links everyone finds in the <Ui>Song</Ui> menu while the song is open, like a chart or a recording;</li>
+          <li>add <Ui>Nav links</Ui>: links everyone finds in the <Ui>Song</Ui> menu while the song is open, like a chart or a recording;</li>
           <li>add up to four YouTube videos, which play in sync with the song.</li>
         </Bullets>
         <p>
@@ -101,7 +101,7 @@ export default function AddingSongs() {
 
       <HelpSection title="Aligning stems">
         <p>
-          If a stem starts a little early or late compared with the others, open the song’s <Ui>Edit Song</Ui> page and
+          If a stem starts a little early or late compared with the others, open the song’s <Ui>Edit song</Ui> page and
           click <Ui>Align stems</Ui>. Drag a stem into place, or type how many milliseconds to shift it. Select a stem and
           use the arrow keys to nudge it: <Key>←</Key> <Key>→</Key> move it 1 ms, add <Key>Shift</Key> for 10 ms or{' '}
           <Key>Alt</Key> for 100 ms. Mute, solo and the volume slider on each stem help you hear it against the others;

@@ -43,7 +43,7 @@ export function rateLimitInvites(userId: string): void {
   const now = Date.now();
   const recent = (recentInvites.get(userId) ?? []).filter((t) => now - t < INVITE_RATE.windowMs);
   if (recent.length >= INVITE_RATE.max) {
-    throw new HttpError(429, 'Too many links in the last hour — try again later');
+    throw new HttpError(429, 'Too many links in the last hour. Try again later.');
   }
   recent.push(now);
   recentInvites.set(userId, recent);
@@ -139,7 +139,7 @@ export async function removeMember(req: CoreRequest): Promise<CoreResponse> {
   if (!req.actor) throw new HttpError(401, 'Sign in required');
   const targetId = req.params.userId;
   if (targetId === band.ownerUserId) {
-    throw new HttpError(400, 'The Owner can’t be removed — transfer ownership first');
+    throw new HttpError(400, 'The Owner can’t be removed. Transfer ownership first.');
   }
 
   const leaving = targetId === req.actor.userId;
@@ -333,7 +333,7 @@ export async function acceptInvite(req: CoreRequest): Promise<CoreResponse> {
     const status = inviteStatus(invite);
     if (status !== 'valid') {
       throw new HttpError(410, {
-        expired: 'This invite has expired — ask for a new link',
+        expired: 'This invite has expired. Ask for a new link.',
         used: 'This invite has already been used',
         revoked: 'This invite was cancelled',
       }[status]);

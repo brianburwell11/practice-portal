@@ -22,7 +22,7 @@ export function StemProgress({ stems, onRetry, retrying = false }: {
   return (
     <div className="space-y-2">
       <p className="text-sm text-gray-400">
-        {done === stems.length ? 'All stems ready.' : `Preparing stems — ${done} of ${stems.length} ready. Keep this page open.`}
+        {done === stems.length ? 'All stems ready.' : `Preparing stems: ${done} of ${stems.length} ready. Keep this page open.`}
       </p>
       <ul className="space-y-2">
         {stems.map((s) => {

@@ -339,7 +339,7 @@ describe('asking the Owner for hours', () => {
     });
     expect((await ask('editor')).status).toBe(200);
     expect(sent[0].text).toContain('used all 3 hours of music');
-    expect(sent[0].text).toContain('Your free plan gives 3 hours; for more room, choose the Paid plan in Plan & Billing.');
+    expect(sent[0].text).toContain('Your free plan gives 3 hours; for more room, choose the Paid plan in Plan & billing.');
     expect(sent[0].text).not.toContain('next renewal');
   });
 });
