@@ -1,5 +1,5 @@
 """
-The downloadable icon and logo PNGs on the docs site's color palette page.
+The downloadable icon and logo PNGs on the docs site's brand guidelines page.
 
     python3 brand/make_downloads.py
 

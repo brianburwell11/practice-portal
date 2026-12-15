@@ -16,6 +16,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // https://astro.build/config
 export default defineConfig({
 	site: 'https://example.com',
+	// The brand guidelines began as the color palette page.
+	redirects: { '/docs/color-palette': '/docs/brand-guidelines/' },
 	integrations: [mdx(), sitemap(), react()],
 	markdown: {
 		// Astro 7's default Markdown processor is Sätteri; math needs the

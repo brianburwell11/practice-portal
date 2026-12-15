@@ -1,0 +1,247 @@
+---
+title: "Practice Portal Brand Guidelines"
+description: "The name, logo, colors, type and voice of Practice Portal, with files to download and text to copy."
+pubDate: "Dec 15 2026"
+tags: ["brand", "design", "logo", "color", "writing", "reference"]
+---
+
+import '@fontsource/hanken-grotesk/latin-700.css';
+import { BrandDownloads } from '../../components/react/BrandDownloads';
+import { Corners, Descriptions, LogoSpacing, TypeScale } from '../../components/react/BrandGuide';
+import { PaletteInUse, PaletteSwatches, PairChecker } from '../../components/react/ColorPalette';
+
+How Practice Portal looks and sounds. Use this when you make a page, an email, a post or a poster.
+
+- [What we are](#what-we-are): the name, and how to describe it
+- [Logo](#logo): downloads, spacing and what not to do
+- [Color](#color): which to use, and swatches to copy
+- [Type](#type): fonts and sizes
+- [Writing](#writing): how we sound, and the words we use
+- [Interface](#interface): corners, buttons, icons and motion
+- [Band pages](#band-pages): where the band's look takes over
+
+## What we are
+
+Practice Portal helps a band's musicians learn their parts between rehearsals. The logo is an open door with sound coming through it.
+
+### The name
+
+- Write **Practice Portal**: two words, both capitalized.
+- Don't shorten it to "Portal" or "PP", and don't add "the" in front.
+- A band's page is named for the band: "Sooza Brass Band's Practice Portal".
+- The address is `practiceportal.app`, with no "www".
+
+### How to describe it
+
+Copy whichever length fits.
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <Descriptions client:load />
+</div>
+
+## Logo
+
+The **icon** is the door alone. The **logo** is the door with the name. Use the logo where people may not know us yet, and the icon where space is tight or the name is already nearby.
+
+### Download
+
+Every file is a PNG. Select a size to download it. Sizes are the width in pixels.
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <BrandDownloads />
+</div>
+
+### Spacing and size
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <LogoSpacing />
+</div>
+
+### Keep it as it is
+
+- Don't recolor the door or flatten its gradient to one color.
+- Don't stretch, tilt or crop it.
+- Don't add a shadow, glow or outline.
+- Don't retype the name in another font.
+- Don't put it on a busy photo. Use a navy or white version instead.
+
+## Color
+
+The colors come from the logo: an indigo doorway, a midnight background, and warm light coming through.
+
+### Which color do I use?
+
+| I need a color for | Use | Class |
+|---|---|---|
+| The main button | Indigo 600, white text | `bg-blue-600` |
+| That button, hovered | Indigo 500 | `hover:bg-blue-500` |
+| Any other button | Midnight 700 | `bg-gray-700` |
+| A link | Indigo 400 | `text-blue-400` |
+| The page | Page | `bg-page` |
+| A panel or menu | Midnight 900 | `bg-gray-900` |
+| A card or text field | Midnight 800 | `bg-gray-800` |
+| A border | Midnight 700 | `border-gray-700` |
+| A heading | Midnight 100 | `text-gray-100` |
+| Regular text | Midnight 200 or 300 | `text-gray-300` |
+| Less important text | Midnight 400 | `text-gray-400` |
+| A hint or small label | Midnight 500 | `text-gray-500` |
+| An error or a delete button | Red | `text-red-400`, `bg-red-600` |
+| A warning | Amber | `text-amber-300` |
+| Something that worked | Green | `text-emerald-300` |
+
+Here they are together:
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <PaletteInUse client:load />
+</div>
+
+### Copy a color
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <PaletteSwatches client:load />
+</div>
+
+For text or borders, swap `bg-` for `text-` or `border-`. The classes say blue and gray because those are Tailwind's names. A band page swaps in its own colors under the same names, so one button works everywhere.
+
+### Check a pair
+
+Text needs a contrast of at least 4.5 to 1. Large text and icons need 3 to 1.
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <PairChecker client:load />
+</div>
+
+### Color rules
+
+1. **One main button per screen.** If everything is indigo, nothing stands out.
+2. **Keep the warm colors out of the controls.** Coral and orange look too much like errors and warnings.
+3. **Never rely on color alone.** Pair red, amber and green with words or an icon.
+
+## Type
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <TypeScale />
+</div>
+
+- **In the app**, text uses the device's own font. It loads instantly and looks at home on every phone and laptop.
+- **In these docs**, text is Atkinson Hyperlegible, which is made to be easy to read.
+- **On posters and slides**, use Hanken Grotesk for headings. It's free on Google Fonts.
+- Use size and weight to show what matters. Avoid all capitals, except for very small section labels.
+
+## Writing
+
+We sound like a bandmate who knows the gear: clear, calm and brief.
+
+### Say what happened, then what to do
+
+| We write | Not |
+|---|---|
+| Couldn't read one of these files as audio. Try exporting it again as WAV or MP3. | Error: invalid file format. |
+| Your last payment didn't go through | Payment failure |
+| You're not in a band yet. Ask someone in your band for an invite link, or start your own. | No bands found. |
+| There's nothing at this address. Check the link, or start from the home page. | 404: Not found |
+
+### Say what a button does
+
+| We write | Not |
+|---|---|
+| Reset link | OK |
+| Invite your band | Submit |
+| Get room for more songs | Upgrade now! |
+| Not now | No thanks, I don't want to practice |
+
+### Be honest about what can't be undone
+
+Say who it affects and what they lose, before they press the button.
+
+> **Reset the guest link?** Everyone with the current link loses access, and you'll need to send the new one.
+
+### Talk about music, not software
+
+| We write | Not |
+|---|---|
+| Solo the bass, drop the drums, or mute your own part and play along with the band. | Control individual audio channels. |
+| Work through the hard bars at your own tempo, then bring it back up to speed. | Adjustable playback rate with pitch correction. |
+
+### The details
+
+- Talk to the reader as "you". Contractions are good.
+- Use American spelling: practice, color, organize.
+- No em dashes. Use a period or a comma.
+- Only use a comma where the sentence needs one.
+- Capitalize only the first word of titles and buttons: "Members & sharing".
+- Use curly quotes and apostrophes in the app: ’ “ ”.
+- Save exclamation points for real news, like "Song added!"
+- No emoji in the app or in emails. The one exception is the 🎶 that marks an instrumental in the lyrics editor.
+
+### Words we use
+
+| Use | For | Not |
+|---|---|---|
+| stem | One audio file in a song | track, channel |
+| part | What one musician plays | voice, line |
+| beat map | Where a song's beats and sections fall | TapMap, tempo map |
+| setlist | The songs for a gig, in order | set list, playlist |
+| sheet music | Notation on a staff | score, PDF |
+| chords | The chord symbols over a song | changes, lead sheet |
+| charts | Sheet music, chords and lyrics together | documents, files |
+| member, bandmate | Anyone in the band | user |
+| Owner, Manager, Contributor, Member, Guest | Roles, always capitalized | admin, editor |
+| guest link | The link that lets someone play along without an account | share URL |
+
+## Interface
+
+### Corners
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <Corners />
+</div>
+
+### Buttons, icons and depth
+
+- **Buttons:** one indigo button for the main action. Others are gray. Red is only for deleting or taking something away.
+- **Icons:** simple outlines with rounded ends and even lines. No emoji as icons.
+- **Depth:** panels are a lighter navy than what's behind them, with a thin border. Only things that float, like menus and dialogs, get a shadow.
+
+### Motion
+
+- Move things only to show what changed or where it came from.
+- Keep it under about a third of a second, quick at the start and soft at the end.
+- If someone has Reduce Motion turned on, fade instead.
+
+## Band pages
+
+A band's page belongs to the band. It shows the band's name, logo, background and accent color, and ours stay out of the way.
+
+- The portal's colors appear only in dialogs and menus that open over the page.
+- Never use a fixed portal color on a band page. The classes above switch to the band's colors by themselves.
+- Bands can pick any color, so check new designs on a light band, a dark band and a bright one.
+
+## For developers
+
+### Changing a color
+
+Edit `src/palette.css`. The app, the docs and the swatches on this page all read from it. Then:
+
+- Update `DESIGN.md`, which lists the same values for design tools.
+- If you change the page color or Indigo 500, update `DEFAULT_PAGE_BG` or `PORTAL_ACCENT` in `src/utils/bandTheme.ts`.
+- If you change Indigo 600, update the email button in `server/core/email.ts`.
+- Run `npm test`. It fails if text gets too faint, or if the page color or Indigo 500 no longer matches the code.
+
+### Changing the logo
+
+Run `python3 brand/make_downloads.py` to remake every file above from the artwork in `brand/`.
+
+### What changed in December 2026
+
+We went through the colors used in the app, its emails and the docs.
+
+| Before | Now |
+|---|---|
+| The logo was indigo, but buttons and links were Tailwind's standard blue. | Main buttons are the logo's exact indigo, `#4a31f5`. |
+| The docs had their own purple and gold. | The docs and the app share one palette file. |
+| The gray for hints and labels was too faint for small type, between 3 and 4 to 1. | It is at least 4.5 to 1 on the page, panels and cards. |
+| Eleven buttons had light gray labels that fell just short when hovered. | Their labels are white and pass. |
+| Email buttons were blue. | They are indigo. |
+
+**Bands kept their colors.** We compared 15,625 combinations of background and accent before and after, and every color matched. A new band now starts with indigo instead of blue until it picks its own.

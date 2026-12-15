@@ -45,7 +45,7 @@ components:
 
 # Design System: Practice Portal
 
-This file covers color only. The values live in `src/palette.css`, which the app and the docs site both import. Change them there first, then here. The docs site has a page with copyable swatches: `/docs/color-palette/`.
+This file covers color only. The values live in `src/palette.css`, which the app and the docs site both import. Change them there first, then here. The brand guidelines on the docs site (`/docs/brand-guidelines/`) have copyable swatches, plus the rules for the name, logo, type and writing.
 
 ## Colors
 

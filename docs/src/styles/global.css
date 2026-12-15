@@ -1,5 +1,5 @@
 /* The docs' names for the portal's palette (src/palette.css in the main app,
-   brought in by tailwind.css). See /docs/color-palette/. */
+   brought in by tailwind.css). See /docs/brand-guidelines/. */
 :root {
 	--bg-primary: var(--color-page);
 	--bg-secondary: var(--color-gray-900);
@@ -64,6 +64,7 @@ a:hover { color: var(--accent-hover); text-decoration: underline; text-underline
 
 p { margin-bottom: 1em; }
 .prose p { margin-bottom: 1.5em; }
+.prose blockquote p:last-child { margin-bottom: 0; }
 /* Tailwind's reset takes list markers away; articles want them back. */
 .prose > ul:not([class]), .prose > ul:not([class]) ul:not([class]) { list-style: disc; padding-left: 1.4em; }
 .prose > ol, .prose > ul:not([class]) ol { list-style: decimal; padding-left: 1.6em; }
