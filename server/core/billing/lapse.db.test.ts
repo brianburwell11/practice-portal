@@ -11,7 +11,7 @@ import { citext } from '@electric-sql/pglite/contrib/citext';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as schema from '../../db/schema';
 
 const pg = await PGlite.create({ extensions: { citext } });
@@ -259,7 +259,7 @@ describe('never touched', () => {
     await untouched(b);
   });
 
-  it('a band within the Free limits', async () => {
+  it('a band within the Free limits, while locked songs are off', async () => {
     await untouched(await lapsedBand({ songs: 5 }));
   });
 
@@ -274,6 +274,31 @@ describe('never touched', () => {
     delete process.env.LAPSED_BAND_DELETION;
     delete process.env.BILLING;
     await untouched(b);
+  });
+});
+
+describe('with locked songs on (docs: locked-songs-plan)', () => {
+  beforeEach(() => { process.env.LOCKED_SONGS = 'on'; });
+  afterEach(() => { delete process.env.LOCKED_SONGS; });
+
+  it('deletes an unused band within the Free limits too, with copy that doesn’t offer fitting Free', async () => {
+    const b = await lapsedBand({ songs: 2 });
+    expect((await sweepLapsedBands(at(0))).emailed).toBe(1);
+    expect(sent[0].text).toMatch(/It has no paid plan, and nobody has opened it since/);
+    expect(sent[0].text).toMatch(/To keep it, pick a plan or just open the band before then/);
+    expect(sent[0].text).not.toMatch(/delete songs/);
+    await sweepLapsedBands(at(30));
+    await sweepLapsedBands(at(53));
+    expect((await sweepLapsedBands(at(60))).deleted).toBe(1);
+    expect((await bandRow(b.id))).toBeUndefined();
+  });
+
+  it('still leaves a band with a plan or a comp alone', async () => {
+    const paid = await lapsedBand({ songs: 2 });
+    await testDb.insert(schema.bandSubscription).values({ bandId: paid.id, stripeCustomerId: 'cus_lk', status: 'active', tierId: 2 });
+    const comped = await lapsedBand({ songs: 2 });
+    await testDb.insert(schema.bandComp).values({ bandId: comped.id, tierId: 2, startsAt: new Date(at(-10)), endsAt: new Date(at(500)), reason: 'partner' });
+    expect(await sweepLapsedBands(at(0))).toMatchObject({ emailed: 0 });
   });
 });
 

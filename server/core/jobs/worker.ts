@@ -24,6 +24,7 @@ import { addStorage } from '../billing/entitlements';
 import { sendCompReminders } from '../billing/comps';
 import { sweepLapsedBands } from '../billing/lapse';
 import { sweepLockSchedules } from '../billing/allowance';
+import { sweepLockedSongs } from '../billing/lockedSongDeletion';
 
 type Job = typeof schema.job.$inferSelect;
 
@@ -233,8 +234,13 @@ async function sweep(): Promise<void> {
       console.log(`[worker] sweep: lapsed bands, ${lapsed.emailed} warning email(s), ${lapsed.deleted} deleted, ${lapsed.reset} back in use`);
     }
     const locks = await sweepLockSchedules().catch((err) => { console.error('[worker] lock schedules failed:', err); return null; });
-    if (locks && (locks.scheduled || locks.cleared)) {
-      console.log(`[worker] sweep: locked songs, ${locks.scheduled} band(s) newly over their allowance, ${locks.cleared} back within it`);
+    if (locks && (locks.scheduled || locks.cleared || locks.locked || locks.unlocked)) {
+      console.log(`[worker] sweep: locked songs, ${locks.scheduled} band(s) newly over their allowance, ${locks.cleared} back within it, ${locks.locked} song(s) locked, ${locks.unlocked} unlocked`);
+    }
+    const lockedDeletes = await sweepLockedSongs().catch((err) => { console.error('[worker] locked song deletion failed:', err); return null; });
+    if (lockedDeletes?.deleted) clearCache();
+    if (lockedDeletes && (lockedDeletes.emailed || lockedDeletes.deleted)) {
+      console.log(`[worker] sweep: locked songs, ${lockedDeletes.emailed} deletion warning email(s), ${lockedDeletes.deleted} song(s) deleted`);
     }
     const events = await sweepStripeEvents();
     if (events) console.log(`[worker] sweep: ${events} Stripe event id(s) past 30 days`);

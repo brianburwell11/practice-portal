@@ -103,7 +103,7 @@ interface Locks {
   target: { hours: number | null; songs: number | null };
   /** When the picks may change again, or null for now. */
   picksChangeableAt: string | null;
-  songs: { id: string; title: string; artist: string; seconds: number; kept: boolean; locked: boolean; files?: string[] }[];
+  songs: { id: string; title: string; artist: string; seconds: number; kept: boolean; locked: boolean; files?: string[]; deleteAt?: string | null }[];
 }
 
 /** Lowering the plan below the music kept: what the server says will happen, to confirm. */
@@ -497,9 +497,18 @@ export function BillingPage() {
     <section role="alert" className="space-y-3 rounded-xl border border-red-900/60 bg-red-950/20 px-5 py-4">
       <div className="font-medium text-red-300">This band will be deleted on {longDate(billing.deletion.deletesAt)}</div>
       <p className="text-sm text-gray-300 max-w-prose">
-        It holds more {overList(billing.deletion.over)} than the Free plan allows, and nobody has opened it
-        since {longDate(billing.deletion.lastActiveAt)}. Pick a plan, get back within the Free limits, or just use it
-        to keep it.
+        {billing.locking || billing.deletion.over.length === 0 ? (
+          <>
+            It has no paid plan, and nobody has opened it since {longDate(billing.deletion.lastActiveAt)}. Pick a plan,
+            or just use it, to keep it.
+          </>
+        ) : (
+          <>
+            It holds more {overList(billing.deletion.over)} than the Free plan allows, and nobody has opened it
+            since {longDate(billing.deletion.lastActiveAt)}. Pick a plan, get back within the Free limits, or just use it
+            to keep it.
+          </>
+        )}
       </p>
       {/* A band that needs a plan already has this button in its own box. */}
       {offer && billing.plan.state !== 'unpaid' && (
@@ -1259,6 +1268,7 @@ function KeptPicker({ locks, busy, onSave }: { locks: Locks; busy: boolean; onSa
                 <Check checked={picked.has(s.id)} onChange={(on) => toggle(s.id, on)}>
                   <span className="text-gray-100">{s.title}</span>
                   {s.artist && <span className="text-gray-400"> · {s.artist}</span>}
+                  {s.deleteAt && <span className="block text-xs text-red-300">Deleted on {longDate(s.deleteAt)} unless kept</span>}
                 </Check>
               </fieldset>
               <span className="flex shrink-0 items-center gap-1.5 text-xs text-gray-400 tabular-nums">

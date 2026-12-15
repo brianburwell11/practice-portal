@@ -16,5 +16,7 @@ ALTER TABLE "band" ADD COLUMN "picks_changed_at" timestamp with time zone;--> st
 ALTER TABLE "band" ADD COLUMN "lock_notice" text;--> statement-breakpoint
 ALTER TABLE "song" ADD COLUMN "kept" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "song" ADD COLUMN "locked_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "song" ADD COLUMN "delete_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "song" ADD COLUMN "delete_notified" smallint;--> statement-breakpoint
 ALTER TABLE "band_paid_period" ADD CONSTRAINT "band_paid_period_band_id_band_id_fk" FOREIGN KEY ("band_id") REFERENCES "public"."band"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "band_paid_period_band_idx" ON "band_paid_period" USING btree ("band_id","period_end");

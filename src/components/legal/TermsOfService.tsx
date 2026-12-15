@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { TERMS_EFFECTIVE } from '../../config/legal';
+import { LOCKED_SONGS_TERMS, TERMS_EFFECTIVE } from '../../config/legal';
 import { LegalPage, Mail, Section, SubSection } from './LegalPage';
 
 const CONTACT = 'legal@practiceportal.app';
@@ -88,8 +88,19 @@ export function TermsOfService() {
         </SubSection>
 
         <SubSection title="When a plan ends">
-          <p>When a paid plan or a free period ends, the band moves to the Free plan, or, if you already have a Free Band Portal, it can’t add anything new until it has a plan. Nothing is deleted, and everyone can still play everything. If the band holds more than the Free plan allows, it can’t add more until it’s back under the Free limits or has a plan.</p>
-          <p>A band with no plan that holds more than the Free plan allows, and that nobody in the band has used for 12 months, may be deleted, with everything in it. We’ll email its Owner 60, 30 and 7 days before. Choosing a plan, getting the band under the Free limits, or anyone in the band using it stops this.</p>
+          {LOCKED_SONGS_TERMS ? (
+            <>
+              <p>When a paid plan or a free period ends, the band moves to the Free plan, or, if you already have a Free Band Portal, it can’t add anything new until it has a plan. The band keeps all its songs, but only as many as its plan covers stay playable: on the Free plan, 5 songs. The same goes for lowering a plan’s hours below the music the band keeps.</p>
+              <p>The Owner chooses which songs stay playable on the Plan &amp; Billing page. If they don’t, the most recently edited songs that fit stay playable. The rest lock: nobody can play or change a locked song, but the Owner can delete it or download it, one song at a time. Paying for the songs again unlocks them right away.</p>
+              <p>Songs lock one billing period after the plan ends or its hours go down, and everyone can play everything until then. This grace period is given once every 6 months, and only for music the band paid for. We’ll email the Owner when the band goes over, 7 days before the songs lock, and when they do. If a payment fails, or the band keeps more music than it paid for, there’s no grace period: the songs lock when the plan ends or at the next renewal.</p>
+              <p>A song that stays locked for 12 months may be deleted, with its recordings. A band with no paid plan that nobody in the band has used for 12 months may be deleted, with everything in it, even if it fits the Free plan. Before either, we’ll email the Owner 60, 30 and 7 days ahead. Paying for the songs again, or choosing a plan, stops this; for a band, so does anyone in the band using it.</p>
+            </>
+          ) : (
+            <>
+              <p>When a paid plan or a free period ends, the band moves to the Free plan, or, if you already have a Free Band Portal, it can’t add anything new until it has a plan. Nothing is deleted, and everyone can still play everything. If the band holds more than the Free plan allows, it can’t add more until it’s back under the Free limits or has a plan.</p>
+              <p>A band with no plan that holds more than the Free plan allows, and that nobody in the band has used for 12 months, may be deleted, with everything in it. We’ll email its Owner 60, 30 and 7 days before. Choosing a plan, getting the band under the Free limits, or anyone in the band using it stops this.</p>
+            </>
+          )}
         </SubSection>
 
         <SubSection title="Handing a band over">

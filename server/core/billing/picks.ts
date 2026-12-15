@@ -79,7 +79,7 @@ const seconds = sql<number>`case when jsonb_typeof(${schema.song.config}->'durat
 export async function bandSongs(bandId: string) {
   const rows = await db().select({
     id: schema.song.id, title: schema.song.title, artist: schema.song.artist, seconds,
-    kept: schema.song.kept, lockedAt: schema.song.lockedAt, updatedAt: schema.song.updatedAt,
+    kept: schema.song.kept, lockedAt: schema.song.lockedAt, deleteAt: schema.song.deleteAt, updatedAt: schema.song.updatedAt,
   }).from(schema.song)
     .where(and(eq(schema.song.bandId, bandId), isNull(schema.song.deletedAt)))
     .orderBy(desc(schema.song.updatedAt));
@@ -125,7 +125,7 @@ export async function applyLocks(
 ): Promise<{ locked: number; unlocked: number }> {
   const songs = and(eq(schema.song.bandId, band.id), isNull(schema.song.deletedAt));
   if (!band.lockAt || band.lockAt.getTime() > now.getTime()) {
-    const unlocked = await db().update(schema.song).set({ lockedAt: null })
+    const unlocked = await db().update(schema.song).set({ lockedAt: null, deleteAt: null, deleteNotified: null })
       .where(and(songs, isNotNull(schema.song.lockedAt))).returning({ id: schema.song.id });
     if (unlocked.length) clearCache();
     return { locked: 0, unlocked: unlocked.length };
@@ -136,7 +136,7 @@ export async function applyLocks(
   if (!anyKept) await fillDefaultPicks(band, facts);
   const locked = await db().update(schema.song).set({ lockedAt: now })
     .where(and(songs, eq(schema.song.kept, false), isNull(schema.song.lockedAt))).returning({ id: schema.song.id });
-  const unlocked = await db().update(schema.song).set({ lockedAt: null })
+  const unlocked = await db().update(schema.song).set({ lockedAt: null, deleteAt: null, deleteNotified: null })
     .where(and(songs, eq(schema.song.kept, true), isNotNull(schema.song.lockedAt))).returning({ id: schema.song.id });
   // The song lists and the media gate are cached for 30 seconds: show the change now.
   if (locked.length || unlocked.length) clearCache();
@@ -182,7 +182,7 @@ export interface LocksView {
   target: { hours: number | null; songs: number | null };
   /** When the picks may next change, or null for now. */
   picksChangeableAt: Date | null;
-  songs: { id: string; title: string; artist: string; seconds: number; kept: boolean; locked: boolean; files?: string[] }[];
+  songs: { id: string; title: string; artist: string; seconds: number; kept: boolean; locked: boolean; files?: string[]; deleteAt?: Date | null }[];
 }
 
 /**
@@ -205,7 +205,7 @@ export async function locksView(bandId: string, now = new Date()): Promise<Locks
     picksChangeableAt: picksChangeableAt(band, now),
     songs: await Promise.all(songs.map(async (s) => ({
       id: s.id, title: s.title, artist: s.artist, seconds: s.seconds, kept: s.kept, locked: !!s.lockedAt,
-      ...(s.lockedAt ? { files: await downloadUrls(s.id) } : {}),
+      ...(s.lockedAt ? { files: await downloadUrls(s.id), deleteAt: s.deleteAt } : {}),
     }))),
   };
 }

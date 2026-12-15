@@ -1,6 +1,6 @@
 /**
  * Deleting lapsed bands (Decision 4, Phase 5b). A band with no plan and no
- * comp, over the Free limits, and unused for 12 months is deleted, through
+ * comp, unused for 12 months, is deleted, through
  * the same `band.delete` route the Owner's own delete takes (its R2 files,
  * its subscription and its audit row all go the normal way), audited as the
  * system.
@@ -58,6 +58,11 @@ type BandRow = typeof schema.band.$inferSelect;
 
 const free = TIERS[FREE_TIER];
 
+/** Whether an unused band within the Free limits is deleted too: once locked songs are on. */
+function fitsFreeCounts(): boolean {
+  return process.env.LOCKED_SONGS === 'on';
+}
+
 /** What a band holds beyond the Free limits, with the counts. */
 export async function overFree(band: Pick<BandRow, 'id' | 'storageBytes'>): Promise<{ over: OverKind[]; songs: number; members: number }> {
   const [songs, members] = await Promise.all([songCount(band.id, { includeLocked: true }), memberCount(band.id)]);
@@ -103,7 +108,9 @@ async function evaluate(band: BandRow, lastActiveAt: Date, now: number): Promise
   if (!owner || owner.deletedAt) return none;
   if (!(await hasNoPlan(band, now))) return none;
   const { over, songs, members } = await overFree(band);
-  if (!over.length) return none;
+  // With locked songs on (docs: locked-songs-plan), fitting the Free plan no
+  // longer saves an unused band; before that, only a band over it goes.
+  if (!over.length && !fitsFreeCounts()) return none;
   const deletesAt = band.lapseDeletesAt ?? new Date(Math.max(natural.getTime(), now + first));
   return { schedule: { deletesAt, lastActiveAt, over, notified: band.lapseNotified }, counts: { songs, members } };
 }
@@ -166,8 +173,13 @@ function warningEmail(band: BandRow, s: DeletionSchedule, counts: { songs: numbe
     holds.push(`more audio than the Free plan’s ${Math.round(free.storageBytes / MB)} MB`);
     fixes.push(`delete recordings until it uses ${Math.round(free.storageBytes / MB)} MB or less`);
   }
-  const why = `It has no plan, it has ${holds.join('; it has ')}, and nobody has opened it since ${since}.`;
-  const keep = `To keep it, do any one of these before then: pick a plan, ${fixes.join(', or ')}, or just open the band. Opening it, or anyone in it playing a song, counts as using it and starts the year over.`;
+  // Once fitting the Free plan no longer saves it, only a plan or using the band does.
+  const why = fitsFreeCounts() || !holds.length
+    ? `It has no paid plan, and nobody has opened it since ${since}.`
+    : `It has no plan, it has ${holds.join('; it has ')}, and nobody has opened it since ${since}.`;
+  const keep = fitsFreeCounts() || !fixes.length
+    ? 'To keep it, pick a plan or just open the band before then. Opening it, or anyone in it playing a song, counts as using it and starts the year over.'
+    : `To keep it, do any one of these before then: pick a plan, ${fixes.join(', or ')}, or just open the band. Opening it, or anyone in it playing a song, counts as using it and starts the year over.`;
   const until = 'Until then, nothing changes: the band keeps everything and can still play all of it.';
   return {
     subject: `${band.name} will be deleted on ${when}`,
@@ -266,7 +278,7 @@ export async function sweepLapsedBands(now = Date.now(), maxDeletes = MAX_LAPSE_
           console.error(`[lapse] ${band.slug} (${band.id}) is still here after its delete`);
           continue;
         }
-        console.log(`[lapse] deleted ${band.slug} (${band.id}): no plan, over the Free limits (${schedule.over.join(', ')}), unused since ${lastActiveAt.toISOString()}`);
+        console.log(`[lapse] deleted ${band.slug} (${band.id}): no plan${schedule.over.length ? `, over the Free limits (${schedule.over.join(', ')})` : ''}, unused since ${lastActiveAt.toISOString()}`);
         result.deleted++;
       }
     } catch (err) {

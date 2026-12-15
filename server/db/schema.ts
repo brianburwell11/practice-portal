@@ -260,6 +260,10 @@ export const song = pgTable('song', {
   kept: boolean('kept').notNull().default(false),
   /** When the song locked: no audio until the band pays for it again. Null while playable. */
   lockedAt: timestamp('locked_at', { withTimezone: true }),
+  /** A locked song's deletion date, set with the first warning email (60 days ahead at least). Null otherwise. */
+  deleteAt: timestamp('delete_at', { withTimezone: true }),
+  /** The last deletion warning emailed for it (60, 30, 7 days), or null before the first. */
+  deleteNotified: smallint('delete_notified'),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),

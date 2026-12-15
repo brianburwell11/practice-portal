@@ -9,3 +9,11 @@
  */
 export const TERMS_VERSION = '2026-12-10';
 export const TERMS_EFFECTIVE = 'December 10, 2026';
+
+/**
+ * Locked songs (docs: locked-songs-plan): the Terms' "When a plan ends" in
+ * the new rules. Off until `LOCKED_SONGS=on` (Phase 6), when this turns on
+ * together with a new TERMS_VERSION and TERMS_EFFECTIVE, so the published
+ * Terms never describe rules that aren't running.
+ */
+export const LOCKED_SONGS_TERMS = false;
