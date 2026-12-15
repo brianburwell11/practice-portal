@@ -5,7 +5,7 @@ pubDate: "Dec 10 2026"
 tags: ["server", "billing", "plan"]
 ---
 
-**Status: Phases 1 to 5 built (Dec 14 2026), behind `LOCKED_SONGS=off`; nothing locks or is deleted under the new rules until it's turned on.** This changes Decision 4 in [Paid Plans with Stripe](/docs/stripe-billing-plan/). Today a lapsed band keeps playing everything, and only a band unused for 12 months is deleted. Pricing is in [Usage-Based Pricing](/docs/usage-based-pricing-research/).
+**Status: Phases 1 to 5 built, and Phase 6's tools (Dec 14 2026), behind `LOCKED_SONGS=off`; turning it on is the checklist in Phase 6.** This changes Decision 4 in [Paid Plans with Stripe](/docs/stripe-billing-plan/). Today a lapsed band keeps playing everything, and only a band unused for 12 months is deleted. Pricing is in [Usage-Based Pricing](/docs/usage-based-pricing-research/).
 
 ## The problem
 
@@ -135,13 +135,26 @@ Everything ships behind `LOCKED_SONGS=off` (default), and only does anything whi
 - [x] Rewrite Decision 4 in `stripe-billing-plan.mdx` and the Terms ("When a plan ends"): what locks, when, the grace period, and the 12 months before deletion. The new Terms text is written behind `LOCKED_SONGS_TERMS` (off), so the published Terms don't change until Phase 6 turns it on with a new Terms version.
 
 ### Phase 6: Turn it on
-- [ ] Run the sweep in dry-run mode on production data and compare against `/admin`.
-- [ ] Email bands that are already over the Free limits with no plan **before** turning it on. They get the full grace month from the day it's turned on, not from when their plan ended.
-- [ ] Free bands within the limits that have already gone unused for a year become eligible for deletion the day this ships. They still get at least 60 days from the first email, which `lapse.ts` already guarantees. Count them in `/admin` first.
-- [ ] Set `LOCKED_SONGS_SINCE` to the turn-on date: a drop before it counts from it, so bands that lapsed long ago get their full month.
-- [ ] Ship the new Terms the same day: in `src/config/legal.ts`, set `LOCKED_SONGS_TERMS = true` (the new "When a plan ends", already written) and `TERMS_VERSION` and `TERMS_EFFECTIVE` to the turn-on date. Email Owners about the change at least 30 days before (with the notice above).
-- [ ] Update the help guide the same day: `src/help/guides/PlansAndBilling.tsx` ("nothing is deleted", "everyone can still play every song and setlist", "keeps everything") and `src/help/guides/Faq.tsx` ("Everyone can still play everything") promise the old rules.
-- [ ] `LOCKED_SONGS=on`.
+
+The tools are built; the rest is run by hand against production, in this order. No notice period: every band on the site is the site owner's own (Dec 14 2026), so there's nobody to email before turning it on.
+
+**Built (Dec 14 2026)**
+- [x] `scripts/locked-songs-report.ts --since <date>`: read only. As of the turn-on date, every band over its allowance, when its songs would lock and which ones (the default picks), and every band newly due for deletion because fitting Free no longer saves an unused band. Refuses Neon without `--production`.
+- [x] The new Terms ("When a plan ends") and help guide copy (`PlansAndBilling.tsx`, `Faq.tsx`) are written behind `LOCKED_SONGS_TERMS` in `src/config/legal.ts`. One switch flips all three.
+
+**Before**
+- [ ] Merge `feat/locked-songs` (behind `LOCKED_SONGS=off`, it changes nothing) and run its migration. Renumber it to `0026` first if comp hours has landed.
+- [ ] Run `scripts/backfill-paid-periods.ts --production` (dry run, then `--write`), so renewals paid before the webhook recorded them count toward each band's allowance and grace.
+- [ ] Run the report on production with the turn-on date, and check what it lists.
+
+**On the day**
+- [ ] In `src/config/legal.ts`: `LOCKED_SONGS_TERMS = true`, and `TERMS_VERSION` and `TERMS_EFFECTIVE` set to the date. Deploy.
+- [ ] Set `LOCKED_SONGS_SINCE` to the date: a drop before it counts from it, so bands that lapsed long ago get their full month (and at least 7 days' notice).
+- [ ] `LOCKED_SONGS=on`. The next hourly sweep schedules locks, fills the default picks and sends the "over" emails; band deletion widens to bands within Free.
+
+**After**
+- [ ] Watch the first sweeps' logs (`[locks]`, `[locked-songs]`, `[lapse]`) and the first lock date.
+- [ ] Offline eviction by hand (from Phase 4), with wifi off and with DevTools Offline.
 
 ## Decided
 
