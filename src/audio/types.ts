@@ -148,6 +148,8 @@ export interface SongManifestEntry {
   hasTapMap?: boolean;
   hasLyrics?: boolean;
   hasChords?: boolean;
+  /** Locked: the band's plan doesn't cover it, so its audio is refused (server-built discography only). */
+  locked?: boolean;
 }
 
 export interface SongManifest {

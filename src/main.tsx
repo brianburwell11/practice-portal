@@ -17,7 +17,7 @@ import { ScreenTransition } from './components/ui/ScreenTransition.tsx'
 import { startSync } from './offline/sync'
 
 import { AddSongWizard, AlignSongPage, EditSongPage, NewBandPage, SiteAdminPage } from './admin/lazyPages.ts'
-import { App, BandApp, HelpGuide, HelpIndex, Licenses, PrivacyPolicy, TermsOfService } from './lazyPages.ts'
+import { App, BandApp, BillingPage, HelpGuide, HelpIndex, Licenses, PrivacyPolicy, TermsOfService } from './lazyPages.ts'
 import { setupOfflineCache } from './offline/offline.ts'
 import { prefetchFromUrl } from './data/prefetch.ts'
 
@@ -61,6 +61,14 @@ createRoot(document.getElementById('root')!).render(
         />
         <Route path="/:bandSlug" element={<Suspense fallback={pageFallback}><BandApp /></Suspense>}>
           <Route index element={<Suspense fallback={pageFallback}><App /></Suspense>} />
+          <Route
+            path="billing"
+            element={
+              <Suspense fallback={pageFallback}>
+                <RequireCan need="band.billing"><BillingPage /></RequireCan>
+              </Suspense>
+            }
+          />
           <Route
             path="admin/add-song"
             element={

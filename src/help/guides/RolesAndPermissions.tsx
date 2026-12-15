@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ROLES, type Capability } from '../../config/capabilities';
 import { HelpSection } from '../HelpLayout';
+import { GuideLink } from '../parts';
 
 /**
  * What each row of the table needs. Ticks come from the same role bundles
@@ -43,6 +44,7 @@ const ROWS: { group: string; items: { label: string; capability: Capability }[] 
       { label: 'Make the band Public or Members only', capability: 'band.publish' },
       { label: 'Hand the band over to another member', capability: 'band.transfer' },
       { label: 'Delete the band', capability: 'band.delete' },
+      { label: 'Choose, change and pay for the band’s plan', capability: 'band.billing' },
     ],
   },
 ];
@@ -75,7 +77,8 @@ export default function RolesAndPermissions() {
             <p>
               Whoever created the band, or had it handed over to them. Each band has exactly one. The Owner can do
               everything, including four things only they can do: make the band Public or Members only, hand the
-              band over to another member, delete the band, and (when we add paid plans) manage billing.
+              band over to another member, delete the band, and choose and pay for the band’s plan. See{' '}
+              <GuideLink slug="plans-and-billing">Plans and billing</GuideLink>.
             </p>
             <p>Nobody can remove the Owner or change their role. Ownership only moves when the Owner hands it over, and they stay on as a Manager.</p>
           </Role>

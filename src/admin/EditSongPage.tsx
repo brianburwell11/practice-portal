@@ -26,6 +26,7 @@ import { StemColorPicker } from './StemColorPicker';
 import { MixerOrderEditor, shouldShowMixerOrderEditor } from './components/MixerOrderEditor';
 import { confirmDiscard, toast } from '../store/dialogStore';
 import { fetchDoc, saveDoc } from '../utils/docRevs';
+import { reportLimit } from '../utils/planLimit';
 import { onlineOrSay } from '../offline/connectivity';
 
 const groupColors = [
@@ -126,6 +127,11 @@ export default function EditSongPage() {
   useEffect(() => {
     if (configLoaded.current) return;
     if (!songId || !currentBand) { if (!songId) setLoadError('No song ID in URL'); return; }
+    // Locked songs (docs: locked-songs-plan) can't be changed; the server refuses the save too.
+    if (useSongStore.getState().manifest?.songs.find((s) => s.id === songId)?.locked) {
+      setLoadError('This song is locked, so it can’t be changed. The band’s plan doesn’t cover it.');
+      return;
+    }
     (async () => {
       try {
         const configRes = await fetchDoc(`${currentBand.id}/songs/${songId}/config.json`);
@@ -368,6 +374,7 @@ export default function EditSongPage() {
           });
           if (!presignRes.ok) {
             const err = await presignRes.json().catch(() => ({}));
+            reportLimit('/api/r2/presign', presignRes.status, err, currentBand.id);
             throw new Error(err.error ?? 'Sheet music presign failed');
           }
           const { urls, contentTypes } = (await presignRes.json()) as {

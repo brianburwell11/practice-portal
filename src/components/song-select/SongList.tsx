@@ -17,6 +17,7 @@ import { warmSongScore } from '../sheet/scoreFiles';
 import { readDoc } from '../../offline/sync';
 import { prefetchedOr } from '../../data/prefetch';
 import { compareTitles } from '../../utils/titleSort';
+import { noteSongsVerified } from '../../offline/offline';
 
 export function useSongLoader() {
   const engine = useAudioEngine();
@@ -45,6 +46,8 @@ export function useSongLoader() {
 
   const handleSelect = useCallback(async (entry: SongManifestEntry) => {
     if (useSongStore.getState().loading) return;
+    // Locked songs (docs: locked-songs-plan): the server refuses their audio.
+    if (entry.locked) return;
     setLoading(true);
     setError(null);
     useLyricsStore.getState().clear();
@@ -179,13 +182,12 @@ export function SongList() {
     if (!currentBand) return;
     const discographyKey = `${currentBand.id}/songs/discography.json`;
     prefetchedOr(discographyKey, () => fetch(dataUrl(discographyKey)))
-      .then((r) => {
+      .then(async (r) => {
         if (!r.ok) throw new Error(`discography.json: ${r.status}`);
-        return r.json();
-      })
-      .then((data) => {
-        const parsed = songManifestSchema.parse(data);
+        const parsed = songManifestSchema.parse(await r.json());
         setManifest(parsed);
+        // Locked songs this device kept offline go (docs: locked-songs-plan).
+        noteSongsVerified(r, currentBand.id, parsed.songs);
       })
       .catch((err) => {
         console.error('Loading the song list failed', err);
@@ -387,8 +389,8 @@ export function SongSelectDropdown() {
       onChange={(e) => {
         if (inSetlist) {
           const idx = parseInt(e.target.value);
-          setActiveIndex(idx);
           const entry = filteredSongs[idx];
+          setActiveIndex(idx);
           if (entry) handleSelect(entry);
         } else {
           const entry = filteredSongs.find((s) => s.id === e.target.value);
@@ -403,8 +405,8 @@ export function SongSelectDropdown() {
       {inSetlist && setlistOptions
         ? setlistOptions.map((group, gi) => {
             const options = group.songs.map(({ idx, song }) => (
-              <option key={idx} value={String(idx)}>
-                {song.artist ? `${song.title} by ${song.artist}` : song.title}
+              <option key={idx} value={String(idx)} disabled={song.locked}>
+                {songLabel(song)}
               </option>
             ));
             return group.label
@@ -412,8 +414,8 @@ export function SongSelectDropdown() {
               : options;
           })
         : filteredSongs.map((song) => (
-            <option key={song.id} value={song.id}>
-              {song.artist ? `${song.title} by ${song.artist}` : song.title}
+            <option key={song.id} value={song.id} disabled={song.locked}>
+              {songLabel(song)}
             </option>
           ))
       }
@@ -534,8 +536,13 @@ export function SetlistNav() {
   const hasSong = useSongStore((s) => !!s.selectedSong);
 
   // On the setlist's song list (no song open), next is its first song.
-  const nextIndex = hasSong ? activeIndex + 1 : 0;
-  const prevSong = activeSetlist && hasSong && activeIndex > 0 ? filteredSongs[activeIndex - 1] : null;
+  // Locked songs are skipped both ways.
+  const playable = (i: number) => i >= 0 && i < filteredSongs.length && !filteredSongs[i].locked;
+  let nextIndex = hasSong ? activeIndex + 1 : 0;
+  while (nextIndex < filteredSongs.length && !playable(nextIndex)) nextIndex++;
+  let prevIndex = activeIndex - 1;
+  while (prevIndex >= 0 && !playable(prevIndex)) prevIndex--;
+  const prevSong = activeSetlist && hasSong && prevIndex >= 0 ? filteredSongs[prevIndex] : null;
   const nextSong = activeSetlist && nextIndex < filteredSongs.length ? filteredSongs[nextIndex] : null;
 
   const navigate = (idx: number) => {
@@ -550,7 +557,7 @@ export function SetlistNav() {
         {activeSetlist && (
           <button
             disabled={!prevSong || loading}
-            onClick={() => navigate(activeIndex - 1)}
+            onClick={() => navigate(prevIndex)}
             data-help="Previous song"
             aria-label={prevSong ? `Previous song: ${prevSong.title}` : undefined}
             title={prevSong?.title}
@@ -588,4 +595,10 @@ export function SetlistNav() {
       </div>
     </div>
   );
+}
+
+/** A song's name in the song menu; a locked one says so (options hold text only, so no icon). */
+function songLabel(song: SongManifestEntry): string {
+  const name = song.artist ? `${song.title} by ${song.artist}` : song.title;
+  return song.locked ? `${name} (Locked)` : name;
 }

@@ -15,7 +15,12 @@ import { HttpError } from '../core/http';
 import type { UploadedFile } from '../core/types';
 
 /** Read a request body as text, refusing one larger than `maxBytes` (413). */
-export function readBody(req: IncomingMessage, maxBytes = Infinity): Promise<string> {
+export async function readBody(req: IncomingMessage, maxBytes = Infinity): Promise<string> {
+  return (await readBodyBytes(req, maxBytes)).toString();
+}
+
+/** Read a request body's exact bytes, refusing one larger than `maxBytes` (413). */
+export function readBodyBytes(req: IncomingMessage, maxBytes = Infinity): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const tooLarge = () => new HttpError(413, `Request body is larger than ${Math.round(maxBytes / 1024)} KB`);
     if (Number(req.headers['content-length'] ?? 0) > maxBytes) {
@@ -36,7 +41,7 @@ export function readBody(req: IncomingMessage, maxBytes = Infinity): Promise<str
       }
       chunks.push(chunk);
     });
-    req.on('end', () => (over ? reject(tooLarge()) : resolve(Buffer.concat(chunks).toString())));
+    req.on('end', () => (over ? reject(tooLarge()) : resolve(Buffer.concat(chunks))));
     req.on('error', reject);
   });
 }

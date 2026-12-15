@@ -5,6 +5,7 @@ import AddingSongs from './guides/AddingSongs';
 import Faq from './guides/Faq';
 import KeyboardShortcuts from './guides/KeyboardShortcuts';
 import Notes from './guides/Notes';
+import PlansAndBilling from './guides/PlansAndBilling';
 import PracticingASong from './guides/PracticingASong';
 import RolesAndPermissions from './guides/RolesAndPermissions';
 import Setlists from './guides/Setlists';
@@ -25,6 +26,7 @@ const PAGES: Record<string, ComponentType> = {
   'timing-and-lyrics': TimingAndLyrics,
   setlists: Setlists,
   'roles-and-permissions': RolesAndPermissions,
+  'plans-and-billing': PlansAndBilling,
   faq: Faq,
 };
 

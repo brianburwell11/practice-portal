@@ -111,6 +111,13 @@ export async function writeJson(key: string, data: unknown): Promise<void> {
   ctx.afterCommit.push({ what: `write ${key}`, run: () => rawWrite(key, snapshot) });
 }
 
+/** Run `fn` once this request's R2 changes are done (after the commit), or now outside a request. */
+export async function afterCommit(what: string, fn: () => Promise<void>): Promise<void> {
+  const ctx = current();
+  if (!ctx) return fn();
+  ctx.afterCommit.push({ what, run: fn });
+}
+
 /** Delete a document or a media object. Inside a request, R2 deletes wait for the commit. */
 export async function deleteObject(key: string): Promise<void> {
   const ctx = current();

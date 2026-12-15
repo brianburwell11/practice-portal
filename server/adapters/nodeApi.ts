@@ -21,6 +21,7 @@ import type { Actor, CoreResponse, RequestBody, RouteDef } from '../core/types';
 import {
   makeScratchDir,
   readBody,
+  readBodyBytes,
   readMultipart,
   removeScratchDir,
 } from './nodeRequest';
@@ -165,6 +166,8 @@ async function loadBody(
     }
     case 'multipart':
       return { files: await readMultipart(req, tmpDir!, route.limits ?? DEFAULT_UPLOAD_LIMITS), tmpDir };
+    case 'raw':
+      return { rawBody: await readBodyBytes(req, route.maxBodyBytes ?? MAX_JSON_BYTES) };
     default:
       return {};
   }
@@ -186,7 +189,8 @@ export function createApiHandler() {
 
     // Rate limits (server/core/rateLimit.ts), before any work is done.
     const limit = limitFor(route.name, route.method);
-    const { allowed, retryAfter } = hit(limit.name, limit.bucket, clientIp(req));
+    const ip = clientIp(req);
+    const { allowed, retryAfter } = hit(limit.name, limit.bucket, ip);
     if (!allowed) {
       res.setHeader('Retry-After', String(retryAfter));
       if (limit.name === 'auth') {
@@ -230,7 +234,7 @@ export function createApiHandler() {
       : undefined;
 
     try {
-      const response = await runRoute(route, { params, query, cookies, origin, actor, guests }, () =>
+      const response = await runRoute(route, { params, query, cookies, origin, actor, guests, headers: req.headers, ip }, () =>
         loadBody(req, route, tmpDir),
       );
       if (route.method === 'GET' && response.status === 200) {

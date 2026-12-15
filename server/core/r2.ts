@@ -192,11 +192,15 @@ export async function r2PresignPut(
  * to an hour, which gives each version its own URL. It still lasts 5 hours
  * past its window.
  */
-export async function r2PresignGet(key: string, now = Date.now(), version?: string): Promise<string> {
+export async function r2PresignGet(key: string, now = Date.now(), version?: string, downloadAs?: string): Promise<string> {
   const { r2, bucket } = requireR2();
+  // A download: saved under this name instead of played in the browser.
+  const disposition = downloadAs
+    ? `attachment; filename="${downloadAs.replace(/[^\w .()-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(downloadAs)}`
+    : undefined;
   const windowMs = 6 * 60 * 60 * 1000;
   const versionOffsetMs = version ? (createHash('sha1').update(version).digest().readUInt32BE(0) % 3600) * 1000 : 0;
-  return getSignedUrl(r2, new GetObjectCommand({ Bucket: bucket, Key: key }), {
+  return getSignedUrl(r2, new GetObjectCommand({ Bucket: bucket, Key: key, ResponseContentDisposition: disposition }), {
     signingDate: new Date(Math.floor(now / windowMs) * windowMs - versionOffsetMs),
     expiresIn: 12 * 60 * 60,
   });

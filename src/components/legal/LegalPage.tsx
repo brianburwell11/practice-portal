@@ -30,6 +30,16 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 
+/** A heading inside a Section, for a long one like "Paid plans". */
+export function SubSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="space-y-3">
+      <h3 className="font-semibold text-gray-100">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
 export function Mail({ to }: { to: string }) {
   return <a href={`mailto:${to}`} className="text-blue-400 hover:text-blue-300">{to}</a>;
 }

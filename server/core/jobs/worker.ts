@@ -19,6 +19,12 @@ import { ffprobe, measureLoudness, transcodeToOpus, type LoudnessInfo } from '..
 import { errorMessage } from '../http';
 import { getR2Client, r2DeleteKey, r2DownloadToFile, r2ListKeys, r2PutFile } from '../r2';
 import { clearCache } from '../cache';
+import { sweepStripeEvents } from '../billing/webhook';
+import { addStorage } from '../billing/entitlements';
+import { sendCompReminders } from '../billing/comps';
+import { sweepLapsedBands } from '../billing/lapse';
+import { sweepLockSchedules } from '../billing/allowance';
+import { sweepLockedSongs } from '../billing/lockedSongDeletion';
 
 type Job = typeof schema.job.$inferSelect;
 
@@ -199,6 +205,8 @@ async function transcodeStem(job: Job, scratch: string): Promise<{ file: string 
 
   await r2PutFile(`${band.legacyId}/songs/${p.songId}/${file}`, fs.readFileSync(out), 'audio/opus',
     'public, max-age=31536000, immutable');
+  // Plan limits count what's kept (the Opus file), never the raw upload.
+  await addStorage(job.bandId, fs.statSync(out).size);
   await r2DeleteKey(p.rawKey).catch(() => { /* the sweep gets it */ });
   return { file };
 }
@@ -218,6 +226,24 @@ async function sweep(): Promise<void> {
       const key = (payload as Partial<TranscodePayload>).rawKey;
       if (key) await r2DeleteKey(key).catch(() => {});
     }
+    const reminders = await sendCompReminders().catch((err) => { console.error('[worker] comp reminders failed:', err); return 0; });
+    if (reminders) console.log(`[worker] sweep: ${reminders} comp reminder email(s)`);
+    const lapsed = await sweepLapsedBands().catch((err) => { console.error('[worker] lapsed bands failed:', err); return null; });
+    if (lapsed?.deleted) clearCache();
+    if (lapsed && (lapsed.emailed || lapsed.deleted || lapsed.reset)) {
+      console.log(`[worker] sweep: lapsed bands, ${lapsed.emailed} warning email(s), ${lapsed.deleted} deleted, ${lapsed.reset} back in use`);
+    }
+    const locks = await sweepLockSchedules().catch((err) => { console.error('[worker] lock schedules failed:', err); return null; });
+    if (locks && (locks.scheduled || locks.cleared || locks.locked || locks.unlocked)) {
+      console.log(`[worker] sweep: locked songs, ${locks.scheduled} band(s) newly over their allowance, ${locks.cleared} back within it, ${locks.locked} song(s) locked, ${locks.unlocked} unlocked`);
+    }
+    const lockedDeletes = await sweepLockedSongs().catch((err) => { console.error('[worker] locked song deletion failed:', err); return null; });
+    if (lockedDeletes?.deleted) clearCache();
+    if (lockedDeletes && (lockedDeletes.emailed || lockedDeletes.deleted)) {
+      console.log(`[worker] sweep: locked songs, ${lockedDeletes.emailed} deletion warning email(s), ${lockedDeletes.deleted} song(s) deleted`);
+    }
+    const events = await sweepStripeEvents();
+    if (events) console.log(`[worker] sweep: ${events} Stripe event id(s) past 30 days`);
     const live = new Set((await db().select({ id: schema.job.id }).from(schema.job)).map((j) => j.id));
     let orphans = 0;
     for (const key of await r2ListKeys(INCOMING_PREFIX)) {

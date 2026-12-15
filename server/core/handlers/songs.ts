@@ -7,10 +7,12 @@ import {
 } from '../../../src/config/schema';
 import { HttpError, ok } from '../http';
 import { isNoSuchKey, r2ListKeys } from '../r2';
-import { assertBaseRev, copyObject, currentRev, deleteObject, readJson, writeJson } from '../store';
+import { afterCommit, assertBaseRev, copyObject, currentRev, deleteObject, readJson, writeJson } from '../store';
 import { updateSetlistEntries } from '../setlistEntries';
 import type { CoreRequest, CoreResponse } from '../types';
 import { SCORE_FILENAME } from './uploads';
+import { recountStorage } from '../billing/entitlements';
+import { scheduleUsageSyncByLegacyId } from '../billing/usage';
 
 interface DiscographyEntry {
   id: string;
@@ -30,6 +32,8 @@ export async function saveSongConfig(req: CoreRequest): Promise<CoreResponse> {
   const key = `${bandId}/songs/${songId}/config.json`;
   await assertBaseRev(key, req.query.get('baseRev'));
   await writeJson(key, validated);
+  // A new song, or a new length, can change the hours a usage plan bills.
+  await afterCommit(`usage sync ${bandId}`, () => scheduleUsageSyncByLegacyId(bandId));
   return ok({ rev: await currentRev(key) });
 }
 
@@ -160,6 +164,9 @@ export async function deleteSong(req: CoreRequest): Promise<CoreResponse> {
     e.type === 'song' && e.songId === songId ? null : e,
   );
 
+  // 5. Once R2 has let go of the files, recount what the band stores.
+  await afterCommit(`recount storage ${bandId}`, () => recountStorage(bandId));
+  await afterCommit(`usage sync ${bandId}`, () => scheduleUsageSyncByLegacyId(bandId));
   return ok();
 }
 
@@ -178,6 +185,7 @@ export async function deleteSongFile(req: CoreRequest): Promise<CoreResponse> {
     throw new HttpError(400, 'Only a sheet-music file can be deleted here');
   }
   await deleteObject(`${bandId}/songs/${songId}/${filename}`);
+  await afterCommit(`recount storage ${bandId}`, () => recountStorage(bandId));
   return ok();
 }
 

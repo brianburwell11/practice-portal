@@ -13,6 +13,10 @@
  *   media      5000 per 5 minutes for audio, scores and logos, counted
  *              apart from reads: one song can be 30 stems, and a seek
  *              re-requests them
+ *   webhook    1000 per 15 minutes for Stripe's webhook, apart from writes,
+ *              so a busy band's edits can't make us drop Stripe's retries
+ *   webhookBad 10 per 15 minutes: webhook calls whose signature fails.
+ *              Past it, that IP's webhook calls are refused unchecked
  *
  * RATE_LIMIT=off turns it off, for scripts that hammer a local server.
  */
@@ -30,6 +34,8 @@ export const LIMITS = {
   writes: { max: 300, windowMs: 15 * MINUTE },
   reads: { max: 1500, windowMs: 5 * MINUTE },
   media: { max: 5000, windowMs: 5 * MINUTE },
+  webhook: { max: 1000, windowMs: 15 * MINUTE },
+  webhookBad: { max: 10, windowMs: 15 * MINUTE },
 } satisfies Record<string, Limit>;
 
 export type LimitName = keyof typeof LIMITS;
@@ -45,6 +51,7 @@ export function limitFor(routeName: string, method: string): { name: LimitName; 
     return { name: 'tokens', bucket: 'tokens' };
   }
   if (routeName === 'media.read') return { name: 'media', bucket: 'media' };
+  if (routeName === 'stripe.webhook') return { name: 'webhook', bucket: 'webhook' };
   return method === 'GET' || method === 'HEAD'
     ? { name: 'reads', bucket: 'reads' }
     : { name: 'writes', bucket: 'writes' };
@@ -82,6 +89,13 @@ export function hit(name: LimitName, bucket: string, ip: string, now = Date.now(
   }
   w.count++;
   return { allowed: w.count <= max, retryAfter: Math.ceil((w.resetAt - now) / 1000) };
+}
+
+/** Whether `ip` is already past `name`'s limit, without counting a request. */
+export function isLimited(name: LimitName, bucket: string, ip: string, now = Date.now()): boolean {
+  if (process.env.RATE_LIMIT === 'off') return false;
+  const w = windows.get(`${bucket}|${ip}`);
+  return !!w && w.resetAt > now && w.count >= LIMITS[name].max;
 }
 
 /** Forget every window. For tests. */

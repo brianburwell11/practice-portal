@@ -1,3 +1,5 @@
+import { reportLimit } from '../../utils/planLimit';
+
 export interface UploadProgress {
   fileIndex: number;
   fileCount: number;
@@ -29,6 +31,7 @@ export function uploadFormWithProgress(
         if (xhr.status >= 200 && xhr.status < 300) {
           resolve({ ok: true, fileMap: data.fileMap, publicBase: data.publicBase });
         } else {
+          reportLimit(url, xhr.status, data);
           resolve({ ok: false, error: data.error, fileMap: {}, publicBase: '' });
         }
       } catch {

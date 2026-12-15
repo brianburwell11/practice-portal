@@ -53,6 +53,7 @@ import { SetupLayer } from './onboarding/SetupLayer';
 import { SetupPill } from './onboarding/SetupPill';
 import { editorSwap } from './utils/editorSwap';
 import type { NewScore } from './admin/ScoreStartPanel';
+import { LockedSongsNotice } from './components/billing/LockedSongsNotice';
 
 
 const SetlistModal = lazy(() => import('./admin/SetlistModal').then((m) => ({ default: m.SetlistModal })));
@@ -428,6 +429,9 @@ export default function App() {
             onClose={() => { setShowMembersModal(false); setFromRequestsLink(false); }}
           />
         )}
+
+        {/* Some songs locked: the band's plan doesn't cover them (docs: locked-songs-plan). */}
+        {!editorFocus && <LockedSongsNotice />}
 
         {/* Admin toolbar: menus for what you may do here, plus nav links.
             Phones get the same things from the ☰ menu in the header. */}

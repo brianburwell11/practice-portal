@@ -59,6 +59,14 @@ export async function exportAccount(req: CoreRequest): Promise<CoreResponse> {
   }).from(schema.accessRequest).innerJoin(schema.band, eq(schema.band.id, schema.accessRequest.bandId))
     .where(eq(schema.accessRequest.userId, userId));
 
+  // What they agreed to when they started a paid plan, word for word.
+  const billingConsents = await d.select({
+    band: schema.band.name, plan: schema.billingConsent.tierName, agreed: schema.billingConsent.consentText,
+    priceCents: schema.billingConsent.priceCents, interval: schema.billingConsent.interval,
+    termsVersion: schema.billingConsent.termsVersion, at: schema.billingConsent.at,
+  }).from(schema.billingConsent).innerJoin(schema.band, eq(schema.band.id, schema.billingConsent.bandId))
+    .where(eq(schema.billingConsent.userId, userId));
+
   const body = {
     exportedAt: new Date().toISOString(),
     account: user,
@@ -66,6 +74,7 @@ export async function exportAccount(req: CoreRequest): Promise<CoreResponse> {
     notes,
     personalSongState: personal,
     joinRequests: requests,
+    billingConsents,
   };
   return { ...json(body), headers: { 'Content-Disposition': 'attachment; filename="practice-portal-data.json"' } };
 }

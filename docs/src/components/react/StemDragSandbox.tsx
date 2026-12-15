@@ -11,8 +11,8 @@
  *   alt/opt + ←/→    ±100 ms
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { computePeaks } from '@app/admin/utils/stemPeaks';
 import { AlignmentPlayback } from '@app/admin/utils/alignmentPlayback';
+import { computePeaks } from './stemPeaks';
 
 interface Sample {
   id: string;

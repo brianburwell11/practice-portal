@@ -1,5 +1,6 @@
 import { markOffline, noteResponse, onlineFetch } from '../offline/connectivity';
 import { dataUrl } from './url';
+import { reportLimit } from './planLimit';
 
 /**
  * Document revisions: which version of a song's config, lyrics or chords, or
@@ -107,7 +108,10 @@ export async function saveDoc(key: string, url: string, body: unknown, method = 
   if (res.status === 409 && 'current' in json) {
     throw new DocConflictError(json.current ?? null, json.rev ?? 0);
   }
-  if (!res.ok) throw new Error(json.error ?? `Save failed: ${res.status}`);
+  if (!res.ok) {
+    reportLimit(url, res.status, json);
+    throw new Error(json.error ?? `Save failed: ${res.status}`);
+  }
   if (typeof json.rev === 'number') setKnown(key, json.rev, body);
   return json.rev ?? undefined;
 }

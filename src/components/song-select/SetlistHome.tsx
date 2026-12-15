@@ -186,11 +186,12 @@ function SongsHome({ title, rows, aside, onOpen }: {
               <li key={`s-${i}`}>
                 <button
                   onClick={() => onOpen(row.idx, row.song)}
-                  className="w-full flex items-center gap-3 rounded px-3 py-2 min-h-11 text-left bg-gray-800/60 hover:bg-gray-700/70 focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500"
+                  disabled={row.song.locked}
+                  className="w-full flex items-center gap-3 rounded px-3 py-2 min-h-11 text-left bg-gray-800/60 hover:bg-gray-700/70 focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-gray-800/60"
                 >
                   <span className="text-xs text-gray-500 w-5 text-right shrink-0">{row.idx + 1}.</span>
                   <span className="flex-1 min-w-0 truncate text-sm text-gray-100">{row.song.title}</span>
-                  <KeyBadge songKey={meta[row.song.id]?.key} />
+                  {row.song.locked ? <LockedBadge /> : <KeyBadge songKey={meta[row.song.id]?.key} />}
                   <span className="text-xs text-gray-500 shrink-0 w-10 text-right tabular-nums">
                     {meta[row.song.id]?.durationSeconds ? formatTime(meta[row.song.id].durationSeconds) : ''}
                   </span>
@@ -201,6 +202,19 @@ function SongsHome({ title, rows, aside, onOpen }: {
         </ol>
       </div>
     </div>
+  );
+}
+
+/** In place of the key on a locked song: the band's plan doesn't cover it. */
+function LockedBadge() {
+  return (
+    <span className="flex shrink-0 items-center justify-center gap-1 text-xs text-gray-400" style={{ minWidth: 36 }}>
+      <svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="7" width="10" height="7" rx="1.5" />
+        <path d="M5.5 7V5a2.5 2.5 0 015 0v2" />
+      </svg>
+      Locked
+    </span>
   );
 }
 

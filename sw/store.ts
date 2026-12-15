@@ -174,6 +174,22 @@ export async function purgeBands(allowedBands: ReadonlySet<string>): Promise<voi
   }
 }
 
+/**
+ * Drops locked songs (docs: locked-songs-plan): their cached files, a pin
+ * of the song itself, and the song from any setlist pin. `songs` are media
+ * keys, `<band>/<media folder>`, as `mediaIdentity` gives them.
+ */
+export async function purgeSongs(songs: ReadonlySet<string>): Promise<void> {
+  if (!songs.size) return;
+  const entries = await allEntries();
+  await deleteMedia(entries.filter((e) => songs.has(e.song)).map((e) => e.key));
+  for (const pin of await allPins()) {
+    if (!pin.songs.some((s) => songs.has(s))) continue;
+    if (pin.kind === 'song') await deletePin(pin.id);
+    else await putPin({ ...pin, songs: pin.songs.filter((s) => !songs.has(s)) });
+  }
+}
+
 /** Bytes kept offline: pinned songs, and songs kept because they were played. */
 export async function usageBytes(): Promise<{ pinned: number; played: number }> {
   const [entries, pinned] = await Promise.all([allEntries(), pinnedSongs()]);

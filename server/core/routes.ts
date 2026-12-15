@@ -54,6 +54,16 @@ import {
   requestAccess,
 } from './handlers/requests';
 import { blockEmail, getEmailBlock } from './handlers/emailBlock';
+import { MAX_WEBHOOK_BYTES, stripeWebhook, webhookPrecheck } from './billing/webhook';
+import {
+  limitApprove, limitInvite, limitInviteAccept, limitNewDiscographySong, limitNewSongConfig, limitPresign, limitStorage,
+} from './billing/limits';
+import { cancelBeforeBandDelete } from './billing/lifecycle';
+import { adminBilling, endComp, extendComp, grantComp, setCompHours } from './billing/comps';
+import { setKeptSongs } from './billing/picks';
+import {
+  askOwnerForHours, billingPrecheck, cancelPlan, getBilling, makeFreeBandPortal, openPortal, setPlanHours, startCheckout, syncBilling,
+} from './billing/handlers';
 import { deleteMixerTemplate, listMixerTemplates, putMixerTemplate, setDefaultMixerTemplate } from './handlers/mixerTemplates';
 import { createNote, deleteNote, updateNote } from './handlers/notes';
 import { deleteSetlist, saveSetlist } from './handlers/setlists';
@@ -124,6 +134,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'invite.create',
+    limit: limitInvite,
     writes: 'self',
     access: 'member.invite',
     method: 'POST',
@@ -165,7 +176,23 @@ export const routes: RouteDef[] = [
     handler: blockEmail,
   },
   {
+    // Stripe's signature is its authentication; no session. 404 while BILLING
+    // is off. Its own rate limit bucket (rateLimit.ts), so Stripe's retries
+    // never share the writes bucket.
+    name: 'stripe.webhook',
+    writes: 'self',
+    access: 'public',
+    method: 'POST',
+    pattern: /^\/api\/stripe\/webhook$/,
+    body: 'raw',
+    maxBodyBytes: MAX_WEBHOOK_BYTES,
+    precheck: webhookPrecheck,
+    handler: stripeWebhook,
+    errorMessage: 'Webhook failed',
+  },
+  {
     name: 'invite.accept',
+    limit: limitInviteAccept,
     writes: 'self',
     access: 'signedIn',
     method: 'POST',
@@ -177,6 +204,7 @@ export const routes: RouteDef[] = [
   // to R2, the worker transcodes them, the browser polls.
   {
     name: 'song.stems.create',
+    limit: limitStorage,
     writes: 'self',
     access: 'song.audio.write',
     method: 'POST',
@@ -187,6 +215,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.stems.queue',
+    limit: limitStorage,
     writes: 'self',
     access: 'song.audio.write',
     method: 'POST',
@@ -204,6 +233,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.stems.upload',
+    limit: limitStorage,
     writes: 'self',
     access: 'song.audio.write',
     method: 'POST',
@@ -249,6 +279,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'access_request.decide',
+    limit: limitApprove,
     writes: 'self',
     access: 'member.invite',
     method: 'POST',
@@ -402,6 +433,54 @@ export const routes: RouteDef[] = [
     errorStatus: 500,
     errorMessage: 'Couldn’t load users',
   },
+  // Billing for site admins: comps (free plans we grant), discounts, revenue.
+  {
+    name: 'admin.billing',
+    access: 'platformAdmin',
+    method: 'GET',
+    pattern: /^\/api\/admin\/billing$/,
+    handler: adminBilling,
+  },
+  {
+    name: 'admin.comp.grant',
+    writes: 'self',
+    access: 'platformAdmin',
+    method: 'POST',
+    pattern: /^\/api\/admin\/comps$/,
+    body: 'json',
+    handler: grantComp,
+    errorMessage: 'Couldn’t grant the comp',
+  },
+  {
+    name: 'admin.comp.extend',
+    writes: 'self',
+    access: 'platformAdmin',
+    method: 'POST',
+    pattern: /^\/api\/admin\/comps\/(?<compId>[0-9a-f-]{36})\/extend$/,
+    body: 'json',
+    handler: extendComp,
+    errorMessage: 'Couldn’t extend the comp',
+  },
+  {
+    name: 'admin.comp.end',
+    writes: 'self',
+    access: 'platformAdmin',
+    method: 'POST',
+    pattern: /^\/api\/admin\/comps\/(?<compId>[0-9a-f-]{36})\/end$/,
+    handler: endComp,
+    errorMessage: 'Couldn’t end the comp',
+  },
+  {
+    name: 'admin.comp.hours',
+    writes: 'self',
+    access: 'platformAdmin',
+    method: 'POST',
+    pattern: /^\/api\/admin\/comps\/(?<compId>[0-9a-f-]{36})\/hours$/,
+    body: 'json',
+    maxBodyBytes: 1024,
+    handler: setCompHours,
+    errorMessage: 'Couldn’t change the comp’s hours',
+  },
   {
     name: 'admin.costs',
     access: 'platformAdmin',
@@ -472,6 +551,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.config.write',
+    limit: limitNewSongConfig,
     writes: 'documents',
     access: 'signedIn',
     authorizeBody: authorizeConfigSave,
@@ -552,6 +632,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'band.logo.write',
+    limit: limitStorage,
     writes: 'media',
     access: 'signedIn',
     authorizePath: authorizeLogo,
@@ -565,6 +646,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.score.convert',
+    limit: limitStorage,
     writes: 'media',
     access: 'song.score.write',
     method: 'POST',
@@ -578,6 +660,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.audio.presign',
+    limit: limitPresign,
     writes: 'media',
     access: 'signedIn',
     authorizeBody: authorizePresign,
@@ -588,6 +671,107 @@ export const routes: RouteDef[] = [
     handler: presignUploads,
     errorStatus: 400,
     errorMessage: 'Presign failed',
+  },
+  // Billing (docs: stripe-billing-plan). The Owner only, and 404 while
+  // BILLING is off. The client names a tier and interval, never a price.
+  {
+    name: 'billing.read',
+    access: 'band.billing',
+    method: 'GET',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing$/,
+    precheck: billingPrecheck,
+    handler: getBilling,
+    errorMessage: 'Couldn’t load billing',
+  },
+  {
+    name: 'billing.checkout',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/checkout$/,
+    body: 'json',
+    maxBodyBytes: 4 * 1024,
+    precheck: billingPrecheck,
+    handler: startCheckout,
+    errorMessage: 'Couldn’t start checkout',
+  },
+  {
+    name: 'billing.portal',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/portal$/,
+    precheck: billingPrecheck,
+    handler: openPortal,
+    errorMessage: 'Couldn’t open billing',
+  },
+  {
+    name: 'billing.free_band',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/free-band$/,
+    precheck: billingPrecheck,
+    handler: makeFreeBandPortal,
+    errorMessage: 'Couldn’t change your Free Band Portal',
+  },
+  {
+    name: 'billing.sync',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/sync$/,
+    precheck: billingPrecheck,
+    handler: syncBilling,
+    errorMessage: 'Couldn’t refresh billing',
+  },
+  {
+    name: 'billing.cancel',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/cancel$/,
+    body: 'json',
+    maxBodyBytes: 1024,
+    precheck: billingPrecheck,
+    handler: cancelPlan,
+    errorMessage: 'Couldn’t cancel the plan',
+  },
+  {
+    name: 'billing.hours',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/hours$/,
+    body: 'json',
+    maxBodyBytes: 1024,
+    precheck: billingPrecheck,
+    handler: setPlanHours,
+    errorMessage: 'Couldn’t change the plan’s hours',
+  },
+  {
+    // Locked songs: the Owner picks the songs that stay playable.
+    name: 'billing.kept',
+    writes: 'self',
+    access: 'band.billing',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/kept$/,
+    body: 'json',
+    maxBodyBytes: 128 * 1024,
+    precheck: billingPrecheck,
+    handler: setKeptSongs,
+    errorMessage: 'Couldn’t save which songs stay playable',
+  },
+  {
+    // A member stopped by the band's hours asks the Owner to add some.
+    name: 'billing.ask_owner',
+    writes: 'self',
+    access: 'song.audio.write',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/billing\/ask-owner$/,
+    precheck: billingPrecheck,
+    handler: askOwnerForHours,
+    errorMessage: 'Couldn’t let the Owner know',
   },
   {
     name: 'band.storage.read',
@@ -612,6 +796,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'band.delete',
+    prepare: cancelBeforeBandDelete,
     writes: 'documents',
     access: 'band.delete',
     method: 'DELETE',
@@ -622,6 +807,7 @@ export const routes: RouteDef[] = [
   },
   {
     name: 'song.discography.write',
+    limit: limitNewDiscographySong,
     writes: 'documents',
     access: 'signedIn',
     authorizeBody: authorizeDiscographyUpsert,

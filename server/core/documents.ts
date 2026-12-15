@@ -56,7 +56,7 @@ export function parseKey(key: string): Key | null {
   return null;
 }
 
-function publicUrl(key: string): string {
+export function publicUrl(key: string): string {
   const base = r2PublicUrl();
   if (!base) throw new Error('R2_PUBLIC_URL is not set');
   return `${base.replace(/\/$/, '')}/${key}`;
@@ -227,6 +227,7 @@ async function read(key: string, d: Db, viewer: Viewer | typeof UNCHECKED): Prom
       const songs = await d.select({
         config: schema.song.config,
         mediaPrefix: schema.song.mediaPrefix,
+        lockedAt: schema.song.lockedAt,
         hasTapMap: hasItems(sql`${schema.song.config}->'tapMap'`),
         hasLyrics: hasItems(sql`${schema.song.lyrics}->'lines'`),
         hasChords: hasItems(sql`${schema.song.chords}->'chords'`),
@@ -234,7 +235,7 @@ async function read(key: string, d: Db, viewer: Viewer | typeof UNCHECKED): Prom
         .from(schema.song).where(liveSongs(band.id))
         .orderBy(asc(schema.song.createdAt), asc(schema.song.title));
       return {
-        songs: songs.map(({ config, mediaPrefix, hasTapMap, hasLyrics, hasChords }) => {
+        songs: songs.map(({ config, mediaPrefix, lockedAt, hasTapMap, hasLyrics, hasChords }) => {
           const c = config as {
             id: string; slug?: string; title: string; artist: string; tags?: string[]; key?: string; durationSeconds?: number;
           };
@@ -251,19 +252,24 @@ async function read(key: string, d: Db, viewer: Viewer | typeof UNCHECKED): Prom
           if (hasTapMap) entry.hasTapMap = true;
           if (hasLyrics) entry.hasLyrics = true;
           if (hasChords) entry.hasChords = true;
+          // Locked songs (docs: locked-songs-plan): listed, but their audio is refused.
+          if (lockedAt) entry.locked = true;
           return entry;
         }),
       };
     }
 
     case 'song': {
-      const [row] = await d.select({ config: schema.song.config, lyrics: schema.song.lyrics, chords: schema.song.chords, notes: schema.song.notes })
+      const [row] = await d.select({
+        config: schema.song.config, lyrics: schema.song.lyrics, chords: schema.song.chords, notes: schema.song.notes, lockedAt: schema.song.lockedAt,
+      })
         .from(schema.song)
         .where(and(liveSongs(band.id), eq(schema.song.mediaPrefix, `${k.band}/songs/${k.song}`)));
       if (!row) return null;
       if (k.file === 'notes' && viewer !== UNCHECKED) return notesForViewers(row.notes, d);
       // Served configs say which version of each media file they point at.
-      if (k.file === 'config' && viewer !== UNCHECKED && row.config) {
+      // A locked song's config has none: its media is refused, so there's nothing to cache.
+      if (k.file === 'config' && viewer !== UNCHECKED && row.config && !row.lockedAt) {
         return withMediaVersions(row.config, `${k.band}/songs/${k.song}`);
       }
       return row[k.file] ?? null;
