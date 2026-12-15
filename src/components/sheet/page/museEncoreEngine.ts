@@ -121,6 +121,28 @@ function readScore(me: MuseEncore, input: ScoreInput): MasterScore | Promise<Mas
   return input.kind === 'mscz' ? me.loadScore(input.bytes) : me.importScore(input.bytes, 'score.musicxml');
 }
 
+/**
+ * Which parts a freshly read score hides, by index. MuseScore can hide an
+ * instrument itself or each of its staves; either way it's turned into the
+ * part's own `show` here, which is all that's switched from then on. A part
+ * with only some staves hidden counts as shown and keeps those hidden.
+ * Every part is left shown: `layOut` hides them.
+ */
+function takeSourceHidden(score: MasterScore): Set<number> {
+  const parts = score.parts();
+  const hidden = new Set<number>();
+  parts.forEach((p, i) => {
+    const staves = p.staves();
+    const noStaves = staves.length > 0 && staves.every((s) => !s.visible());
+    if (noStaves) staves.forEach((s) => s.setVisible(true));
+    if (noStaves || !p.show()) hidden.add(i);
+    p.setShow(true);
+  });
+  // A score that hides everything is shown whole rather than blank.
+  if (hidden.size >= parts.length) hidden.clear();
+  return hidden;
+}
+
 /** The key of the first pitched staff at the start, in fifths (C when there is none). */
 function startKey(score: MasterScore): number {
   const s = score as unknown as InternalScore;
@@ -228,31 +250,36 @@ export class ScoreEngine {
   private readonly input: ScoreInput;
   private score: MasterScore;
   private layout: ScoreLayout;
-  private hidden: ReadonlySet<number> = new Set();
+  /** Parts the file itself hides. */
+  private readonly sourceHidden: ReadonlySet<number>;
+  private hidden: ReadonlySet<number>;
   /** Half steps the score is transposed by, and the latest asked for. */
   private semitones = 0;
   private wantedSemitones = 0;
   readonly timings: EngineTimings;
 
-  private constructor(me: MuseEncore, input: ScoreInput, score: MasterScore, layout: ScoreLayout, timings: EngineTimings) {
+  private constructor(me: MuseEncore, input: ScoreInput, score: MasterScore, layout: ScoreLayout, sourceHidden: ReadonlySet<number>, timings: EngineTimings) {
     this.me = me;
     this.input = input;
     this.score = score;
     this.layout = layout;
+    this.sourceHidden = sourceHidden;
+    this.hidden = sourceHidden;
     this.timings = timings;
   }
 
-  /** Opens a score, transposed by `semitones` half steps, and lays it out. */
+  /** Opens a score, transposed by `semitones` half steps, and lays it out with the parts its file hides hidden. */
   static async open(source: ScoreSource, layout: ScoreLayout, semitones = 0): Promise<ScoreEngine> {
     const { me, fontsMs } = await loadEngine();
     const t0 = performance.now();
     const input = toInput(source);
     const score = await readScore(me, input);
+    const sourceHidden = takeSourceHidden(score);
     const t1 = performance.now();
     const n = clampTranspose(semitones);
-    ScoreEngine.layOut(me, score, layout, n, new Set());
+    ScoreEngine.layOut(me, score, layout, n, sourceHidden);
     const t2 = performance.now();
-    const engine = new ScoreEngine(me, input, score, layout, { fontsMs, importMs: t1 - t0, layoutMs: t2 - t1 });
+    const engine = new ScoreEngine(me, input, score, layout, sourceHidden, { fontsMs, importMs: t1 - t0, layoutMs: t2 - t1 });
     engine.layoutKey = ScoreEngine.keyOf(layout);
     engine.semitones = n;
     engine.wantedSemitones = n;
@@ -262,10 +289,11 @@ export class ScoreEngine {
   /** Lays out a freshly read score: transposed, then with the hidden parts hidden. */
   private static layOut(me: MuseEncore, score: MasterScore, layout: ScoreLayout, semitones: number, hidden: ReadonlySet<number>): void {
     ScoreEngine.applyLayoutMode(me, score, layout);
-    me.layoutScore(score);
-    if (semitones === 0 && hidden.size === 0) return;
-    // Transposed with every part shown: hiding first changes how hidden parts are spelled.
-    transposeScore(me, score, semitones);
+    if (semitones !== 0) {
+      // Transposed with every part shown: hiding first changes how hidden parts are spelled.
+      me.layoutScore(score);
+      transposeScore(me, score, semitones);
+    }
     score.parts().forEach((p, i) => p.setShow(!hidden.has(i)));
     me.layoutScore(score);
   }
@@ -296,6 +324,7 @@ export class ScoreEngine {
     const t0 = performance.now();
     const score = await readScore(this.me, this.input);
     if (this.wantedSemitones !== n) return false;
+    takeSourceHidden(score);
     ScoreEngine.layOut(this.me, score, this.layout, n, this.hidden);
     this.score = score;
     this.semitones = n;
@@ -515,8 +544,9 @@ export class ScoreEngine {
       && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
   }
 
-  parts(): { name: string; shown: boolean }[] {
-    return this.score.parts().map((p) => ({ name: p.partName(), shown: p.show() }));
+  /** The score's instruments. `hiddenInSource`: the score file itself hides it. */
+  parts(): { name: string; hiddenInSource: boolean }[] {
+    return this.score.parts().map((p, i) => ({ name: p.partName(), hiddenInSource: this.sourceHidden.has(i) }));
   }
 
   /** Hides the parts at these indices (instrument order), shows the rest, and lays out again. */

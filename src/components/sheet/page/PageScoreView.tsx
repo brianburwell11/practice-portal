@@ -183,6 +183,7 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
           id: ids.length === e.parts().length && ids[i] ? ids[i] : `P${i + 1}`,
           name: p.name,
           index: i,
+          hiddenInSource: p.hiddenInSource,
         })));
         setEngine(e);
         setStatus('ready');

@@ -18,6 +18,8 @@ export interface PartInfo {
   name: string;
   /** 0-based index in the score's instrument list. */
   index: number;
+  /** Hidden in the score file itself, so hidden here until it's checked. */
+  hiddenInSource: boolean;
 }
 
 /**
@@ -182,6 +184,7 @@ export function EngravedStripRenderer({
           id: ids.length === e.parts().length && ids[i] ? ids[i] : `P${i + 1}`,
           name: p.name,
           index: i,
+          hiddenInSource: p.hiddenInSource,
         }));
         partsRef.current = parts;
         cb.current.onParts?.(parts);

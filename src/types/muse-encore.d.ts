@@ -31,6 +31,13 @@ declare module 'muse-encore' {
     partName(): string;
     show(): boolean;
     setShow(val: boolean): void;
+    staves(): readonly MuseEncoreStaff[];
+  }
+
+  export interface MuseEncoreStaff {
+    /** The staff's own visibility; it's drawn when its part is shown too. */
+    visible(): boolean;
+    setVisible(val: boolean): void;
   }
 
   export type FontFileLoader = (path: string) => Promise<ArrayBuffer | Uint8Array>;
