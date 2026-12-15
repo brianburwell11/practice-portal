@@ -1,0 +1,88 @@
+---
+title: "Practice Portal Color Palette"
+description: "The official colors, which one to use where, and swatches you can copy."
+pubDate: "Dec 15 2026"
+tags: ["design", "color", "reference"]
+---
+
+import { PaletteInUse, PaletteSwatches, PairChecker } from '../../components/react/ColorPalette';
+
+Practice Portal's colors come from its logo: an indigo doorway, a midnight background, and warm light coming through. Use this page to pick a color and copy it.
+
+These are the portal's own colors. Each band still picks its own, and a band's page follows the band.
+
+## Which color do I use?
+
+| I need a color for | Use | Class |
+|---|---|---|
+| The main button | Indigo 600, white text | `bg-blue-600` |
+| That button, hovered | Indigo 500 | `hover:bg-blue-500` |
+| Any other button | Midnight 700 | `bg-gray-700` |
+| A link | Indigo 400 | `text-blue-400` |
+| The page | Page | `bg-page` |
+| A panel or menu | Midnight 900 | `bg-gray-900` |
+| A card or text field | Midnight 800 | `bg-gray-800` |
+| A border | Midnight 700 | `border-gray-700` |
+| A heading | Midnight 100 | `text-gray-100` |
+| Regular text | Midnight 200 or 300 | `text-gray-300` |
+| Less important text | Midnight 400 | `text-gray-400` |
+| A hint or small label | Midnight 500 | `text-gray-500` |
+| An error or a delete button | Red | `text-red-400`, `bg-red-600` |
+| A warning | Amber | `text-amber-300` |
+| Something that worked | Green | `text-emerald-300` |
+
+Here they are together:
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <PaletteInUse client:load />
+</div>
+
+## Copy a color
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <PaletteSwatches client:load />
+</div>
+
+For text or borders, swap `bg-` for `text-` or `border-`.
+
+### Why the classes say blue and gray
+
+They are Tailwind's names, kept on purpose. A band page swaps in the band's own colors under the same names, so one button works everywhere.
+
+## Check a pair
+
+Text needs a contrast of at least 4.5 to 1. Large text and icons need 3 to 1.
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <PairChecker client:load />
+</div>
+
+## Four rules
+
+1. **One main button per screen.** If everything is indigo, nothing stands out.
+2. **Keep the warm colors out of the controls.** Coral and orange look too much like errors and warnings.
+3. **Never rely on color alone.** Pair red, amber and green with words or an icon.
+4. **Don't use portal colors on a band's page.** Use the classes above and the band's colors take over.
+
+## What we found
+
+In December 2026 we went through the colors used in the app, its emails and the docs.
+
+| Before | Now |
+|---|---|
+| The logo was indigo, but buttons and links were Tailwind's standard blue. | Main buttons are the logo's exact indigo, `#4a31f5`. |
+| The docs had their own purple and gold. | The docs and the app share one palette file. |
+| The gray for hints and labels was too faint for small type, between 3 and 4 to 1. | It is at least 4.5 to 1 on the page, panels and cards. |
+| Eleven buttons had light gray labels that fell just short when hovered. | Their labels are white and pass. |
+| Email buttons were blue. | They are indigo. |
+
+**Bands kept their colors.** We compared 15,625 combinations of background and accent before and after, and every color matched. A new band now starts with indigo instead of blue until it picks its own.
+
+## Changing a color
+
+Edit `src/palette.css`. The app, the docs and the swatches on this page all read from it. Then:
+
+- Update `DESIGN.md`, which lists the same values for design tools.
+- If you change the page color or Indigo 500, update `DEFAULT_PAGE_BG` or `PORTAL_ACCENT` in `src/utils/bandTheme.ts`.
+- If you change Indigo 600, update the email button in `server/core/email.ts`.
+- Run `npm test`. It fails if text gets too faint, or if the page color or Indigo 500 no longer matches the code.

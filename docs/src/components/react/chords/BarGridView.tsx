@@ -38,7 +38,7 @@ export function BarGridView() {
         <span
           style={{
             padding: '4px 10px', borderRadius: 6, color: C.muted, fontStyle: 'italic',
-            outline: free ? `2px solid ${C.accent}` : 'none', background: free ? 'rgba(123,104,238,0.22)' : C.bg2,
+            outline: free ? `2px solid ${C.accent}` : 'none', background: free ? 'rgba(158, 161, 254,0.22)' : C.bg2,
           }}
         >
           Free time
@@ -58,7 +58,7 @@ export function BarGridView() {
               style={{
                 position: 'relative', height: 58, cursor: 'pointer',
                 borderLeft: `2px solid ${bar % perRow === 0 ? C.muted : C.border}`,
-                background: now ? 'rgba(123,104,238,0.22)' : 'transparent',
+                background: now ? 'rgba(158, 161, 254,0.22)' : 'transparent',
                 outline: now ? `2px solid ${C.accent}` : 'none', outlineOffset: -2,
                 display: 'grid', gridTemplateColumns: `repeat(${BEATS_PER_BAR}, 1fr)`, alignItems: 'center',
                 padding: '0 6px',

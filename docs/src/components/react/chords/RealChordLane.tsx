@@ -47,9 +47,9 @@ export function RealChordLane() {
   const engine = useMemo(() => ({ seek: (s: number) => demoSeek(s) }) as unknown as AudioEngine, [demoSeek]);
 
   return (
-    <div style={{ ...panel, background: '#0b0f17' }}>
+    <div style={{ ...panel, background: '#080e22' }}>
       <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 4 }}>The real ChordLane</div>
-      <div style={{ color: 'var(--text-secondary, #808080)', fontSize: 12.5, marginBottom: 10 }}>
+      <div style={{ color: 'var(--text-secondary, #a8adbf)', fontSize: 12.5, marginBottom: 10 }}>
         The component from <code>src/components/chords/ChordLane.tsx</code> with the real lyric track under it. Click a chord to
         jump there; the <code>5s</code> button cycles the look-ahead.
       </div>

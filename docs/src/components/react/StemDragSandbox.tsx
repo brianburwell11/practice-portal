@@ -232,14 +232,14 @@ export function StemDragSandbox() {
   }
 
   return (
-    <div style={{ background: '#111827', color: '#e5e7eb', padding: '1rem', borderRadius: 8, fontSize: 14 }}>
+    <div style={{ background: '#12182d', color: '#e5e7ed', padding: '1rem', borderRadius: 8, fontSize: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10, flexWrap: 'wrap' }}>
         <button
           onClick={togglePlay}
           disabled={loading}
           style={{
             padding: '0.3rem 0.7rem',
-            background: playing ? '#dc2626' : '#2563eb',
+            background: playing ? '#dc2626' : '#4a31f5',
             color: 'white',
             border: 'none',
             borderRadius: 6,
@@ -250,7 +250,7 @@ export function StemDragSandbox() {
         >
           {loading ? 'Loading…' : playing ? 'Stop' : 'Play from 0'}
         </button>
-        <span style={{ color: '#9ca3af', fontSize: 12 }}>
+        <span style={{ color: '#a8adbf', fontSize: 12 }}>
           drag rows · click to focus · arrow ±{NUDGE_MS}ms · shift ±{SHIFT_NUDGE_MS}ms · alt ±{ALT_NUDGE_MS}ms
         </span>
       </div>
@@ -284,11 +284,11 @@ export function StemDragSandbox() {
                   flex: 1,
                   position: 'relative',
                   height: ROW_HEIGHT,
-                  background: '#020617',
+                  background: '#040716',
                   borderRadius: 4,
                   overflow: 'hidden',
                   cursor: dragRef.current?.id === s.id ? 'grabbing' : 'grab',
-                  outline: focused ? '2px solid #3b82f6' : '2px solid transparent',
+                  outline: focused ? '2px solid #6460fc' : '2px solid transparent',
                   outlineOffset: -2,
                   touchAction: 'none',
                   userSelect: 'none',
@@ -320,7 +320,7 @@ export function StemDragSandbox() {
                   textAlign: 'right',
                   fontVariantNumeric: 'tabular-nums',
                   fontSize: 12,
-                  color: focused ? '#e5e7eb' : '#9ca3af',
+                  color: focused ? '#e5e7ed' : '#a8adbf',
                   fontWeight: focused ? 500 : 400,
                 }}
               >

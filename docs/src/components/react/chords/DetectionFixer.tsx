@@ -84,7 +84,7 @@ export function DetectionFixer() {
               style={{
                 ...btn, minWidth: 62, padding: '5px 7px', textAlign: 'center',
                 border: `${sel === i ? 2 : 1}px ${it.confirmed ? 'solid' : 'dashed'} ${sel === i ? C.accent : low ? C.warm : it.confirmed ? C.good : C.muted}`,
-                background: i === cur ? 'rgba(212,168,67,0.18)' : C.bg2,
+                background: i === cur ? 'rgba(251, 191, 36,0.18)' : C.bg2,
               }}
             >
               <div style={{ fontWeight: 700, fontSize: 14 }}>{it.symbol}</div>

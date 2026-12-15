@@ -237,9 +237,9 @@ export function MobileAudioDiag({ sampleUrl = '/audio-samples/drum-sample.opus' 
 
   const s = {
     container: {
-      background: '#1a1a2e',
+      background: '#21273f',
       borderRadius: '12px',
-      border: '1px solid #2A2A2C',
+      border: '1px solid #383f58',
       padding: '1.25rem',
       fontFamily: 'system-ui, -apple-system, sans-serif',
       maxWidth: '520px',
@@ -257,7 +257,7 @@ export function MobileAudioDiag({ sampleUrl = '/audio-samples/drum-sample.opus' 
       padding: '0.75rem',
       border: 'none',
       borderRadius: '8px',
-      background: running ? '#555' : '#7B68EE',
+      background: running ? '#555' : '#4a31f5',
       color: '#fff',
       cursor: running ? 'not-allowed' : 'pointer',
       fontSize: '1rem',
@@ -269,7 +269,7 @@ export function MobileAudioDiag({ sampleUrl = '/audio-samples/drum-sample.opus' 
       gap: '0.5rem',
       alignItems: 'flex-start',
       padding: '0.4rem 0',
-      borderBottom: '1px solid #2A2A2C',
+      borderBottom: '1px solid #383f58',
     },
     icon: (status: StepStatus) => ({
       flexShrink: 0,
@@ -280,17 +280,17 @@ export function MobileAudioDiag({ sampleUrl = '/audio-samples/drum-sample.opus' 
       color: status === 'pass' ? '#4ade80'
         : status === 'fail' ? '#f87171'
         : status === 'running' ? '#facc15'
-        : status === 'skip' ? '#D4A843'
+        : status === 'skip' ? '#fbbf24'
         : '#555',
     }),
     label: {
       fontSize: '0.85rem',
-      color: '#E0DED8',
+      color: '#e5e7ed',
       fontWeight: 500,
     },
     detail: {
       fontSize: '0.72rem',
-      color: '#808080',
+      color: '#a8adbf',
       marginTop: '2px',
       wordBreak: 'break-all' as const,
     },
@@ -310,9 +310,9 @@ export function MobileAudioDiag({ sampleUrl = '/audio-samples/drum-sample.opus' 
           borderRadius: '6px',
           fontSize: '0.85rem',
           fontWeight: 600,
-          background: activePath === 'AudioWorklet' ? 'rgba(74, 222, 128, 0.15)' : 'rgba(212, 168, 67, 0.15)',
-          color: activePath === 'AudioWorklet' ? '#4ade80' : '#D4A843',
-          border: `1px solid ${activePath === 'AudioWorklet' ? 'rgba(74, 222, 128, 0.3)' : 'rgba(212, 168, 67, 0.3)'}`,
+          background: activePath === 'AudioWorklet' ? 'rgba(74, 222, 128, 0.15)' : 'rgba(251, 191, 36, 0.15)',
+          color: activePath === 'AudioWorklet' ? '#4ade80' : '#fbbf24',
+          border: `1px solid ${activePath === 'AudioWorklet' ? 'rgba(74, 222, 128, 0.3)' : 'rgba(251, 191, 36, 0.3)'}`,
         }}>
           Active path: {activePath}
         </div>

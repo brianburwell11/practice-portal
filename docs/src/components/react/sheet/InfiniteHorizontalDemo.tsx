@@ -186,7 +186,7 @@ export function Toolbar({ children }: { children: React.ReactNode }) {
 export function btn(active: boolean): React.CSSProperties {
   return {
     padding: '0.35rem 0.9rem',
-    background: active ? 'var(--accent, #6B9FD6)' : 'var(--bg-elevated)',
+    background: active ? 'var(--accent-muted, #4a31f5)' : 'var(--bg-elevated)',
     color: '#fff',
     border: '1px solid var(--border)',
     borderRadius: 4,

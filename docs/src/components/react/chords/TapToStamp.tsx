@@ -128,7 +128,7 @@ export function TapToStamp() {
         }}
         style={{
           height: 80, borderRadius: 10, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-          background: focused ? 'rgba(123,104,238,0.18)' : C.bg2, cursor: 'pointer', userSelect: 'none',
+          background: focused ? 'rgba(158, 161, 254,0.18)' : C.bg2, cursor: 'pointer', userSelect: 'none',
           outline: focused ? `2px solid ${C.accent}` : `1px solid ${C.border}`,
         }}
       >

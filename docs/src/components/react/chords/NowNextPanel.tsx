@@ -276,7 +276,7 @@ function ScrollView({ position, idx, ahead, beatTicks, countdown, lead, size }: 
               key={i}
               style={{
                 position: 'absolute', left: bx, bottom: 0, width: down ? 2 : 1,
-                height: down ? '100%' : lane ? 12 : 26, background: down ? '#333338' : '#2A2A2E',
+                height: down ? '100%' : lane ? 12 : 26, background: down ? '#585f78' : '#383f58',
               }}
             >
               {down && !lane && (
@@ -418,7 +418,7 @@ function PinnedLane({ position, idx, ahead, beatTicks, countdown, lead, readingX
           return (
             <div
               key={i}
-              style={{ position: 'absolute', left: bx, bottom: 0, width: down ? 2 : 1, height: down ? '100%' : 12, background: down ? '#333338' : '#2A2A2E' }}
+              style={{ position: 'absolute', left: bx, bottom: 0, width: down ? 2 : 1, height: down ? '100%' : 12, background: down ? '#585f78' : '#383f58' }}
             />
           );
         })}
@@ -543,7 +543,7 @@ function SongViewMock(props: StripProps & { phone: boolean }) {
                 style={{
                   position: 'absolute', bottom: '50%', left: `${(i / 80) * 100}%`, width: 2,
                   height: `${18 + 26 * Math.abs(Math.sin(i * 0.7) * Math.cos(i * 0.23))}%`,
-                  transform: 'translateY(50%)', background: '#5A4FCF', opacity: 0.7,
+                  transform: 'translateY(50%)', background: '#4a31f5', opacity: 0.7,
                 }}
               />
             ))}
@@ -558,7 +558,7 @@ function SongViewMock(props: StripProps & { phone: boolean }) {
             <span
               style={{
                 position: 'absolute', left: readingX, top: 6, padding: '3px 8px', fontSize: 11.5, borderRadius: 3,
-                background: '#E8D27A', color: '#222', whiteSpace: 'nowrap',
+                background: '#fcd34d', color: '#222', whiteSpace: 'nowrap',
               }}
             >
               {note.text}
