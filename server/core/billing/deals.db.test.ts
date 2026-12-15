@@ -192,21 +192,24 @@ describe('promotion links', () => {
 describe('comps', () => {
   it('only a site admin can grant, extend or end one', async () => {
     const b = await newBand();
-    const grant = { bandId: b.id, tierId: 2, months: 6, reason: 'tester' };
+    const grant = { bandId: b.id, hours: 3, months: 6, reason: 'tester' };
     expect((await call('POST', '/api/admin/comps', undefined, grant)).status).toBe(401);
     expect((await call('POST', '/api/admin/comps', people.owner, grant)).status).toBe(403);
     expect((await call('GET', '/api/admin/billing', people.member)).status).toBe(403);
     expect(await testDb.select().from(schema.bandComp).where(eq(schema.bandComp.bandId, b.id))).toHaveLength(0);
   });
 
-  it('every comp ends: no open-ended grant, none past 12 months, no Free comps', async () => {
+  it('every comp ends and has hours: no open-ended grant, none past 12 months, no tiers', async () => {
     const b = await newBand();
     for (const body of [
-      { bandId: b.id, tierId: 2, reason: 'x' },
-      { bandId: b.id, tierId: 2, months: 13, reason: 'x' },
-      { bandId: b.id, tierId: 2, months: 0, reason: 'x' },
-      { bandId: b.id, tierId: 0, months: 3, reason: 'x' },
-      { bandId: b.id, tierId: 2, months: 3, reason: '' },
+      { bandId: b.id, hours: 3, reason: 'x' },
+      { bandId: b.id, hours: 3, months: 13, reason: 'x' },
+      { bandId: b.id, hours: 3, months: 0, reason: 'x' },
+      { bandId: b.id, hours: 0, months: 3, reason: 'x' },
+      { bandId: b.id, hours: 101, months: 3, reason: 'x' },
+      { bandId: b.id, months: 3, reason: 'x' },
+      { bandId: b.id, tierId: 2, months: 3, reason: 'x' },
+      { bandId: b.id, hours: 3, months: 3, reason: '' },
     ]) {
       expect((await call('POST', '/api/admin/comps', people.admin, body)).status, JSON.stringify(body)).toBe(400);
     }
@@ -214,27 +217,45 @@ describe('comps', () => {
 
   it('a comped band gets the comp’s limits, and its own once the comp ends; the grant is audited', async () => {
     const b = await newBand();
-    const res = await call('POST', '/api/admin/comps', people.admin, { bandId: b.id, tierId: 3, months: 2, reason: 'partner' });
+    const res = await call('POST', '/api/admin/comps', people.admin, { bandId: b.id, hours: 3, months: 2, reason: 'partner' });
     expect(res.status).toBe(200);
     const band = { id: b.id, ownerUserId: b.ownerUserId };
-    expect(await entitlementFor(band)).toMatchObject({ state: 'comp', tierId: 3 });
+    expect(await entitlementFor(band)).toMatchObject({ state: 'comp', tierId: 4, comp: { hours: 3 } });
     expect(await entitlementFor(band, addMonths(new Date(), 3).getTime())).toMatchObject({ state: 'free', tierId: 0 });
     const audits = await testDb.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'billing.comp.grant'));
     expect(audits.some((a) => a.bandId === b.id && a.actorKind === 'support')).toBe(true);
     // A second comp while one runs: extend that one instead.
-    expect((await call('POST', '/api/admin/comps', people.admin, { bandId: b.id, tierId: 2, months: 1, reason: 'x' })).status).toBe(409);
+    expect((await call('POST', '/api/admin/comps', people.admin, { bandId: b.id, hours: 2, months: 1, reason: 'x' })).status).toBe(409);
   });
 
-  it('the better of comp and subscription wins, by rank', async () => {
+  it('a band paying for the Paid plan can’t be comped; an older paid tier can', async () => {
     const b = await newBand();
-    await testDb.insert(schema.bandSubscription).values({ bandId: b.id, stripeCustomerId: `cus_d${seq}`, status: 'active', tierId: 3 });
-    await call('POST', '/api/admin/comps', people.admin, { bandId: b.id, tierId: 2, months: 2, reason: 'x' });
-    expect(await entitlementFor({ id: b.id, ownerUserId: b.ownerUserId })).toMatchObject({ state: 'paid', tierId: 3 });
+    await testDb.insert(schema.bandSubscription).values({ bandId: b.id, stripeCustomerId: `cus_d${seq}`, status: 'active', tierId: 4, planHours: 2 });
+    const res = await call('POST', '/api/admin/comps', people.admin, { bandId: b.id, hours: 5, months: 2, reason: 'x' });
+    expect(res.status).toBe(409);
+    expect((res.body as { error: string }).error).toMatch(/promotion code/);
+    const old = await newBand();
+    await testDb.insert(schema.bandSubscription).values({ bandId: old.id, stripeCustomerId: `cus_o${seq}`, status: 'active', tierId: 3 });
+    expect((await call('POST', '/api/admin/comps', people.admin, { bandId: old.id, hours: 5, months: 2, reason: 'x' })).status).toBe(200);
+    expect(await entitlementFor({ id: old.id, ownerUserId: old.ownerUserId })).toMatchObject({ state: 'comp', tierId: 4 });
+  });
+
+  it('changing a comp’s hours is audited, and moves an older tier comp onto hours', async () => {
+    const b = await newBand();
+    const [comp] = await testDb.insert(schema.bandComp).values({
+      bandId: b.id, tierId: 2, startsAt: new Date(Date.now() - DAY), endsAt: addMonths(new Date(), 2), reason: 'founding',
+    }).returning();
+    expect((await call('POST', `/api/admin/comps/${comp.id}/hours`, people.owner, { hours: 4 })).status).toBe(403);
+    expect((await call('POST', `/api/admin/comps/${comp.id}/hours`, people.admin, { hours: 0 })).status).toBe(400);
+    expect((await call('POST', `/api/admin/comps/${comp.id}/hours`, people.admin, { hours: 4 })).status).toBe(200);
+    expect(await entitlementFor({ id: b.id, ownerUserId: b.ownerUserId })).toMatchObject({ state: 'comp', tierId: 4, comp: { hours: 4 } });
+    const audits = await testDb.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'billing.comp.hours'));
+    expect(audits.some((a) => a.bandId === b.id)).toBe(true);
   });
 
   it('extending stays within 12 months of today; ending takes effect at once', async () => {
     const b = await newBand();
-    const { body } = await call('POST', '/api/admin/comps', people.admin, { bandId: b.id, tierId: 2, months: 10, reason: 'x' });
+    const { body } = await call('POST', '/api/admin/comps', people.admin, { bandId: b.id, hours: 2, months: 10, reason: 'x' });
     const id = (body as { comp: { id: string } }).comp.id;
     expect((await call('POST', `/api/admin/comps/${id}/extend`, people.admin, { months: 3 })).status).toBe(400);
     expect((await call('POST', `/api/admin/comps/${id}/extend`, people.admin, { months: 2 })).status).toBe(200);
@@ -250,7 +271,7 @@ describe('comps', () => {
     const comped = await mk();
     const other = await mk();
     await testDb.update(schema.appUser).set({ freeBandId: comped.id }).where(eq(schema.appUser.id, owner.id));
-    await call('POST', '/api/admin/comps', people.admin, { bandId: comped.id, tierId: 2, months: 1, reason: 'x' });
+    await call('POST', '/api/admin/comps', people.admin, { bandId: comped.id, hours: 2, months: 1, reason: 'x' });
     expect(await entitlementFor({ id: other.id, ownerUserId: owner.id })).toMatchObject({ state: 'free' });
   });
 

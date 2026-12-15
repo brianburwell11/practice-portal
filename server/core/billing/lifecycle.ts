@@ -14,7 +14,8 @@ import { HttpError } from '../http';
 import { LIVE_STATUSES } from './handlers';
 import { cancelNowWithRefund } from './refunds';
 import { billingEnabled, stripe } from './stripe';
-import { TIERS, type TierId } from './tiers';
+import { TIERS, USAGE_TIER, type TierId } from './tiers';
+import { audioSecondsByBand, planHours } from './usage';
 
 async function subscriptionRow(bandId: string) {
   const [row] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, bandId));
@@ -160,20 +161,60 @@ export function alertSiteAdmins(eventType: string, eventId: string, livemode: bo
 }
 
 /** For the /admin bands table: each band's plan, and what it brings in a month. */
-export async function billingByBand(): Promise<Map<string, { tier: string; status: string; mrrCents: number }>> {
+/** The Paid plan's hours on /admin: music kept against what the band bought. */
+export interface AdminHours {
+  /** Seconds of music the band keeps. */
+  usedSeconds: number;
+  /** Hours the Owner chose. */
+  plan: number;
+  /** The most it may keep: the plan, or "grow up to". */
+  limit: number;
+  /** "Grow automatically, up to", or null. */
+  growTo: number | null;
+  /** Hours the next renewal charges for (Stripe's quantity). */
+  billed: number;
+}
+
+export interface AdminBandBilling {
+  tier: string;
+  status: string;
+  mrrCents: number;
+  /** On the Paid plan only. */
+  hours: AdminHours | null;
+}
+
+/** The hours view of a usage-plan row. */
+export function adminHours(r: typeof schema.bandSubscription.$inferSelect, seconds: number): AdminHours | null {
+  if (r.tierId !== USAGE_TIER) return null;
+  const h = planHours(r, seconds);
+  return { usedSeconds: seconds, plan: h.plan, limit: h.limit, growTo: h.growing ? h.limit : null, billed: r.billedHours ?? h.quantity };
+}
+
+export async function billingByBand(): Promise<Map<string, AdminBandBilling>> {
   const rows = await db().select().from(schema.bandSubscription);
-  const byBand = new Map(rows.filter((r) => r.status !== 'none').map((r) => {
+  const seconds = await audioSecondsByBand();
+  const byBand = new Map<string, AdminBandBilling>(rows.filter((r) => r.status !== 'none').map((r) => {
     const live = r.status === 'active' || r.status === 'trialing' || r.status === 'past_due';
     const perMonth = r.amountCents === null ? 0 : r.interval === 'year' ? Math.round(r.amountCents / 12) : r.amountCents;
-    return [r.bandId, { tier: TIERS[r.tierId as TierId]?.name ?? `Tier ${r.tierId}`, status: r.status, mrrCents: live ? perMonth : 0 }];
+    return [r.bandId, {
+      tier: TIERS[r.tierId as TierId]?.name ?? `Tier ${r.tierId}`, status: r.status, mrrCents: live ? perMonth : 0,
+      hours: live ? adminHours(r, seconds.get(r.bandId) ?? 0) : null,
+    }];
   }));
   // A comp shows where there's no live subscription: free, so no revenue.
   const now = new Date();
-  const comps = await db().select({ bandId: schema.bandComp.bandId, tierId: schema.bandComp.tierId }).from(schema.bandComp)
+  const comps = await db().select({ bandId: schema.bandComp.bandId, tierId: schema.bandComp.tierId, hours: schema.bandComp.hours })
+    .from(schema.bandComp)
     .where(and(isNull(schema.bandComp.endedAt), lte(schema.bandComp.startsAt, now), gt(schema.bandComp.endsAt, now)));
   for (const c of comps) {
     const sub = byBand.get(c.bandId);
-    if (!sub || sub.mrrCents === 0) byBand.set(c.bandId, { tier: TIERS[c.tierId as TierId]?.name ?? `Tier ${c.tierId}`, status: 'comp', mrrCents: 0 });
+    if (!sub || sub.mrrCents === 0) {
+      byBand.set(c.bandId, {
+        tier: TIERS[c.tierId as TierId]?.name ?? `Tier ${c.tierId}`, status: 'comp', mrrCents: 0,
+        // Free: nothing billed.
+        hours: c.hours === null ? null : { usedSeconds: seconds.get(c.bandId) ?? 0, plan: c.hours, limit: c.hours, growTo: null, billed: 0 },
+      });
+    }
   }
   return byBand;
 }

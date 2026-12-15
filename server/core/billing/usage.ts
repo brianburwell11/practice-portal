@@ -106,6 +106,16 @@ export async function audioSeconds(bandId: string, { includeLocked = false } = {
   return Number(r?.s ?? 0);
 }
 
+/** Seconds of music for every band at once, for /admin. Bands with no songs are left out. */
+export async function audioSecondsByBand(): Promise<Map<string, number>> {
+  const rows = await db().select({
+    bandId: schema.song.bandId,
+    s: sql<string | null>`coalesce(sum(case when jsonb_typeof(${schema.song.config}->'durationSeconds') = 'number'
+      then (${schema.song.config}->>'durationSeconds')::numeric else 0 end), 0)`,
+  }).from(schema.song).where(isNull(schema.song.deletedAt)).groupBy(schema.song.bandId);
+  return new Map(rows.map((r) => [r.bandId, Number(r.s ?? 0)]));
+}
+
 /** The storage backstop for a usage band: per hour kept, plus an hour of headroom for the next song. */
 export function usageStorageLimit(seconds: number): number {
   return (billedHours(seconds) + 1) * USAGE.backstopBytesPerHour;

@@ -574,8 +574,10 @@ export const billingConsent = pgTable('billing_consent', {
 export const bandComp = pgTable('band_comp', {
   id: uuid('id').primaryKey().defaultRandom(),
   bandId: uuid('band_id').notNull().references(() => band.id, { onDelete: 'cascade' }),
-  /** A key of TIERS, never a name. */
+  /** A key of TIERS, never a name. The Paid plan (4) for every comp since 0025; older ones a sized tier. */
   tierId: smallint('tier_id').notNull(),
+  /** Hours of music the comp gives on the Paid plan. Null on the older sized-tier comps. */
+  hours: smallint('hours'),
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull().defaultNow(),
   endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
   /** Set when a site admin ends it early. */

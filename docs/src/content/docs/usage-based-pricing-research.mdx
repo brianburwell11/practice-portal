@@ -7,7 +7,7 @@ tags: ["billing", "stripe", "pricing", "research", "interactive"]
 
 import { UsagePricingSandbox } from '../../components/react/UsagePricingSandbox';
 
-**Status: built Dec 10 2026 on `feat/usage-pricing`, behind `BILLING=off`, replacing Starter, Standard and Pro as what's sold.** Monthly only (Annual plans, option C). Retired tiers keep their IDs and limits for comps (founding bands still get Standard). Researched 2026-12-10 from Stripe's docs. Items marked **verify** need a check in a Stripe sandbox before we rely on them.
+**Status: built Dec 10 2026 on `feat/usage-pricing`, behind `BILLING=off`, replacing Starter, Standard and Pro as what's sold.** Monthly only (Annual plans, option C). Retired tiers keep their IDs and limits for old rows and comps granted before hours. Researched 2026-12-10 from Stripe's docs. Items marked **verify** need a check in a Stripe sandbox before we rely on them.
 
 ## The question
 
@@ -202,12 +202,22 @@ The first build billed whatever the band kept on renewal day, with an optional c
 - **When the band is full,** new songs (and stems, once over) are refused with `code: 'hours'`. The Owner's message points to Plan & Billing. Anyone else sees "out of room" with **Request an upgraded plan**, which emails the Owner naming who asked (`POST …/billing/ask-owner`, `song.audio.write`, once a day per person).
 - **Warning email** to the Owner at 80% of the limit (the plan, or the ceiling when growing), once per limit (`hours_warned_limit`), again after dropping back under.
 
+## Comps in hours (Dec 10 2026)
+
+Comps were granted on Starter, Standard or Pro, which aren't sold anymore. Now a comp is the Paid plan, free, with hours a site admin sets:
+
+- **Migration 0025** adds `band_comp.hours`. New comps are tier 4 with `hours` set; older ones keep their sized tier (`hours` null) and its limits until they end, or until an admin switches them to hours on `/admin`.
+- **Limits:** a comped band can keep up to its comp's hours. The Owner is told "used all N hours of music its free plan gives. Choose the Paid plan in Plan & Billing for more room"; members get the usual "Request an upgraded plan", and the Owner's email points at the Paid plan rather than adding hours.
+- **Admin:** grant with hours (1 to 100) and months (1 to 12); change a running comp's hours with −/+ (audited as `billing.comp.hours`). A band already paying for the Paid plan can't be comped (409): give it a promotion code in Stripe instead.
+- **Owner's billing page:** shows "Free until …" with a meter of music kept against the comp's hours.
+- **Reminder emails** name the hours: "{band}'s free plan with 3 hours of music ends on …".
+
 ## Built
 
 What's in the code (Dec 10 2026):
 
 - **`server/core/billing/usage.ts`:** the rates (`USAGE`), `billedHours`, `usagePriceCents`, the Stripe tiers, `priceMatchesUsage` (the catalog leaves out a Price edited to other rates, and checkout refuses), `audioSeconds` (sum of live songs' `config.durationSeconds`, no worker change needed), the quantity sync (`proration_behavior: 'none'`, email to the Owner when it goes up), and a 1-minute debounce per band.
-- **`tiers.ts`:** tier 4 "Paid", the only one `forSale`; `band_hours_monthly` lookup key; `compTierIds()` keeps comps on the sized tiers.
+- **`tiers.ts`:** tier 4 "Paid", the only one `forSale`; `band_hours_monthly` lookup key; comps are the Paid plan with a set number of hours (see [Comps in hours](#comps-in-hours-dec-10-2026)).
 - **Syncs:** after a song config is saved or a song deleted; on `invoice.upcoming` (a few days before each renewal); on return from Checkout or the Portal; when the Owner changes hours. Each sync also sends the 80% warning when due.
 - **Limits:** the plan's hours, or the "grow up to" ceiling (`planHours()` in `usage.ts`). New songs stop at the limit, stems only once over it. Storage backstop: 2 GB per billed hour, plus an hour of headroom. 50-member fair-use cap unchanged.
 - **Routes:** `POST …/billing/hours` `{ hours, growTo }` (Owner) replaces `hours-cap`; `POST …/billing/ask-owner` (anyone with `song.audio.write`).

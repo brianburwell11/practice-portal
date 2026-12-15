@@ -296,6 +296,24 @@ describe('limits on the usage plan', () => {
     expect(member.extra).toMatchObject({ code: 'hours', owner: false });
   });
 
+  it('holds a comp to its hours, and tells its Owner to choose the Paid plan', async () => {
+    const b = await newBand(null);
+    await testDb.insert(schema.bandComp).values({
+      bandId: b.id, tierId: 4, hours: 1, startsAt: new Date(Date.now() - 1000), endsAt: new Date(Date.now() + 30 * 86400000), reason: 'tester',
+    });
+    const band = await bandByLegacyId(b.legacyId!);
+    await song(b.id, 59);
+    expect(await code(requireRoom(band, people.owner, 'song'))).toBe('ok');
+    await song(b.id, 1);
+    try {
+      await requireRoom(band, people.owner, 'song');
+      throw new Error('not refused');
+    } catch (e) {
+      expect((e as Error).message).toBe('This band has used all 1 hour of music its free plan gives. Choose the Paid plan in Plan & Billing for more room, or delete a song.');
+    }
+    expect(await code(requireRoom(band, people.member, 'song'))).toBe('hours');
+  });
+
   it('refuses uploads for a song not saved yet once full, before any stems go up', async () => {
     const b = await newBand({ planHours: 1 });
     await song(b.id, 60, { mediaPrefix: `${b.legacyId}/songs/kept` });
@@ -329,5 +347,28 @@ describe('limits on the usage plan', () => {
     const b = await newBand();
     const band = await bandByLegacyId(b.legacyId!);
     expect(await code(requireRoom(band, people.owner, 'member'))).toBe('ok');
+  });
+});
+
+describe('the site admin’s billing view', () => {
+  it('lists Paid bands with their hours, prices revenue at those hours, and shows requests for more', async () => {
+    const { adminBilling } = await import('./comps');
+    const { billingByBand } = await import('./lifecycle');
+    const b = await newBand({ planHours: 2, billedHours: 2, amountCents: 898 });
+    await song(b.id, 100); // 83% of 2 hours
+    await testDb.insert(schema.auditLog).values({
+      bandId: b.id, actorId: people.member.userId, actorKind: 'user', action: 'billing.ask_owner', diff: { limit: 2 },
+    });
+    const res = await adminBilling();
+    const body = res.body as {
+      paid: { slug: string; hours: { usedSeconds: number; plan: number; limit: number; growTo: number | null; billed: number }; full: boolean; near: boolean; nextChargeCents: number }[];
+      requests: { slug: string; who: string; resolved: boolean | null }[];
+      revenue: { beforeDiscountsCents: number };
+    };
+    const row = body.paid.find((p) => p.slug === b.slug)!;
+    expect(row).toMatchObject({ hours: { usedSeconds: 6000, plan: 2, limit: 2, growTo: null, billed: 2 }, full: false, near: true, nextChargeCents: 898 });
+    expect(body.revenue.beforeDiscountsCents).toBeGreaterThanOrEqual(898);
+    expect(body.requests.find((r) => r.slug === b.slug)).toMatchObject({ who: 'member@example.com', resolved: true });
+    expect((await billingByBand()).get(b.id)?.hours).toMatchObject({ plan: 2, limit: 2, usedSeconds: 6000 });
   });
 });

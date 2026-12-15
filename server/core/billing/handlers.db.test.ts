@@ -332,6 +332,16 @@ describe('asking the Owner for hours', () => {
   it('needs a live usage plan', async () => {
     expect((await ask('editor')).status).toBe(409);
   });
+
+  it('works on a comp with hours, pointing the Owner at the Paid plan', async () => {
+    await testDb.insert(schema.bandComp).values({
+      bandId, tierId: 4, hours: 3, startsAt: new Date(Date.now() - 1000), endsAt: new Date(Date.now() + 30 * 86400000), reason: 'tester',
+    });
+    expect((await ask('editor')).status).toBe(200);
+    expect(sent[0].text).toContain('used all 3 hours of music');
+    expect(sent[0].text).toContain('Your free plan gives 3 hours; for more room, choose the Paid plan in Plan & Billing.');
+    expect(sent[0].text).not.toContain('next renewal');
+  });
 });
 
 describe('checkout', () => {

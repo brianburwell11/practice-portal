@@ -264,7 +264,11 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal
       }];
     }),
   }));
-  const chosen = row?.tierId === USAGE_TIER ? planHours(row, seconds) : null;
+  // The hours the band may keep: what the Owner bought, or what a comp gives.
+  const compHours = ent.state === 'comp' ? ent.comp?.hours ?? null : null;
+  const chosen = compHours !== null
+    ? { plan: compHours, limit: compHours, growing: false, quantity: 0 }
+    : row?.tierId === USAGE_TIER && LIVE_STATUSES.has(row.status) ? planHours(row, seconds) : null;
   return {
     tier: tierView(tierId, seconds),
     // The hours of music the band keeps, and what the usage plan charges for them.
@@ -306,7 +310,7 @@ async function billingView(band: BandRef, row: SubscriptionRow | undefined, deal
       cancelHere: row.interval === 'year' && !row.cancelAtPeriodEnd && (row.status === 'active' || row.status === 'trialing'),
     } : null,
     // A comp in effect, even when a better subscription wins.
-    comp: ent.comp ? { name: TIERS[ent.comp.tierId].name, endsAt: ent.comp.endsAt } : null,
+    comp: ent.comp ? { name: TIERS[ent.comp.tierId].name, endsAt: ent.comp.endsAt, hours: ent.comp.hours } : null,
     // A promotion link's deal, if the code is live. Never says why one isn't.
     deal: deal ? {
       code: deal.code, month: dealSummary(deal, 'month'), year: dealSummary(deal, 'year'), forever: deal.duration === 'forever',
@@ -580,7 +584,10 @@ export async function askOwnerForHours(req: CoreRequest): Promise<CoreResponse> 
   const actor = req.actor!;
   if (actor.userId === band.ownerUserId) throw new HttpError(400, 'You’re the Owner: add hours in Plan & Billing');
   const row = await subscriptionRow(band.id);
-  if (!row || row.tierId !== USAGE_TIER || !LIVE_STATUSES.has(row.status)) {
+  const ent = await entitlementFor(band);
+  const compHours = ent.state === 'comp' ? ent.comp?.hours ?? null : null;
+  const paying = !!row && row.tierId === USAGE_TIER && LIVE_STATUSES.has(row.status);
+  if (!paying && compHours === null) {
     throw new HttpError(409, 'This band isn’t on a plan with hours');
   }
   const [recent] = await db().select({ at: schema.auditLog.at }).from(schema.auditLog)
@@ -593,7 +600,7 @@ export async function askOwnerForHours(req: CoreRequest): Promise<CoreResponse> 
   if (recent) return json({ ok: true, emailed: false, alreadyAsked: true });
 
   const seconds = await audioSeconds(band.id);
-  const { limit } = planHours(row, seconds);
+  const limit = compHours ?? planHours(row!, seconds).limit;
   const [asker] = await db().select({ name: schema.appUser.displayName, email: schema.appUser.email })
     .from(schema.appUser).where(eq(schema.appUser.id, actor.userId));
   const [owner] = await db().select({ email: schema.appUser.email }).from(schema.appUser)
@@ -605,6 +612,10 @@ export async function askOwnerForHours(req: CoreRequest): Promise<CoreResponse> 
   const bandName = emailText(band.name, 'your band');
   const size = limit === 1 ? '1 hour' : `${limit} hours`;
   const url = billingUrl(req, band);
+  // On a free plan there's nothing to add to: the Owner chooses the Paid plan.
+  const next = paying
+    ? `They requested an upgraded plan. You can add hours in Plan & Billing: each one is ${formatUsd(USAGE.perHourCents)} a month (${formatUsd(USAGE.afterCents)} past ${USAGE.breakAtHours} hours), starting at your next renewal.`
+    : `They requested an upgraded plan. Your free plan gives ${size}; for more room, choose the Paid plan in Plan & Billing.`;
   await audit(req, band, 'billing.ask_owner', { limit, seconds: Math.round(seconds) });
   const emailed = sendEmailLater({
     to: owner.email,
@@ -612,12 +623,12 @@ export async function askOwnerForHours(req: CoreRequest): Promise<CoreResponse> 
     subject: `${name || asker.email} requested an upgraded plan for ${bandName}`,
     text: [
       `${who} tried to add music to ${bandName}, but the band has used all ${size} of music on its plan, so nothing new can be added.`,
-      `They requested an upgraded plan. You can add hours in Plan & Billing: each one is ${formatUsd(USAGE.perHourCents)} a month (${formatUsd(USAGE.afterCents)} past ${USAGE.breakAtHours} hours), starting at your next renewal: ${url}`,
+      `${next} ${url}`,
       'Reply to this email to write back to them.',
     ].join('\n\n'),
     html: htmlEmail([
       `<strong>${escapeHtml(who)}</strong> tried to add music to <strong>${escapeHtml(bandName)}</strong>, but the band has used all ${size} of music on its plan, so nothing new can be added.`,
-      `They requested an upgraded plan. You can add hours in Plan &amp; Billing: each one is ${formatUsd(USAGE.perHourCents)} a month (${formatUsd(USAGE.afterCents)} past ${USAGE.breakAtHours} hours), starting at your next renewal.`,
+      escapeHtml(next),
       'Reply to this email to write back to them.',
     ], { label: 'Add hours', url }),
   });

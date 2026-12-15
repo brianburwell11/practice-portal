@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AdminBillingSection } from './AdminBillingSection';
+import { AdminBillingSection, type AdminHours } from './AdminBillingSection';
+import { musicShort } from './adminHours';
 import { Link } from 'react-router-dom';
 import { ROLES } from '../config/capabilities';
 import { NotFound } from '../components/NotFound';
@@ -23,7 +24,7 @@ interface AdminBand {
   storageBytes: number | null;
   storageFiles: number | null;
   /** Null: never had a subscription (on Free, or Unpaid). */
-  billing: { tier: string; status: string; mrrCents: number } | null;
+  billing: { tier: string; status: string; mrrCents: number; hours: AdminHours | null } | null;
 }
 
 interface AdminUser {
@@ -320,6 +321,12 @@ function BandsSection({ bands, costs, measuring, onRefresh }: {
                           <div className={`text-xs ${b.billing.status === 'active' || b.billing.status === 'comp' ? 'text-gray-500' : 'text-amber-400'}`}>
                             {b.billing.status.replace(/_/g, ' ')}{b.billing.mrrCents ? ` · ${usd.format(b.billing.mrrCents / 100)}/mo` : ''}
                           </div>
+                          {b.billing.hours && (
+                            <div className={`text-xs tabular-nums ${b.billing.hours.usedSeconds >= b.billing.hours.limit * 3600 ? 'text-amber-400' : 'text-gray-500'}`}>
+                              {musicShort(b.billing.hours.usedSeconds)} of {b.billing.hours.limit} h
+                              {b.billing.hours.growTo !== null ? ' (grows)' : ''}
+                            </div>
+                          )}
                         </>
                       ) : <span className="text-gray-500">Free</span>}
                     </td>

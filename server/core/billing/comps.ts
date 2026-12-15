@@ -1,16 +1,23 @@
 /**
  * Comps (free plans a site admin grants) and the emails about deals ending.
  *
- *   GET  /api/admin/billing                 comps in effect or upcoming, bands on a discount, revenue,
- *                                           lapsed bands scheduled for deletion
- *   POST /api/admin/comps                   { bandId, tierId, months, reason }
+ *   GET  /api/admin/billing                 the Paid plan's bands and their hours, members' requests for
+ *                                           more hours, comps in effect or upcoming, bands on a discount,
+ *                                           revenue, lapsed bands scheduled for deletion
+ *   POST /api/admin/comps                   { bandId, hours, months, reason }: the Paid plan with this many
+ *                                           hours of music, free
  *   POST /api/admin/comps/:compId/extend    { months }
  *   POST /api/admin/comps/:compId/end
  *
  * Site admins only (`platformAdmin`), every change audited. Every comp ends:
  * at most 12 months from now, renewed on purpose, never open-ended.
+ *
+ * A comp is the Paid plan, free, with a set number of hours of music: the
+ * band can keep up to that much, and the Owner can buy the Paid plan for more.
+ * Comps granted before hours (migration 0025) are on a sized tier
+ * (Starter, Standard, Pro) and keep its limits until they end.
  */
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
@@ -20,11 +27,20 @@ import type { CoreRequest, CoreResponse } from '../types';
 import { loadCatalog } from './handlers';
 import { freeBandOf } from './entitlements';
 import { overFree, scheduledDeletions } from './lapse';
-import { compTierIds, FREE_TIER, isPaidTierId, TIERS, USAGE_TIER, type TierId } from './tiers';
-import { usagePriceCents } from './usage';
+import { FREE_TIER, isPaidTierId, TIERS, USAGE_TIER, type TierId } from './tiers';
+import { audioSecondsByBand, rateSentence, USAGE, usagePriceCents, WARN_AT } from './usage';
+import { adminHours } from './lifecycle';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const MAX_COMP_MONTHS = 12;
+/** The most hours a comp can give: well past any real band, so the field never gets in the way. */
+export const MAX_COMP_HOURS = 100;
+
+/** "free plan with 3 hours of music", or "free Standard plan" for an older comp. */
+export function compPlanName(comp: { tierId: number; hours: number | null }): string {
+  if (comp.hours !== null) return `free plan with ${comp.hours === 1 ? '1 hour' : `${comp.hours} hours`} of music`;
+  return `free ${TIERS[comp.tierId as TierId]?.name ?? 'paid'} plan`;
+}
 
 /** `months` calendar months after `from`. */
 export function addMonths(from: Date, months: number): Date {
@@ -52,7 +68,7 @@ async function auditAdmin(req: CoreRequest, bandId: string, action: string, diff
 export async function adminBilling(): Promise<CoreResponse> {
   const now = new Date();
   const comps = await db().select({
-    id: schema.bandComp.id, bandId: schema.bandComp.bandId, tierId: schema.bandComp.tierId,
+    id: schema.bandComp.id, bandId: schema.bandComp.bandId, tierId: schema.bandComp.tierId, hours: schema.bandComp.hours,
     startsAt: schema.bandComp.startsAt, endsAt: schema.bandComp.endsAt, reason: schema.bandComp.reason,
     band: schema.band.name, slug: schema.band.slug, grantedBy: schema.appUser.email,
   }).from(schema.bandComp)
@@ -60,48 +76,101 @@ export async function adminBilling(): Promise<CoreResponse> {
     .leftJoin(schema.appUser, eq(schema.appUser.id, schema.bandComp.grantedBy))
     .where(and(isNull(schema.bandComp.endedAt), gt(schema.bandComp.endsAt, now), isNull(schema.band.deletedAt)));
 
-  const subs = await db().select({
-    bandId: schema.bandSubscription.bandId, tierId: schema.bandSubscription.tierId, status: schema.bandSubscription.status,
-    interval: schema.bandSubscription.interval, amountCents: schema.bandSubscription.amountCents,
-    discountEndsAt: schema.bandSubscription.discountEndsAt, band: schema.band.name, slug: schema.band.slug,
-  }).from(schema.bandSubscription).innerJoin(schema.band, eq(schema.band.id, schema.bandSubscription.bandId));
+  const subs = await db().select({ sub: schema.bandSubscription, band: schema.band.name, slug: schema.band.slug })
+    .from(schema.bandSubscription).innerJoin(schema.band, eq(schema.band.id, schema.bandSubscription.bandId))
+    .where(isNull(schema.band.deletedAt))
+    .then((rows) => rows.map((r) => ({ ...r.sub, band: r.band, slug: r.slug })));
+  const live = (status: string) => ['active', 'trialing', 'past_due'].includes(status);
 
   // Revenue a month, before and after discounts: list price vs what's charged.
+  // The Paid plan's list price is its hours at the rates, not the catalog's.
   let prices: Awaited<ReturnType<typeof loadCatalog>> = [];
   try { prices = await loadCatalog(); } catch { /* Stripe down: "before" falls back to "after" */ }
   let before = 0;
   let after = 0;
   for (const s of subs) {
-    if (!['active', 'trialing', 'past_due'].includes(s.status)) continue;
+    if (!live(s.status)) continue;
     const perMonth = (c: number) => (s.interval === 'year' ? Math.round(c / 12) : c);
-    const list = prices.find((p) => p.tierId === s.tierId && p.interval === s.interval)?.amountCents ?? s.amountCents ?? 0;
+    const list = s.tierId === USAGE_TIER
+      ? usagePriceCents(s.billedHours ?? 1)
+      : prices.find((p) => p.tierId === s.tierId && p.interval === s.interval)?.amountCents ?? s.amountCents ?? 0;
     before += perMonth(list);
     after += perMonth(s.amountCents ?? list);
   }
 
+  // The Paid plan's bands: hours bought, music kept, and what renews.
+  const seconds = await audioSecondsByBand();
+  const paid = subs.filter((s) => s.tierId === USAGE_TIER && live(s.status)).map((s) => {
+    const hours = adminHours(s, seconds.get(s.bandId) ?? 0)!;
+    return {
+      bandId: s.bandId, band: s.band, slug: s.slug, status: s.status, hours,
+      nextChargeCents: s.cancelAtPeriodEnd ? null : s.amountCents ?? usagePriceCents(hours.billed),
+      renewsAt: s.currentPeriodEnd, cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+      full: hours.usedSeconds >= hours.limit * 3600,
+      near: hours.usedSeconds >= hours.limit * 3600 * WARN_AT,
+    };
+  }).sort((a, b) => b.hours.usedSeconds / b.hours.limit - a.hours.usedSeconds / a.hours.limit);
+
+  // Members asking an Owner for more hours (the out-of-room dialog), last 30 days.
+  const asks = await db().select({
+    at: schema.auditLog.at, bandId: schema.auditLog.bandId, diff: schema.auditLog.diff,
+    name: schema.appUser.displayName, email: schema.appUser.email,
+  }).from(schema.auditLog)
+    .leftJoin(schema.appUser, eq(schema.appUser.id, schema.auditLog.actorId))
+    .where(and(eq(schema.auditLog.action, 'billing.ask_owner'), gt(schema.auditLog.at, new Date(now.getTime() - 30 * DAY))))
+    .orderBy(desc(schema.auditLog.at)).limit(50);
+  const askBands = [...new Set(asks.map((a) => a.bandId).filter((id): id is string => !!id))];
+  const askBandRows = askBands.length
+    ? await db().select({ id: schema.band.id, name: schema.band.name, slug: schema.band.slug }).from(schema.band).where(inArray(schema.band.id, askBands))
+    : [];
+  const bandOf = new Map(askBandRows.map((b) => [b.id, b]));
+  const paidNow = new Map(paid.map((p) => [p.bandId, p]));
+
   return json({
-    comps: comps.map((c) => ({ ...c, tier: TIERS[c.tierId as TierId]?.name ?? `Tier ${c.tierId}` })),
+    paid,
+    // Totals across the Paid plan.
+    hoursSold: paid.reduce((n, p) => n + p.hours.billed, 0),
+    hoursKeptSeconds: paid.reduce((n, p) => n + p.hours.usedSeconds, 0),
+    rates: {
+      baseCents: USAGE.baseCents, includedHours: USAGE.includedHours, perHourCents: USAGE.perHourCents,
+      breakAtHours: USAGE.breakAtHours, afterCents: USAGE.afterCents, warnAt: WARN_AT, text: rateSentence(),
+    },
+    requests: asks.map((a) => {
+      const b = a.bandId ? bandOf.get(a.bandId) : undefined;
+      const p = a.bandId ? paidNow.get(a.bandId) : undefined;
+      return {
+        at: a.at, band: b?.name ?? 'Deleted band', slug: b?.slug ?? null, who: a.name ?? a.email ?? 'Deleted user', email: a.email,
+        // Whether the Owner has made room since: the band is no longer full.
+        resolved: p ? !p.full : null,
+      };
+    }),
+    comps: comps.map((c) => ({
+      ...c, tier: TIERS[c.tierId as TierId]?.name ?? `Tier ${c.tierId}`,
+      usedSeconds: seconds.get(c.bandId) ?? 0,
+    })),
     discounts: subs.filter((s) => s.discountEndsAt && s.discountEndsAt > now && s.status !== 'canceled')
-      .map((s) => ({ band: s.band, slug: s.slug, tier: TIERS[s.tierId as TierId]?.name, amountCents: s.amountCents, interval: s.interval, discountEndsAt: s.discountEndsAt })),
+      .map((s) => ({
+        band: s.band, slug: s.slug, tier: TIERS[s.tierId as TierId]?.name, amountCents: s.amountCents, interval: s.interval,
+        discountEndsAt: s.discountEndsAt, hours: s.tierId === USAGE_TIER ? s.billedHours : null,
+      })),
     revenue: { beforeDiscountsCents: before, afterDiscountsCents: after },
     deletions: (await scheduledDeletions()).map((d) => ({
       bandId: d.bandId, band: d.band, slug: d.slug, deletesAt: d.deletesAt, lastActiveAt: d.lastActiveAt, over: d.over, notified: d.notified,
     })),
-    // The usage plan has no hours limit to grant, so comps are the sized tiers.
-    tiers: compTierIds().map((id) => ({ tierId: id, name: TIERS[id].name })),
+    maxCompHours: MAX_COMP_HOURS,
   });
 }
 
 const GrantBody = z.object({
   bandId: z.string().uuid(),
-  tierId: z.number().int(),
+  /** Hours of music on the Paid plan, free. */
+  hours: z.number().int().min(1).max(MAX_COMP_HOURS),
   months: z.number().int().min(1).max(MAX_COMP_MONTHS),
   reason: z.string().trim().min(1).max(80),
 }).strict();
 
 export async function grantComp(req: CoreRequest): Promise<CoreResponse> {
   const body = GrantBody.parse(req.body);
-  if (!compTierIds().includes(body.tierId as never)) throw new HttpError(400, 'Pick a paid tier');
   const [band] = await db().select({ id: schema.band.id }).from(schema.band)
     .where(and(eq(schema.band.id, body.bandId), isNull(schema.band.deletedAt)));
   if (!band) throw new HttpError(404, 'No such band');
@@ -109,13 +178,34 @@ export async function grantComp(req: CoreRequest): Promise<CoreResponse> {
   const [open] = await db().select({ id: schema.bandComp.id }).from(schema.bandComp)
     .where(and(eq(schema.bandComp.bandId, band.id), isNull(schema.bandComp.endedAt), gt(schema.bandComp.endsAt, now)));
   if (open) throw new HttpError(409, 'This band already has a comp. Extend or end that one instead.');
+  // A band paying for the Paid plan keeps it: the same plan for free would do
+  // nothing. A promotion code in Stripe is the way to give it money off.
+  const [sub] = await db().select({ tierId: schema.bandSubscription.tierId, status: schema.bandSubscription.status })
+    .from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, band.id));
+  if (sub && sub.tierId === USAGE_TIER && ['active', 'trialing', 'past_due'].includes(sub.status)) {
+    throw new HttpError(409, 'This band already pays for the Paid plan. Give it a promotion code in Stripe instead.');
+  }
   const [comp] = await db().insert(schema.bandComp).values({
-    bandId: band.id, tierId: body.tierId, startsAt: now, endsAt: addMonths(now, body.months),
+    bandId: band.id, tierId: USAGE_TIER, hours: body.hours, startsAt: now, endsAt: addMonths(now, body.months),
     reason: body.reason, grantedBy: req.actor?.userId,
   }).returning();
-  await auditAdmin(req, band.id, 'billing.comp.grant', { compId: comp.id, tierId: body.tierId, months: body.months, reason: body.reason });
+  await auditAdmin(req, band.id, 'billing.comp.grant', { compId: comp.id, hours: body.hours, months: body.months, reason: body.reason });
   await refreshLocks(band.id);
   return json({ comp });
+}
+
+const HoursBody = z.object({ hours: z.number().int().min(1).max(MAX_COMP_HOURS) }).strict();
+
+/** `POST /api/admin/comps/:compId/hours` `{ hours }`: change a running comp's hours. */
+export async function setCompHours(req: CoreRequest): Promise<CoreResponse> {
+  const { hours } = HoursBody.parse(req.body);
+  const [comp] = await db().select().from(schema.bandComp).where(eq(schema.bandComp.id, req.params.compId));
+  if (!comp || comp.endedAt || comp.endsAt <= new Date()) throw new HttpError(404, 'No such comp');
+  // An older sized-tier comp moves onto the Paid plan with these hours.
+  await db().update(schema.bandComp).set({ hours, tierId: USAGE_TIER }).where(eq(schema.bandComp.id, comp.id));
+  await auditAdmin(req, comp.bandId, 'billing.comp.hours', { compId: comp.id, from: comp.hours, to: hours, tierId: comp.tierId });
+  await refreshLocks(comp.bandId);
+  return json({ hours });
 }
 
 const ExtendBody = z.object({ months: z.number().int().min(1).max(MAX_COMP_MONTHS) }).strict();
@@ -220,16 +310,16 @@ export async function sendCompReminders(now = Date.now()): Promise<number> {
     const days = (comp.endsAt.getTime() - now) / DAY;
     const due = days <= 3 ? 3 : 14;
     if (comp.compNotified !== null && comp.compNotified <= due) continue;
-    const tier = TIERS[comp.tierId as TierId]?.name ?? 'paid';
+    const tier = compPlanName(comp);
     const link = `${emailLinkOrigin('https://practiceportal.app')}/${slug}/billing`;
     const ends = longDate(comp.endsAt);
     const after = await afterCompEnds({ id: comp.bandId, ownerUserId, storageBytes }, now);
     sendEmailLater({
       to: ownerEmail,
-      subject: `${band}’s free ${tier} plan ends on ${ends}`,
-      text: `${band}’s free ${tier} plan ends on ${ends}. ${after.lines.join(' ')} ${link}`,
+      subject: `${band}’s ${tier} ends on ${ends}`,
+      text: `${band}’s ${tier} ends on ${ends}. ${after.lines.join(' ')} ${link}`,
       html: htmlEmail([
-        `<strong>${escapeHtml(band)}</strong>’s free ${escapeHtml(tier)} plan ends on ${escapeHtml(ends)}.`,
+        `<strong>${escapeHtml(band)}</strong>’s ${escapeHtml(tier)} ends on ${escapeHtml(ends)}.`,
         ...after.lines.map(escapeHtml),
       ], { label: after.button, url: link }),
     });

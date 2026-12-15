@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { keyProblem } from './stripe';
-import { betterTier, compTierIds, intervalsFor, isPaidTierId, lookupKey, paidTierIds, parseLookupKey, TIERS, USAGE_TIER } from './tiers';
+import { betterTier, intervalsFor, isPaidTierId, lookupKey, paidTierIds, parseLookupKey, TIERS, USAGE_TIER } from './tiers';
 
 describe('tiers', () => {
   it('round-trips every paid tier and interval through its lookup_key', () => {
@@ -42,7 +42,6 @@ describe('tiers', () => {
     expect(intervalsFor(USAGE_TIER)).toEqual(['month']);
     expect(lookupKey(USAGE_TIER, 'month')).toBe('band_hours_monthly');
     expect(parseLookupKey('band_hours_monthly')).toEqual({ tierId: USAGE_TIER, interval: 'month' });
-    expect(compTierIds()).toEqual([1, 2, 3]);
     // Retired tiers' keys still parse, so an old subscription keeps its limits.
     expect(parseLookupKey('tier3_annual')).toEqual({ tierId: 3, interval: 'year' });
   });

@@ -51,7 +51,7 @@ interface Billing {
     cancelHere: boolean;
   } | null;
   /** A free plan a site admin granted, in effect. */
-  comp: { name: string; endsAt: string } | null;
+  comp: { name: string; endsAt: string; hours: number | null } | null;
   /** A promotion link's live deal, in a few words per billing period. */
   deal: { code: string; month: string; year: string; forever: boolean } | null;
   canManage: boolean;
@@ -398,7 +398,9 @@ export function BillingPage() {
             )}
             {!failed && <StatusLine sub={sub} prices={!billing.tier.usage} />}
             {billing.comp && (
-              <p className="text-sm text-gray-400">Your free {billing.comp.name} plan also runs until {longDate(billing.comp.endsAt)}.</p>
+              <p className="text-sm text-gray-400">
+                {billing.comp.hours ? `Your free plan with ${hoursWord(billing.comp.hours)} also runs` : `Your free ${billing.comp.name} plan also runs`} until {longDate(billing.comp.endsAt)}.
+              </p>
             )}
           </div>
         }
@@ -531,7 +533,7 @@ export function BillingPage() {
       subtitle={
         <p className="mt-1 text-sm text-gray-400">
           {billing.plan.state === 'unpaid' ? band.name
-            : billing.comp ? `Free until ${longDate(billing.comp.endsAt)}, with no card needed. Then the band moves to Free and keeps everything it has.`
+            : billing.comp ? `Free until ${longDate(billing.comp.endsAt)}${billing.comp.hours ? `, with ${hoursWord(billing.comp.hours)} of music` : ''}, with no card needed. Then the band moves to Free and keeps everything it has.`
             : sub?.status === 'canceled' ? 'Your Paid plan has ended, so the band is on Free. Nothing has been deleted.'
             : 'No card needed'}
         </p>
@@ -661,7 +663,7 @@ export function BillingPage() {
           <div className="space-y-4 border-t border-gray-700 pt-6">
             {billing.comp && (
               <p className="text-sm text-gray-100 max-w-prose">
-                Upgrading starts charging today, even though your free {billing.comp.name} months run until{' '}
+                Upgrading starts charging today, even though your free {billing.comp.hours ? '' : `${billing.comp.name} `}months run until{' '}
                 {longDate(billing.comp.endsAt)}.
               </p>
             )}
@@ -947,6 +949,21 @@ function StatusLine({ sub, prices = true }: {
 
 function Usage({ billing }: { billing: Billing }) {
   const { tier, usage, hours, subscription: sub } = billing;
+  // A comp on the Paid plan: hours given free, nothing to bill.
+  if (tier.usage && billing.plan.state === 'comp' && hours.limit !== null) {
+    return (
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-3xl font-semibold tracking-tight text-gray-100">Free</span>
+          {billing.comp && <span className="text-gray-400">until {longDate(billing.comp.endsAt)}</span>}
+        </div>
+        <HoursBar seconds={hours.seconds} total={hours.limit} rates={hours.rates} />
+        <p className="text-sm text-gray-400 max-w-prose">
+          Your free plan gives {hoursWord(hours.limit)} of music. For more room, choose the Paid plan below.
+        </p>
+      </div>
+    );
+  }
   if (tier.usage) {
     // Stripe already has today's hours: the total is the next charge, with any
     // discount shown as its own line. Otherwise it's what today's hours cost,

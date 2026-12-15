@@ -59,7 +59,7 @@ import {
   limitApprove, limitInvite, limitInviteAccept, limitNewDiscographySong, limitNewSongConfig, limitPresign, limitStorage,
 } from './billing/limits';
 import { cancelBeforeBandDelete } from './billing/lifecycle';
-import { adminBilling, endComp, extendComp, grantComp } from './billing/comps';
+import { adminBilling, endComp, extendComp, grantComp, setCompHours } from './billing/comps';
 import { setKeptSongs } from './billing/picks';
 import {
   askOwnerForHours, billingPrecheck, cancelPlan, getBilling, makeFreeBandPortal, openPortal, setPlanHours, startCheckout, syncBilling,
@@ -469,6 +469,17 @@ export const routes: RouteDef[] = [
     pattern: /^\/api\/admin\/comps\/(?<compId>[0-9a-f-]{36})\/end$/,
     handler: endComp,
     errorMessage: 'Couldn’t end the comp',
+  },
+  {
+    name: 'admin.comp.hours',
+    writes: 'self',
+    access: 'platformAdmin',
+    method: 'POST',
+    pattern: /^\/api\/admin\/comps\/(?<compId>[0-9a-f-]{36})\/hours$/,
+    body: 'json',
+    maxBodyBytes: 1024,
+    handler: setCompHours,
+    errorMessage: 'Couldn’t change the comp’s hours',
   },
   {
     name: 'admin.costs',

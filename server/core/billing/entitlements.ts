@@ -39,7 +39,7 @@ export interface Entitlement {
   /** When a failed renewal's grace ends (state 'grace'). */
   graceEndsAt: Date | null;
   /** The comp in effect, if any, even when a better subscription wins. */
-  comp: { tierId: TierId; endsAt: Date } | null;
+  comp: ActiveComp | null;
   /** The Owner's Free Band Portal, if it's a real, live, unpaid band they own. */
   freeBandId: string | null;
 }
@@ -60,16 +60,27 @@ function paidTier(row: typeof schema.bandSubscription.$inferSelect | undefined, 
   return null;
 }
 
-/** The comp in effect now: the best by rank, if several overlap. */
-export async function activeComp(bandId: string, now: number): Promise<{ tierId: TierId; endsAt: Date } | null> {
+/**
+ * A comp in effect. On the Paid plan (every comp since migration 0025) it
+ * gives `hours` of music; the older sized-tier comps have `hours: null` and
+ * their tier's own limits.
+ */
+export interface ActiveComp {
+  tierId: TierId;
+  endsAt: Date;
+  hours: number | null;
+}
+
+/** The comp in effect now: the best by rank, then the most hours, if several overlap. */
+export async function activeComp(bandId: string, now: number): Promise<ActiveComp | null> {
   const at = new Date(now);
-  const rows = await db().select({ tierId: schema.bandComp.tierId, endsAt: schema.bandComp.endsAt })
+  const rows = await db().select({ tierId: schema.bandComp.tierId, endsAt: schema.bandComp.endsAt, hours: schema.bandComp.hours })
     .from(schema.bandComp).where(and(
       eq(schema.bandComp.bandId, bandId), isNull(schema.bandComp.endedAt),
       lte(schema.bandComp.startsAt, at), gt(schema.bandComp.endsAt, at),
     ));
-  const valid = rows.filter((r) => r.tierId in TIERS && r.tierId !== FREE_TIER) as { tierId: TierId; endsAt: Date }[];
-  valid.sort((a, b) => TIERS[b.tierId].rank - TIERS[a.tierId].rank || b.endsAt.getTime() - a.endsAt.getTime());
+  const valid = rows.filter((r) => r.tierId in TIERS && r.tierId !== FREE_TIER) as ActiveComp[];
+  valid.sort((a, b) => TIERS[b.tierId].rank - TIERS[a.tierId].rank || (b.hours ?? 0) - (a.hours ?? 0) || b.endsAt.getTime() - a.endsAt.getTime());
   return valid[0] ?? null;
 }
 
@@ -217,19 +228,26 @@ export async function requireRoom(band: BandRef, actor: Actor | undefined, kind:
   const planName = `the ${tier.name} plan`;
 
   // The usage plan is sized by the hours the Owner bought (or lets it grow
-  // to), plus a storage backstop per hour. A comp on the usage tier has no
-  // subscription row, so no hours limit.
+  // to), or the hours a comp gives, plus a storage backstop per hour.
   if (ent.tierId === USAGE_TIER) {
     if (kind !== 'song' && kind !== 'storage') return requireMembers(band, kind, tier.members, planName, isOwner ? 'Remove a member or an open invite to add someone new.' : ask, now);
     const seconds = await audioSeconds(band.id);
-    const [row] = await db().select().from(schema.bandSubscription)
-      .where(eq(schema.bandSubscription.bandId, band.id));
-    const limit = row && ent.state !== 'comp' ? planHours(row, seconds).limit : null;
+    const comped = ent.state === 'comp';
+    let limit: number | null = null;
+    if (comped) {
+      limit = ent.comp?.hours ?? null;
+    } else {
+      const [row] = await db().select().from(schema.bandSubscription)
+        .where(eq(schema.bandSubscription.bandId, band.id));
+      limit = row ? planHours(row, seconds).limit : null;
+    }
     // A new song needs room under the limit; stems for songs already kept
     // are only refused once the band is over it, so it can finish what's there.
     if (limit !== null && (kind === 'song' ? seconds >= limit * 3600 : seconds > limit * 3600)) {
       throw new LimitReached(isOwner
-        ? `This band has used all ${hoursText(limit)} of music on its plan. Add hours in Plan & Billing, or delete a song, to add more.`
+        ? comped
+          ? `This band has used all ${hoursText(limit)} of music its free plan gives. Choose the Paid plan in Plan & Billing for more room, or delete a song.`
+          : `This band has used all ${hoursText(limit)} of music on its plan. Add hours in Plan & Billing, or delete a song, to add more.`
         : 'This band is out of room for music. Request an upgraded plan from the band’s Owner.',
       { code: 'hours', limit, used: Math.round(seconds / 36) / 100, owner: isOwner });
     }

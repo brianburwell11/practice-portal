@@ -109,15 +109,6 @@ export function paidTierIds(): Exclude<TierId, 0>[] {
     .sort((a, b) => TIERS[a].rank - TIERS[b].rank);
 }
 
-/**
- * Tiers a site admin can grant as a comp: the sized tiers, retired from sale
- * or not. Never the usage plan, which has no hours limit to give.
- */
-export function compTierIds(): Exclude<TierId, 0>[] {
-  return (Object.keys(TIERS).map(Number).filter(isPaidTierId) as Exclude<TierId, 0>[])
-    .filter((id) => id !== USAGE_TIER)
-    .sort((a, b) => TIERS[a].rank - TIERS[b].rank);
-}
 
 /** The better of two tiers, by rank. */
 export function betterTier(a: TierId, b: TierId): TierId {

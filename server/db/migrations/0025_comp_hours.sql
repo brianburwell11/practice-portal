@@ -1,0 +1,1 @@
+ALTER TABLE "band_comp" ADD COLUMN "hours" smallint;
