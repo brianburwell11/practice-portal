@@ -151,7 +151,7 @@ export function ScoreEditorPanel({ bandId, song, newScore, onClose }: Props) {
         const fresh = songConfigSchema.safeParse(await res.json());
         if (fresh.success) useSongStore.getState().setSelectedSong(fresh.data);
       }
-      toast('Sheet music saved');
+      toast('Sheet music saved', 'success');
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Save failed');
     } finally {

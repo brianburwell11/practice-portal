@@ -1,4 +1,4 @@
-import { useDialogStore } from '../../store/dialogStore';
+import { useDialogStore, type Toast } from '../../store/dialogStore';
 import { Modal } from './Modal';
 import { OutOfRoomDialog } from '../billing/OutOfRoomDialog';
 
@@ -32,25 +32,53 @@ export function DialogHost() {
         </Modal>
       )}
 
-      <div
-        aria-live="polite"
-        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[80] flex flex-col items-center gap-2 w-[calc(100%-2rem)] max-w-sm pointer-events-none"
-      >
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            role={t.tone === 'error' ? 'alert' : 'status'}
-            className={`pointer-events-auto w-full flex items-start gap-3 rounded-lg px-4 py-3 text-sm shadow-xl border ${
-              t.tone === 'error' ? 'bg-red-900/95 border-red-700 text-red-100' : 'bg-gray-800 border-gray-600 text-gray-100'
-            }`}
-          >
-            <span className="flex-1">{t.message}</span>
-            <button onClick={() => dismissToast(t.id)} aria-label="Dismiss" className="text-gray-400 hover:text-white">
-              &times;
-            </button>
-          </div>
-        ))}
-      </div>
+      <ToastStack
+        toasts={toasts.filter((t) => t.tone !== 'success')}
+        onDismiss={dismissToast}
+        className="bottom-4 max-w-sm"
+      />
+      <ToastStack
+        toasts={toasts.filter((t) => t.tone === 'success')}
+        onDismiss={dismissToast}
+        className="top-[max(0.5rem,env(safe-area-inset-top))] max-w-xs"
+      />
     </>
+  );
+}
+
+const TONE_CLASS: Record<Toast['tone'], string> = {
+  info: 'bg-gray-800 border-gray-600 text-gray-100',
+  error: 'bg-red-900/95 border-red-700 text-red-100',
+  success: 'bg-green-700 border-green-400 text-white font-semibold animate-toast-in',
+};
+
+function ToastStack({ toasts, onDismiss, className }: { toasts: Toast[]; onDismiss: (id: number) => void; className: string }) {
+  return (
+    <div
+      aria-live="polite"
+      className={`fixed left-1/2 -translate-x-1/2 z-[80] flex flex-col items-center gap-2 w-[calc(100%-2rem)] pointer-events-none ${className}`}
+    >
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          role={t.tone === 'error' ? 'alert' : 'status'}
+          className={`pointer-events-auto w-full flex items-start gap-3 rounded-lg px-4 py-3 text-sm shadow-xl border ${TONE_CLASS[t.tone]}`}
+        >
+          {t.tone === 'success' && (
+            <svg className="mt-0.5 shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          )}
+          <span className="flex-1">{t.message}</span>
+          <button
+            onClick={() => onDismiss(t.id)}
+            aria-label="Dismiss"
+            className={t.tone === 'success' ? 'text-white/80 hover:text-white' : 'text-gray-400 hover:text-white'}
+          >
+            &times;
+          </button>
+        </div>
+      ))}
+    </div>
   );
 }

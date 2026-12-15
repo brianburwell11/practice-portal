@@ -11,7 +11,8 @@ export interface Toast {
   id: number;
   /** Text, or text with an inline icon. */
   message: ReactNode;
-  tone: 'info' | 'error';
+  /** 'success' is green, at the top of the screen; the others show at the bottom. */
+  tone: 'info' | 'error' | 'success';
 }
 
 export interface ConfirmOptions {
@@ -59,7 +60,7 @@ export const useDialogStore = create<DialogState>((set, get) => ({
   },
 }));
 
-/** Show a short message at the bottom of the screen. */
+/** Show a short message: at the bottom of the screen, or at the top for 'success'. */
 export function toast(message: ReactNode, tone: Toast['tone'] = 'info'): void {
   const id = nextId++;
   useDialogStore.setState((s) => ({ toasts: [...s.toasts, { id, message, tone }] }));
