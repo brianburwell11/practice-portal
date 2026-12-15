@@ -13,6 +13,8 @@ import { useBandStore } from '../../store/bandStore';
 import { loadDefaultMixerTemplate } from '../../store/mixerTemplateStore';
 import { slugify } from '../../utils/deriveId';
 import { reportLimit } from '../../utils/planLimit';
+import { useSessionStore } from '../../store/sessionStore';
+import { NEW_SONG_STEPS, STEP_CAPABILITY, useNewSongSteps } from '../../onboarding/newSongStepsStore';
 
 interface Props {
   state: WizardState;
@@ -42,6 +44,9 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
     return () => { live = false; };
   }, [currentBandId]);
   const config = buildConfig(state, bandName, mixerTemplate);
+  const caps = useSessionStore((s) => s.capabilitiesIn(currentBandId));
+  const beginSteps = useNewSongSteps((s) => s.begin);
+  const stepCount = useNewSongSteps((s) => (s.saved?.songId === state.id ? s.saved.steps.length : 0));
   const validation = songConfigSchema.safeParse(config);
 
   /** After the stems: sheet music, the config, the discography entry. */
@@ -138,6 +143,19 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
       reportLimit('/api/bands/discography', discographyRes.status, err, bandId);
       throw new Error(err.error || 'Discography update failed');
     }
+    // The optional steps after it, in the header's New song checklist for
+    // this session: the ones this person may do and the song doesn't have
+    // yet (an Ableton set brings its beat map; the sheet music may have come
+    // with the stems).
+    beginSteps({
+      bandId,
+      songId: state.id,
+      songTitle: state.title,
+      steps: NEW_SONG_STEPS.filter((step) =>
+        !!caps?.includes(STEP_CAPABILITY[step])
+        && !(step === 'tapmap' && state.timingMode === 'ableton')
+        && !(step === 'sheet' && state.sheetMusicFile)),
+    });
     setResult('success');
     onSaved();
   };
@@ -223,19 +241,44 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
   });
 
   if (result === 'success') {
+    const songPath = `/${bandSlug}?song=${encodeURIComponent(slugify(state.slug) || state.id)}`;
+    const summary: [string, string][] = [
+      ...(state.key ? [['Key', state.key] as [string, string]] : []),
+      ...(state.groups.length > 0 ? [['Groups', state.groups.map((g) => g.label).join(', ')] as [string, string]] : []),
+      ...(state.timingMode === 'ableton' ? [['Beat map', 'From the Ableton set'] as [string, string]] : []),
+      ...(state.sheetMusicFile ? [['Sheet music', state.sheetMusicFile.name] as [string, string]] : []),
+    ];
     return (
-      <div className="space-y-6 text-center py-12">
-        <p className="text-2xl text-green-400">Song added!</p>
-        <p className="text-gray-400">
-          <span className="font-mono text-gray-300">{state.title}</span> by{' '}
-          <span className="text-gray-300">{state.artist}</span> has been saved.
-        </p>
+      <div className="space-y-6 py-6">
+        <div className="text-center space-y-2">
+          <p className="text-2xl text-green-400">Song added!</p>
+          <p className="text-gray-400">
+            <span className="text-gray-200">{state.title}</span>
+            {state.artist && <> by <span className="text-gray-300">{state.artist}</span></>} has been saved.
+          </p>
+        </div>
+
+        {summary.length > 0 && <dl className="mx-auto grid max-w-md grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
+          {summary.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-gray-400">{label}</dt>
+              <dd className="min-w-0 truncate text-gray-100">{value}</dd>
+            </div>
+          ))}
+        </dl>}
+
+        {stepCount > 0 && (
+          <p className="mx-auto max-w-md text-center text-sm text-gray-400 text-pretty">
+            Continue to add beats, lyrics, chords, and more.
+          </p>
+        )}
+
         <div className="flex justify-center gap-3">
           <button
-            onClick={() => navigate(`/${bandSlug}?song=${encodeURIComponent(slugify(state.slug) || state.id)}`)}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded text-sm font-medium"
+            onClick={() => navigate(songPath)}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-accent-ink rounded text-sm font-medium"
           >
-            Open Song
+            {stepCount > 0 ? 'Continue' : 'Open Song'}
           </button>
           <button onClick={onAddAnother} className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">
             Add another song
@@ -275,20 +318,17 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
           <span className="text-gray-400">Duration:</span>{' '}
           <span className="text-gray-100">{config.durationSeconds.toFixed(2)}s</span>
         </div>
-        <div>
-          <span className="text-gray-400">Timing:</span>{' '}
-          <span className="text-gray-100">
-            {state.timingMode === 'xsc'
-              ? `XSC (${state.tapMap.length} entries)`
-              : state.timingMode === 'manual'
-                ? `${state.manualBpm} BPM, ${state.timeSignatureNumerator}/${state.timeSignatureDenominator}`
-                : state.timingMode === 'ableton'
-                  ? `From Ableton set: ${config.timeSignatureMap[0].numerator}/${config.timeSignatureMap[0].denominator}, ` +
-                    `${state.tapMap.filter((e) => e.type === 'section').length} sections, ` +
-                    `${state.tapMap.filter((e) => e.type !== 'beat').length} measures`
-                  : 'Default (120 BPM, 4/4)'}
-          </span>
-        </div>
+        {/* Only an Ableton set brings a beat map; otherwise it's tapped after saving. */}
+        {state.timingMode === 'ableton' && (
+          <div>
+            <span className="text-gray-400">Beat map:</span>{' '}
+            <span className="text-gray-100">
+              {`From Ableton set: ${config.timeSignatureMap[0].numerator}/${config.timeSignatureMap[0].denominator}, ` +
+                `${state.tapMap.filter((e) => e.type === 'section').length} sections, ` +
+                `${state.tapMap.filter((e) => e.type !== 'beat').length} measures`}
+            </span>
+          </div>
+        )}
         <div>
           <span className="text-gray-400">Groups:</span>{' '}
           <span className="text-gray-100">

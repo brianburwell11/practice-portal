@@ -9,6 +9,7 @@ import { SyncStatus } from '../offline/SyncStatus';
 import { AccountMenu } from './account/AccountMenu';
 import { HelpButton } from '../onboarding/Onboarding';
 import { SetupPill } from '../onboarding/SetupPill';
+import { NewSongPill } from '../onboarding/NewSongSteps';
 
 /** Phones: the top row's round icon buttons, the size and fill of Help. */
 const PHONE_ICON_BUTTON = 'size-9 !min-h-0 !min-w-0 !p-0 !rounded-full bg-gray-800 hover:bg-gray-700 hover:opacity-100 !transition-[background-color,transform] duration-100 motion-safe:active:scale-90';
@@ -107,6 +108,7 @@ export function BandHeader({ headerRef, phonePageScroll, editorFocus, isDesktop,
         <SyncStatus />
         {!editorFocus && !isDesktop && <CurrentSongOfflineToggle className={PHONE_ICON_BUTTON} />}
         {!editorFocus && <SetupPill />}
+        {!editorFocus && <NewSongPill isDesktop={isDesktop} />}
         {!editorFocus && <HelpButton />}
         <AccountMenu bandId={currentBand?.id} />
       </div>

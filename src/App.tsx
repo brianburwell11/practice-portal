@@ -49,6 +49,7 @@ import { SetupLayer } from './onboarding/SetupLayer';
 import { editorSwap } from './utils/editorSwap';
 import type { NewScore } from './admin/ScoreStartPanel';
 import { LockedSongsNotice } from './components/billing/LockedSongsNotice';
+import { NewSongStepsLayer } from './onboarding/NewSongSteps';
 
 
 const SetlistModal = lazy(() => import('./admin/SetlistModal').then((m) => ({ default: m.SetlistModal })));
@@ -356,6 +357,19 @@ export default function App() {
 
         {/* Some songs locked: the band's plan doesn't cover them (docs: locked-songs-plan). */}
         {!editorFocus && <LockedSongsNotice />}
+
+        {/* A song just added: its optional beat map, lyrics, chords and sheet
+            music, one at a time, each skippable. */}
+        <NewSongStepsLayer
+          editorOpen={editorFocus || scoreEditor !== null}
+          isDesktop={isDesktop}
+          openers={{
+            tapmap: adminProps.onTapMapEditor,
+            lyrics: adminProps.onLyricsEditor,
+            chords: adminProps.onChordsEditor,
+            sheet: adminProps.onSheetMusicEditor,
+          }}
+        />
 
         {/* Admin toolbar: setlist, song and band menus, each with what you
             may do there (and its links). Phones get the same from the
