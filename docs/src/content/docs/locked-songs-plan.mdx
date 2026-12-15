@@ -142,9 +142,10 @@ The tools are built; the rest is run by hand against production, in this order. 
 - [x] `scripts/locked-songs-report.ts --since <date>`: read only. As of the turn-on date, every band over its allowance, when its songs would lock and which ones (the default picks), and every band newly due for deletion because fitting Free no longer saves an unused band. Refuses Neon without `--production`.
 - [x] The new Terms ("When a plan ends") and help guide copy (`PlansAndBilling.tsx`, `Faq.tsx`) are written behind `LOCKED_SONGS_TERMS` in `src/config/legal.ts`. One switch flips all three.
 
-**Before**
-- [ ] Merge `feat/locked-songs` (behind `LOCKED_SONGS=off`, it changes nothing) and run its migration. Renumber it to `0026` first if comp hours has landed.
-- [ ] Run `scripts/backfill-paid-periods.ts --production` (dry run, then `--write`), so renewals paid before the webhook recorded them count toward each band's allowance and grace.
+**Before** (production billing is off: `BILLING` and a live Stripe key come first, and locked songs turn on with them)
+- [x] Run its migration: `0026_locked_songs`, after comp hours (`0025`), applied to Neon Dec 14 2026 after a full backup. Deployed to Fly as v70 from `feat/locked-songs` (which also carries comp hours, until then uncommitted); production billing is still off, so nothing changes for anyone yet.
+- [ ] Merge `feat/locked-songs` into `development`.
+- [ ] Run `scripts/backfill-paid-periods.ts --production` (dry run, then `--write`), so renewals paid before the webhook recorded them count toward each band's allowance and grace. Only once billing has taken payments; until then there's nothing to backfill.
 - [ ] Run the report on production with the turn-on date, and check what it lists.
 
 **On the day**
