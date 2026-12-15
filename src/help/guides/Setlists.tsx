@@ -36,7 +36,7 @@ export default function Setlists() {
 
       <HelpSection title="Making a setlist">
         <Steps>
-          <li>Open the <Ui>Band</Ui> menu and choose <Ui>New setlist</Ui>.</li>
+          <li>Open the <Ui>Setlist</Ui> menu and choose <Ui>New setlist</Ui>.</li>
           <li>
             Give it a <Ui>Setlist name</Ui>, like Friday Night Gig. Its link is made from the name, and you can change it.
           </li>
@@ -77,7 +77,7 @@ export default function Setlists() {
         <Bullets>
           <li>With a setlist open, <Ui>Setlist</Ui> → <Ui>Edit setlist</Ui> changes it.</li>
           <li><Ui>Duplicate setlist</Ui> starts a new one from it. Give the copy a different name.</li>
-          <li><Ui>Band</Ui> → <Ui>Manage setlists</Ui> lists every setlist with how long it runs, and lets you edit, share or delete any of them.</li>
+          <li><Ui>Setlist</Ui> → <Ui>Manage setlists</Ui> lists every setlist with how long it runs, and lets you edit, share or delete any of them.</li>
           <li>
             <Ui>Delete setlist…</Ui> asks you to type “delete” and its name first. It can’t be undone, but the songs in it aren’t touched.
           </li>

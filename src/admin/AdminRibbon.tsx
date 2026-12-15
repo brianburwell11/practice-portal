@@ -11,8 +11,9 @@ import { LinkIcon } from '../components/ui/LinkIcon';
 /**
  * The admin ribbon: what you can do here, in three scopes, each named for
  * what it acts on. The setlist and song menus carry the loaded setlist's and
- * song's names (and their links, for everyone); the Band menu holds whatever
- * reaches past them: new songs and setlists, settings, members, billing.
+ * song's names (and their links, for everyone), and start with adding a new
+ * one, so they're there with nothing loaded too; the Band menu holds the
+ * band's own settings, members and billing.
  * Each action appears once. Destructive ones come last, after a divider,
  * with a trash icon and an ellipsis (a confirmation follows), so they read
  * as dangerous on any band's accent, red ones included.
@@ -68,7 +69,7 @@ interface Menu {
   name?: string;
   /** Groups of entries, shown with dividers between them. */
   groups: Entry[][];
-  /** Shown instead of the entries when nothing is loaded for it to act on. */
+  /** Shown under the entries (then only its `always` ones) when nothing is loaded for it to act on. */
   empty?: string;
 }
 
@@ -160,7 +161,7 @@ function useMenus(props: Props): Menu[] {
   const links = (list?: { title: string; url: string }[]): Entry[] =>
     (list ?? []).map((l) => ({ kind: 'link', label: l.title, url: l.url }));
 
-  const all: (Menu & { scoped: boolean; loaded: boolean })[] = [
+  const all: (Menu & { scoped: boolean; loaded: boolean; always?: Entry[] })[] = [
     {
       id: 'setlist',
       kind: 'Setlist',
@@ -168,6 +169,10 @@ function useMenus(props: Props): Menu[] {
       scoped: true,
       loaded: !!hasSetlist,
       empty: 'Pick a setlist to edit or share it.',
+      always: [
+        { kind: 'action', label: 'New setlist', icon: MENU_ICONS.newSetlist, show: can('setlist.write'), enabled: true, onClick: onAddSetlist },
+        { kind: 'action', label: 'Manage setlists', icon: MENU_ICONS.setlists, show: can('setlist.write'), enabled: true, onClick: onViewAllSetlists },
+      ],
       groups: [
         links(setlistNavLinks),
         [
@@ -186,12 +191,16 @@ function useMenus(props: Props): Menu[] {
       scoped: true,
       loaded: !!hasSong,
       empty: 'Pick a song to edit its lyrics, chords and more.',
+      always: [
+        { kind: 'action', label: 'Add song', icon: MENU_ICONS.addSong, show: can('song.create'), enabled: true, onClick: onAddSong },
+      ],
       groups: [
         links(songNavLinks),
         [
+          { kind: 'action', label: 'Edit song details', icon: MENU_ICONS.details, show: can('song.content.write'), enabled: !!hasSong, onClick: onEditSong },
+          { kind: 'action', label: 'Edit beat map', icon: MENU_ICONS.metronome, show: can('song.timing.write'), enabled: !!hasSong, onClick: onTapMapEditor },
           { kind: 'action', label: 'Edit lyrics', icon: MENU_ICONS.lyrics, show: can('song.content.write'), enabled: !!hasSong, onClick: onLyricsEditor },
           { kind: 'action', label: 'Edit chords', icon: MENU_ICONS.chords, show: can('song.content.write'), enabled: !!hasSong, onClick: onChordsEditor },
-          { kind: 'action', label: 'Edit beat map', icon: MENU_ICONS.metronome, show: can('song.timing.write'), enabled: !!hasSong, onClick: onTapMapEditor },
           // Desktop only: the score editor is too much for a phone.
           {
             kind: 'action',
@@ -201,7 +210,6 @@ function useMenus(props: Props): Menu[] {
             enabled: !!hasSong,
             onClick: onSheetMusicEditor,
           },
-          { kind: 'action', label: 'Edit song details', icon: MENU_ICONS.details, show: can('song.content.write'), enabled: !!hasSong, onClick: onEditSong },
         ],
         [{ kind: 'action', label: 'Delete song…', show: can('song.delete'), enabled: !!hasSong, danger: true, onClick: onDeleteSong }],
       ],
@@ -212,11 +220,6 @@ function useMenus(props: Props): Menu[] {
       scoped: false,
       loaded: true,
       groups: [
-        [
-          { kind: 'action', label: 'Add song', icon: MENU_ICONS.addSong, show: can('song.create'), enabled: true, onClick: onAddSong },
-          { kind: 'action', label: 'New setlist', icon: MENU_ICONS.newSetlist, show: can('setlist.write'), enabled: true, onClick: onAddSetlist },
-          { kind: 'action', label: 'Manage setlists', icon: MENU_ICONS.setlists, show: can('setlist.write'), enabled: true, onClick: onViewAllSetlists },
-        ],
         [
           { kind: 'action', label: 'Edit band', icon: MENU_ICONS.settings, show: can('band.settings'), enabled: !!hasBand, onClick: onEditBand },
           // These two keep their capitals: they're the names of the places
@@ -237,11 +240,21 @@ function useMenus(props: Props): Menu[] {
   ];
 
   // Controls you can't use are hidden, not greyed out; a menu with nothing
-  // in it goes too. A scoped menu with nothing loaded says what to pick.
+  // in it goes too. `always` comes first, loaded or not. A scoped menu with
+  // nothing loaded then says what to pick, if there's something you could do with it.
+  const usable = (groups: Entry[][]) =>
+    groups.map((g) => g.filter((e) => e.kind === 'link' || e.show)).filter((g) => g.length > 0);
   return all
-    .map((m) => ({ ...m, groups: m.groups.map((g) => g.filter((e) => e.kind === 'link' || e.show)).filter((g) => g.length > 0) }))
-    .filter((m) => m.groups.length > 0)
-    .map(({ scoped, loaded, ...m }) => ({ ...m, empty: scoped && !loaded ? m.empty : undefined }));
+    .map(({ scoped, loaded, always = [], groups, empty, ...m }) => {
+      const own = usable(groups);
+      const waiting = scoped && !loaded;
+      return {
+        ...m,
+        groups: [...usable([always]), ...(waiting ? [] : own)],
+        empty: waiting && own.length > 0 ? empty : undefined,
+      };
+    })
+    .filter((m) => m.groups.length > 0 || m.empty);
 }
 
 // ---------- desktop ribbon ----------
@@ -370,19 +383,21 @@ function DesktopRibbon({ menus }: { menus: Menu[] }) {
             className={`absolute top-full mt-1.5 min-w-[13rem] rounded-lg py-1 z-50 shadow-[0_8px_24px_rgb(0_0_0/0.35)] ${menu.id === 'band' ? 'right-0' : 'left-0'}`}
             style={{ backgroundColor: 'var(--color-accent-surface)', border: `1px solid ${RULE}`, color: 'var(--color-on-accent)' }}
           >
-            {menu.empty ? (
-              <div role="menuitem" aria-disabled="true" tabIndex={-1} className="w-[17rem] px-3 py-2 text-[13px] leading-snug whitespace-normal focus:outline-none" style={{ color: MUTED }}>
-                {menu.empty}
+            {menu.groups.map((group, gi) => (
+              <div key={gi} role="group">
+                {gi > 0 && <div role="separator" className="my-1 h-px" style={{ backgroundColor: RULE }} />}
+                {group.map((entry) => (
+                  <DesktopItem key={entry.label} entry={entry} onDone={() => setOpen(null)} />
+                ))}
               </div>
-            ) : (
-              menu.groups.map((group, gi) => (
-                <div key={gi} role="group">
-                  {gi > 0 && <div role="separator" className="my-1 h-px" style={{ backgroundColor: RULE }} />}
-                  {group.map((entry) => (
-                    <DesktopItem key={entry.label} entry={entry} onDone={() => setOpen(null)} />
-                  ))}
+            ))}
+            {menu.empty && (
+              <>
+                {menu.groups.length > 0 && <div role="separator" className="my-1 h-px" style={{ backgroundColor: RULE }} />}
+                <div role="menuitem" aria-disabled="true" tabIndex={-1} className="w-0 min-w-full px-3 py-2 text-[13px] leading-snug whitespace-normal focus:outline-none" style={{ color: MUTED }}>
+                  {menu.empty}
                 </div>
-              ))
+              </>
             )}
           </div>
         )}
@@ -544,17 +559,23 @@ function PhoneMenu({ menus }: { menus: Menu[] }) {
     );
   };
 
-  const renderGroups = (menu: Menu) =>
-    menu.empty ? (
-      <p className="pl-8 pr-4 pb-3 pt-1 text-sm text-gray-400">{menu.empty}</p>
-    ) : (
-      menu.groups.map((group, gi) => (
+  const divider = <div aria-hidden="true" className="ml-8 mr-4 my-1 border-t border-gray-800" />;
+  const renderGroups = (menu: Menu) => (
+    <>
+      {menu.groups.map((group, gi) => (
         <div key={gi}>
-          {gi > 0 && <div aria-hidden="true" className="ml-8 mr-4 my-1 border-t border-gray-800" />}
+          {gi > 0 && divider}
           {group.map(renderEntry)}
         </div>
-      ))
-    );
+      ))}
+      {menu.empty && (
+        <>
+          {menu.groups.length > 0 && divider}
+          <p className="pl-8 pr-4 pb-3 pt-1 text-sm text-gray-400">{menu.empty}</p>
+        </>
+      )}
+    </>
+  );
 
   return (
     <>
