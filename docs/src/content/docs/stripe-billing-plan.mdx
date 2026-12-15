@@ -494,7 +494,7 @@ Founding bands, partners and testers shouldn't need a card, so comps live in our
 | Unpaid (the Owner already has a Free Band Portal, and this one has no plan or comp) | ✓ | ✗ nothing new: no songs, uploads or members | Owner: "Your Free Band Portal is The Regulars. Pick a plan for this band, or make it your Free Band Portal instead"; others: "Ask your band's Owner" |
 | Over a limit (e.g. back on Free after cancelling, or after a downgrade) | ✓ | ✗ for what's over: no new members if over members, no new songs if over the song limit (Free), no uploads if over storage. Everything else still works | Owner: what's over and how to fix it; others: "Ask your band's Owner" |
 
-- **Billing never deletes content right away.** A band that cancels keeps everything it uploaded and can still play all of it. It just can't add more until it's under the Free limits or picks a plan again. Only a band with no plan, over the Free limits and inactive for 12 months is deleted, after emails at 60, 30 and 7 days. (Decision 4.)
+- **Billing never deletes content right away.** A band that cancels keeps everything it uploaded. Once locked songs are on, the songs past its allowance lock after a grace period and are deleted 12 months later; a band with no paid plan that nobody uses for 12 months is deleted. Both come after emails at 60, 30 and 7 days. (Decision 4.)
 - **Playback is never blocked**, even offline. The service worker caches `/api/me`, so entitlement data there can be stale; the server always re-checks writes.
 - **Downgrades** happen at period end (a Portal setting). The billing page warns before sending the Owner to the Portal if the band is over the lower tier's limits.
 - **Upgrades** take effect immediately, prorated (`always_invoice`), so a band that hits a limit can fix it on the spot.
@@ -562,7 +562,13 @@ Not legal advice. This is what the research says each rule needs, and how the de
   - Anything else by email, case by case.
   - No EU/UK withdrawal flow: sales are US-only at launch (see Decision 2), and Checkout refuses other billing countries.
   - Original proposal: no refunds on cancel; pro-rata only on EU/UK withdrawal or a band deleted within 14 days of a charge.
-- [x] **4. What happens to a lapsed band.** Decided Dec 1 2026: **delete bands with no plan or comp that are over the Free limits and inactive for 12 months**, with emails to the Owner at 60, 30 and 7 days before, written into the Terms. Picking a plan, getting back under the Free limits, or any activity stops the clock. Until then a lapsed band drops to Free and keeps everything, playable.
+- [x] **4. What happens to a lapsed band.** Revised Dec 14 2026 for [locked songs](/docs/locked-songs-plan/), in force once `LOCKED_SONGS=on`:
+  - **Songs past the allowance lock.** A band that cancels, lowers its hours, or ends a comp keeps every song, but only what its allowance covers stays playable: the hours it last paid for, or the Free plan's 5 songs. The Owner chooses which songs stay; by default, the most recently edited that fit. Locked songs can't be played or changed, only deleted or downloaded by the Owner, one song at a time. Paying for them again unlocks them at once.
+  - **Grace.** The songs lock one billing period after the allowance drops, with full playback until then, for music that was paid for. Grace is given once every 6 months, and always with at least 7 days' notice. A failed payment, or music added beyond what was paid for, gets no grace: the songs lock at the next renewal or when the plan ends.
+  - **Locked songs are deleted 12 months after they lock,** after emails to the Owner at 60, 30 and 7 days before.
+  - **A band with no paid plan and no comp that nobody has used for 12 months is deleted,** whole, after the same emails. This includes Free bands within the Free limits. Picking a plan or any activity stops the clock.
+  - Written into the Terms ("When a plan ends").
+  - Decided Dec 1 2026, before locked songs: delete bands with no plan or comp that are over the Free limits and inactive for 12 months; until then a lapsed band kept everything, playable.
   - Original proposal: keep everything forever, about 2¢ a GB-month.
 - [ ] **5. Tier limits.** Are 6 members and 5 songs on Free, a 50-member fair-use cap on paid tiers, and 550 MB / 2 GB / 6 GB (1.5 h × 12 / 4 h × 16 / 6 h × 32 stems) on the paid tiers right? Check songs-per-GB on `/admin` against the estimate above before fixing them.
 - [x] **6. Annual plans at launch.** Decided Dec 1 2026: yes, at 10× monthly. Annual cuts Stripe's fixed 30¢ by about 11× and is standard in this market.

@@ -5,7 +5,7 @@ pubDate: "Dec 10 2026"
 tags: ["server", "billing", "plan"]
 ---
 
-**Status: Phases 1 to 4 built (Dec 11 2026), behind `LOCKED_SONGS=off`; nothing locks until it's turned on.** This changes Decision 4 in [Paid Plans with Stripe](/docs/stripe-billing-plan/). Today a lapsed band keeps playing everything, and only a band unused for 12 months is deleted. Pricing is in [Usage-Based Pricing](/docs/usage-based-pricing-research/).
+**Status: Phases 1 to 5 built (Dec 14 2026), behind `LOCKED_SONGS=off`; nothing locks or is deleted under the new rules until it's turned on.** This changes Decision 4 in [Paid Plans with Stripe](/docs/stripe-billing-plan/). Today a lapsed band keeps playing everything, and only a band unused for 12 months is deleted. Pricing is in [Usage-Based Pricing](/docs/usage-based-pricing-research/).
 
 ## The problem
 
@@ -130,15 +130,17 @@ Everything ships behind `LOCKED_SONGS=off` (default), and only does anything whi
 - [x] The emails: going over, 7 days before the lock, and on the lock date. Each goes once per schedule (`band.lock_notice`); a lock less than 7 days off skips to the 7-day email. A band back within its allowance starts afresh.
 
 ### Phase 5: Deleting locked songs and unused bands
-- [ ] `lapse.ts` deletes songs locked for 12 months, after the 60, 30 and 7 day emails, through the song delete route so R2 and the audit log behave as they do for an Owner's own delete.
-- [ ] `lapse.ts` drops the "over the Free limits" condition: any band with no paid subscription and no comp, unused for 12 months, is deleted after the emails. The warning email's copy changes to match (no "delete songs until it fits" fix, since fitting Free no longer saves it).
-- [ ] Rewrite Decision 4 in `stripe-billing-plan.mdx` and the Terms: what locks, when, the grace period, and the 12 months before deletion.
+- [x] `lockedSongDeletion.ts` deletes songs locked for 12 months, after the 60, 30 and 7 day emails (one per band, listing the songs), through the `song.delete` route so R2, setlists and the audit log behave as they do for an Owner's own delete. The date is set with the first email (`song.delete_at`, `song.delete_notified`) and is never sooner than 60 days after it. Unlocking clears it, and a later lock starts the year over. At most 25 a sweep. The picker shows each locked song's date.
+- [x] `lapse.ts` drops the "over the Free limits" condition once `LOCKED_SONGS=on`: any band with no paid subscription and no comp, unused for 12 months, is deleted after the emails. Until then it behaves as before, so merging this changes nothing. The warning email and the billing page banner drop the "delete songs until it fits" fix while it's on.
+- [x] Rewrite Decision 4 in `stripe-billing-plan.mdx` and the Terms ("When a plan ends"): what locks, when, the grace period, and the 12 months before deletion. The new Terms text is written behind `LOCKED_SONGS_TERMS` (off), so the published Terms don't change until Phase 6 turns it on with a new Terms version.
 
 ### Phase 6: Turn it on
 - [ ] Run the sweep in dry-run mode on production data and compare against `/admin`.
 - [ ] Email bands that are already over the Free limits with no plan **before** turning it on. They get the full grace month from the day it's turned on, not from when their plan ended.
 - [ ] Free bands within the limits that have already gone unused for a year become eligible for deletion the day this ships. They still get at least 60 days from the first email, which `lapse.ts` already guarantees. Count them in `/admin` first.
 - [ ] Set `LOCKED_SONGS_SINCE` to the turn-on date: a drop before it counts from it, so bands that lapsed long ago get their full month.
+- [ ] Ship the new Terms the same day: in `src/config/legal.ts`, set `LOCKED_SONGS_TERMS = true` (the new "When a plan ends", already written) and `TERMS_VERSION` and `TERMS_EFFECTIVE` to the turn-on date. Email Owners about the change at least 30 days before (with the notice above).
+- [ ] Update the help guide the same day: `src/help/guides/PlansAndBilling.tsx` ("nothing is deleted", "everyone can still play every song and setlist", "keeps everything") and `src/help/guides/Faq.tsx` ("Everyone can still play everything") promise the old rules.
 - [ ] `LOCKED_SONGS=on`.
 
 ## Decided
