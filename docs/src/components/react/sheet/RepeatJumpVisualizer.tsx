@@ -198,11 +198,11 @@ export function RepeatJumpVisualizer() {
       </div>
 
       <div style={{ marginTop: '0.8rem', fontSize: '0.78em', color: 'var(--text-secondary)' }}>
-        Markings: <Tag color="#7B68EE">⌜⌝ start/end repeat</Tag>{' '}
-        <Tag color="#D4A843">𝄋 segno</Tag>{' '}
+        Markings: <Tag color="#9ea1fe">⌜⌝ start/end repeat</Tag>{' '}
+        <Tag color="#fbbf24">𝄋 segno</Tag>{' '}
         <Tag color="#10b981">𝄌 coda</Tag>{' '}
         <Tag color="#f87171">D.S. al coda</Tag>{' '}
-        <Tag color="#94a3b8">1./2. volta</Tag>
+        <Tag color="#a8adbf">1./2. volta</Tag>
       </div>
     </div>
   );
@@ -217,11 +217,11 @@ function MeasureBox({
   onEnter: () => void;
   onLeave: () => void;
 }) {
-  const accent = m.marker === 'segno' ? '#D4A843'
+  const accent = m.marker === 'segno' ? '#fbbf24'
     : m.marker === 'coda' ? '#10b981'
     : m.marker === 'fine' ? '#f87171'
-    : m.startRepeat || m.endRepeat ? '#7B68EE'
-    : m.volta ? '#94a3b8'
+    : m.startRepeat || m.endRepeat ? '#9ea1fe'
+    : m.volta ? '#a8adbf'
     : 'var(--border)';
 
   return (

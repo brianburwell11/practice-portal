@@ -17,14 +17,14 @@ const H = 150;
 const PAD = 12;
 const N = 480;
 
-const ACCENT = '#7B68EE';
-const ACCENT_WARM = '#D4A843';
+const ACCENT = '#9ea1fe';
+const ACCENT_WARM = '#fbbf24';
 const RED = '#E06C75';
 const GREEN = '#7BC894';
-const TEXT = '#E0DED8';
-const TEXT_DIM = '#808080';
-const BG = '#141416';
-const BORDER = '#2A2A2C';
+const TEXT = '#e5e7ed';
+const TEXT_DIM = '#a8adbf';
+const BG = '#12182d';
+const BORDER = '#383f58';
 
 type Mode = 'grid' | 'curve' | 'onset';
 
@@ -184,7 +184,7 @@ export function RubatoBeatDetection() {
               padding: '0.35rem 0.7rem',
               borderRadius: 6,
               border: `1px solid ${m.id === mode ? ACCENT : BORDER}`,
-              background: m.id === mode ? 'rgba(123,104,238,0.18)' : 'transparent',
+              background: m.id === mode ? 'rgba(158, 161, 254,0.18)' : 'transparent',
               color: m.id === mode ? TEXT : TEXT_DIM,
               fontSize: '0.8rem',
               cursor: 'pointer',
@@ -214,7 +214,7 @@ export function RubatoBeatDetection() {
           width: '100%',
           height: 'auto',
           display: 'block',
-          background: '#0D0D0F',
+          background: '#080e22',
           borderRadius: 6,
           border: `1px solid ${BORDER}`,
         }}
@@ -334,8 +334,8 @@ function drawPanel(
   const envTop = mode === 'curve' ? PAD + 40 : PAD;
   const envH = H - envTop - PAD;
   const grd = ctx.createLinearGradient(0, envTop, 0, H - PAD);
-  grd.addColorStop(0, 'rgba(123,104,238,0.5)');
-  grd.addColorStop(1, 'rgba(123,104,238,0.05)');
+  grd.addColorStop(0, 'rgba(158, 161, 254,0.5)');
+  grd.addColorStop(1, 'rgba(158, 161, 254,0.05)');
   ctx.fillStyle = grd;
   ctx.beginPath();
   ctx.moveTo(PAD, H - PAD);

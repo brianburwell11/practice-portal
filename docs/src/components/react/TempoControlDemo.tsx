@@ -13,11 +13,11 @@ export function TempoControlDemo({ initialTempo = 1.0 }: { initialTempo?: number
       alignItems: 'center',
       gap: '0.75rem',
       padding: '1rem',
-      background: '#1a1a2e',
+      background: '#21273f',
       borderRadius: '8px',
-      border: '1px solid #2A2A2C',
+      border: '1px solid #383f58',
     }}>
-      <span style={{ fontSize: '0.75rem', color: '#808080', whiteSpace: 'nowrap' }}>Speed</span>
+      <span style={{ fontSize: '0.75rem', color: '#a8adbf', whiteSpace: 'nowrap' }}>Speed</span>
       <div style={{ flex: 1 }}>
         <TouchSlider
           min={MIN}
@@ -31,7 +31,7 @@ export function TempoControlDemo({ initialTempo = 1.0 }: { initialTempo?: number
       </div>
       <span style={{
         fontSize: '0.75rem',
-        color: '#E0DED8',
+        color: '#e5e7ed',
         fontFamily: 'monospace',
         width: '2.5rem',
         textAlign: 'right',

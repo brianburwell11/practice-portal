@@ -181,7 +181,7 @@ export function GridTypingEditor() {
                   style={{
                     height: 40, display: 'flex', alignItems: 'flex-end', padding: '0 3px 5px',
                     borderRight: `1px dashed ${C.border}`, cursor: 'text', position: 'relative',
-                    background: isCursor && focused ? 'rgba(123,104,238,0.25)' : 'transparent',
+                    background: isCursor && focused ? 'rgba(158, 161, 254,0.25)' : 'transparent',
                     borderBottom: playBeat === i ? `3px solid ${C.warm}` : '3px solid transparent',
                   }}
                 >

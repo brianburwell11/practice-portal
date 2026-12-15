@@ -315,14 +315,14 @@ export function StemAlignmentSandbox() {
   }
 
   return (
-    <div style={{ background: '#111827', color: '#e5e7eb', padding: '1rem', borderRadius: 8, fontSize: 14 }}>
+    <div style={{ background: '#12182d', color: '#e5e7ed', padding: '1rem', borderRadius: 8, fontSize: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
         <button
           onClick={togglePlay}
           disabled={loading}
           style={{
             padding: '0.4rem 0.9rem',
-            background: playing ? '#dc2626' : '#2563eb',
+            background: playing ? '#dc2626' : '#4a31f5',
             color: 'white',
             border: 'none',
             borderRadius: 6,
@@ -332,10 +332,10 @@ export function StemAlignmentSandbox() {
         >
           {loading ? 'Loading…' : playing ? 'Pause' : 'Play'}
         </button>
-        <span style={{ fontVariantNumeric: 'tabular-nums', color: '#9ca3af' }}>
+        <span style={{ fontVariantNumeric: 'tabular-nums', color: '#a8adbf' }}>
           {fmtTime(position)} / {fmtTime(spanSec)}
         </span>
-        <span style={{ color: '#6b7280', fontSize: 12 }}>
+        <span style={{ color: '#888fa5', fontSize: 12 }}>
           view: {fmtTime(viewStart)}–{fmtTime(viewEnd)} ({viewSpan.toFixed(2)}s)
         </span>
         <button
@@ -343,7 +343,7 @@ export function StemAlignmentSandbox() {
           disabled={!userZoomedRef.current}
           style={{
             padding: '2px 8px',
-            background: '#374151',
+            background: '#383f58',
             color: 'white',
             border: 'none',
             borderRadius: 4,
@@ -354,7 +354,7 @@ export function StemAlignmentSandbox() {
         >
           Reset zoom
         </button>
-        <span style={{ color: '#6b7280', fontSize: 12, marginLeft: 'auto' }}>
+        <span style={{ color: '#888fa5', fontSize: 12, marginLeft: 'auto' }}>
           Cmd/Ctrl + scroll over a waveform to zoom
         </span>
       </div>
@@ -364,7 +364,7 @@ export function StemAlignmentSandbox() {
         onClick={onTimelineClick}
         style={{
           height: 8,
-          background: '#1f2937',
+          background: '#21273f',
           borderRadius: 4,
           marginBottom: 10,
           position: 'relative',
@@ -377,7 +377,7 @@ export function StemAlignmentSandbox() {
             top: 0,
             bottom: 0,
             width: 2,
-            background: '#f3f4f6',
+            background: '#f3f4f8',
             left: `${(position / spanSec) * 100}%`,
           }}
         />
@@ -387,7 +387,7 @@ export function StemAlignmentSandbox() {
             position: 'absolute',
             top: 0,
             bottom: 0,
-            background: 'rgba(59,130,246,0.25)',
+            background: 'rgba(100, 96, 252,0.25)',
             left: `${(viewStart / spanSec) * 100}%`,
             width: `${(viewSpan / spanSec) * 100}%`,
             pointerEvents: 'none',
@@ -400,7 +400,7 @@ export function StemAlignmentSandbox() {
           const ui = stems.find((x) => x.id === s.id)!;
           const l = loaded.find((x) => x.id === s.id);
           return (
-            <div key={s.id} style={{ background: '#0f172a', borderRadius: 6, padding: 8 }}>
+            <div key={s.id} style={{ background: '#12182d', borderRadius: 6, padding: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                 <span
                   style={{
@@ -416,7 +416,7 @@ export function StemAlignmentSandbox() {
                   onClick={() => updateStem(s.id, { muted: !ui.muted })}
                   style={{
                     padding: '2px 8px',
-                    background: ui.muted ? '#dc2626' : '#374151',
+                    background: ui.muted ? '#dc2626' : '#383f58',
                     color: 'white',
                     border: 'none',
                     borderRadius: 4,
@@ -431,7 +431,7 @@ export function StemAlignmentSandbox() {
                   onClick={() => updateStem(s.id, { soloed: !ui.soloed })}
                   style={{
                     padding: '2px 8px',
-                    background: ui.soloed ? '#eab308' : '#374151',
+                    background: ui.soloed ? '#eab308' : '#383f58',
                     color: 'white',
                     border: 'none',
                     borderRadius: 4,
@@ -468,16 +468,16 @@ export function StemAlignmentSandbox() {
                     style={{
                       width: 64,
                       padding: '2px 6px',
-                      background: '#0b1220',
-                      color: '#e5e7eb',
-                      border: '1px solid #374151',
+                      background: '#080e22',
+                      color: '#e5e7ed',
+                      border: '1px solid #383f58',
                       borderRadius: 4,
                       fontSize: 12,
                       fontVariantNumeric: 'tabular-nums',
                       textAlign: 'right',
                     }}
                   />
-                  <span style={{ color: '#6b7280' }}>ms</span>
+                  <span style={{ color: '#888fa5' }}>ms</span>
                 </label>
               </div>
               <div
@@ -490,7 +490,7 @@ export function StemAlignmentSandbox() {
                 style={{
                   position: 'relative',
                   height: ROW_HEIGHT,
-                  background: '#020617',
+                  background: '#040716',
                   borderRadius: 4,
                   overflow: 'hidden',
                   cursor: 'text',
@@ -509,7 +509,7 @@ export function StemAlignmentSandbox() {
                       top: 0,
                       bottom: 0,
                       width: 2,
-                      background: 'rgba(243,244,246,0.85)',
+                      background: 'rgba(243,244,248,0.85)',
                       pointerEvents: 'none',
                       left: `${playheadInViewFrac * 100}%`,
                     }}

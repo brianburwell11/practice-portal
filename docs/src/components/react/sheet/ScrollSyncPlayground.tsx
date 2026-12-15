@@ -193,7 +193,7 @@ function Control({ label, children }: { label: string; children: React.ReactNode
 function btn(active: boolean): React.CSSProperties {
   return {
     padding: '0.35rem 0.9rem',
-    background: active ? 'var(--accent)' : 'var(--bg-elevated)',
+    background: active ? 'var(--accent-muted)' : 'var(--bg-elevated)',
     color: '#fff',
     border: '1px solid var(--border)',
     borderRadius: 4,
@@ -228,18 +228,18 @@ function applyHighlight(osmd: any, style: HighlightStyle): void {
   el.style.display = style === 'none' ? 'none' : '';
   switch (style) {
     case 'bbox':
-      el.style.background = 'rgba(123,104,238,0.25)';
-      el.style.borderLeft = '2px solid var(--accent, #7B68EE)';
+      el.style.background = 'rgba(158, 161, 254,0.25)';
+      el.style.borderLeft = '2px solid var(--accent, #9ea1fe)';
       el.style.borderRight = '0';
       el.style.borderRadius = '2px';
       break;
     case 'underline':
       el.style.background = 'transparent';
       el.style.borderLeft = '0';
-      el.style.borderBottom = '3px solid var(--accent-warm, #D4A843)';
+      el.style.borderBottom = '3px solid var(--accent-warm, #fbbf24)';
       break;
     case 'color':
-      el.style.background = 'rgba(212,168,67,0.18)';
+      el.style.background = 'rgba(251, 191, 36,0.18)';
       el.style.borderLeft = '0';
       break;
     default:

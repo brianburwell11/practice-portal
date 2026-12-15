@@ -20,12 +20,12 @@ const PAD = 12;
 const N = 480; // samples in our synthetic signal
 const FPS = 60;
 
-const ACCENT = '#7B68EE';
-const ACCENT_WARM = '#D4A843';
-const TEXT = '#E0DED8';
-const TEXT_DIM = '#808080';
-const BG = '#141416';
-const BORDER = '#2A2A2C';
+const ACCENT = '#9ea1fe';
+const ACCENT_WARM = '#fbbf24';
+const TEXT = '#e5e7ed';
+const TEXT_DIM = '#a8adbf';
+const BG = '#12182d';
+const BORDER = '#383f58';
 
 const STAGES = [
   { id: 'wave', label: '1. Raw waveform' },
@@ -229,7 +229,7 @@ export function BeatDetectionPipeline() {
               padding: '0.35rem 0.7rem',
               borderRadius: 6,
               border: `1px solid ${i === stage ? ACCENT : BORDER}`,
-              background: i === stage ? 'rgba(123,104,238,0.18)' : 'transparent',
+              background: i === stage ? 'rgba(158, 161, 254,0.18)' : 'transparent',
               color: i === stage ? TEXT : TEXT_DIM,
               fontSize: '0.8rem',
               cursor: 'pointer',
@@ -254,7 +254,7 @@ export function BeatDetectionPipeline() {
             borderRadius: 6,
             border: `1px solid ${ACCENT}`,
             background: ACCENT,
-            color: '#0D0D0F',
+            color: '#080e22',
             fontSize: '0.8rem',
             cursor: 'pointer',
             fontFamily: 'inherit',
@@ -291,7 +291,7 @@ export function BeatDetectionPipeline() {
           width: '100%',
           height: 'auto',
           display: 'block',
-          background: '#0D0D0F',
+          background: '#080e22',
           borderRadius: 6,
           border: `1px solid ${BORDER}`,
         }}
@@ -372,7 +372,7 @@ function drawWave(ctx: CanvasRenderingContext2D, wave: number[]) {
   ctx.stroke();
 
   // Mid-line
-  ctx.strokeStyle = 'rgba(123,104,238,0.18)';
+  ctx.strokeStyle = 'rgba(158, 161, 254,0.18)';
   ctx.beginPath();
   ctx.moveTo(PAD, H / 2);
   ctx.lineTo(W - PAD, H / 2);
@@ -382,8 +382,8 @@ function drawWave(ctx: CanvasRenderingContext2D, wave: number[]) {
 function drawOnset(ctx: CanvasRenderingContext2D, env: number[]) {
   // Filled envelope
   const grd = ctx.createLinearGradient(0, 0, 0, H);
-  grd.addColorStop(0, 'rgba(123,104,238,0.55)');
-  grd.addColorStop(1, 'rgba(123,104,238,0.05)');
+  grd.addColorStop(0, 'rgba(158, 161, 254,0.55)');
+  grd.addColorStop(1, 'rgba(158, 161, 254,0.05)');
   ctx.fillStyle = grd;
   ctx.beginPath();
   ctx.moveTo(PAD, H - PAD);
@@ -476,7 +476,7 @@ function drawGrid(
   playT: number,
 ) {
   // Faint envelope behind
-  ctx.fillStyle = 'rgba(123,104,238,0.18)';
+  ctx.fillStyle = 'rgba(158, 161, 254,0.18)';
   ctx.beginPath();
   ctx.moveTo(PAD, H - PAD);
   for (let i = 0; i < env.length; i++) {

@@ -95,7 +95,7 @@ export function DisplaySettings() {
               key={s}
               style={{
                 minWidth: 64, padding: '6px 8px', borderRadius: 6, textAlign: 'center',
-                background: playing ? 'rgba(212,168,67,0.18)' : C.bg2,
+                background: playing ? 'rgba(251, 191, 36,0.18)' : C.bg2,
                 border: `1px solid ${playing ? C.warm : C.border}`,
               }}
             >

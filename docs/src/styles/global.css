@@ -1,17 +1,23 @@
+/* The docs' names for the portal's palette (src/palette.css in the main app,
+   brought in by tailwind.css). See /docs/color-palette/. */
 :root {
-	--bg-primary: #0D0D0F;
-	--bg-secondary: #141416;
-	--bg-tertiary: #1A1A1C;
-	--bg-elevated: #222224;
-	--text-primary: #E0DED8;
-	--text-secondary: #808080;
-	--accent: #7B68EE;
-	--accent-muted: #5A4FCF;
-	--accent-dark: #4840A0;
-	--accent-warm: #D4A843;
-	--border: #2A2A2C;
-	--border-light: rgba(123, 104, 238, 0.08);
-	--surface-tint: #0d1018;
+	--bg-primary: var(--color-page);
+	--bg-secondary: var(--color-gray-900);
+	--bg-tertiary: var(--color-gray-800);
+	--bg-elevated: var(--color-gray-700);
+	--text-primary: var(--color-gray-200);
+	--text-secondary: var(--color-gray-400);
+	/* Links, headings and accent text. */
+	--accent: var(--color-blue-400);
+	--accent-hover: var(--color-blue-300);
+	/* Fills behind white text. */
+	--accent-muted: var(--color-blue-600);
+	--accent-dark: var(--color-blue-600);
+	/* Warnings and highlights: the amber status color. */
+	--accent-warm: #fbbf24;
+	--border: var(--color-gray-700);
+	--border-light: rgba(158, 161, 254, 0.08);
+	--surface-tint: var(--color-gray-900);
 	--box-shadow: 0 2px 6px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.25);
 }
 
@@ -54,14 +60,19 @@ h4 { font-size: 1.15em; margin-top: 1.5rem; color: var(--accent); }
 strong, b { font-weight: 700; }
 
 a { color: var(--accent); text-decoration: none; }
-a:hover { color: var(--accent-warm); }
+a:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 0.2em; }
 
 p { margin-bottom: 1em; }
 .prose p { margin-bottom: 1.5em; }
+/* Tailwind's reset takes list markers away; articles want them back. */
+.prose > ul:not([class]), .prose > ul:not([class]) ul:not([class]) { list-style: disc; padding-left: 1.4em; }
+.prose > ol, .prose > ul:not([class]) ol { list-style: decimal; padding-left: 1.6em; }
+.prose > :is(ul, ol) { margin-bottom: 1.5em; }
+.prose > :is(ul, ol) li::marker { color: var(--text-secondary); }
 
 code {
 	padding: 2px 6px;
-	background: var(--bg-elevated);
+	background: var(--bg-tertiary);
 	border-radius: 3px;
 	font-size: 0.88em;
 	color: var(--accent);
@@ -88,11 +99,11 @@ th {
 img { max-width: 100%; height: auto; border-radius: 8px; }
 
 blockquote {
-	border-left: 3px solid var(--accent-warm);
+	border: 1px solid var(--border);
 	padding: 1rem 1.25rem;
 	margin: 1em 0;
 	background: var(--surface-tint);
-	border-radius: 0 6px 6px 0;
+	border-radius: 6px;
 	font-size: 1em;
 }
 
@@ -118,7 +129,7 @@ input { font-size: 16px; }
 }
 .pipeline-step .label { font-weight: 600; color: var(--accent); }
 .pipeline-step .detail { font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.2rem; }
-.pipeline-arrow { font-size: 1.5rem; color: var(--accent-dark); padding: 0 0.3rem; }
+.pipeline-arrow { font-size: 1.5rem; color: var(--accent); padding: 0 0.3rem; }
 
 @media (max-width: 820px) {
 	body { font-size: 17px; }

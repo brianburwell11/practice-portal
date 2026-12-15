@@ -477,11 +477,11 @@ export function RepeatUnfolder({
           )}
 
           <div style={{ marginTop: '0.8rem', fontSize: '0.76em', color: 'var(--text-secondary)' }}>
-            Legend: <Tag color="#7B68EE">|: :| repeat barlines</Tag>{' '}
-            <Tag color="#D4A843">segno 𝄋</Tag>{' '}
+            Legend: <Tag color="#9ea1fe">|: :| repeat barlines</Tag>{' '}
+            <Tag color="#fbbf24">segno 𝄋</Tag>{' '}
             <Tag color="#10b981">coda 𝄌 / To Coda</Tag>{' '}
             <Tag color="#f87171">D.C. / D.S. / Fine</Tag>{' '}
-            <Tag color="#94a3b8">volta 1./2./3.</Tag>
+            <Tag color="#a8adbf">volta 1./2./3.</Tag>
           </div>
         </>
       )}
@@ -520,9 +520,9 @@ type AccentKind = 'none' | 'repeat' | 'volta' | 'segno' | 'coda' | 'jump';
 
 const ACCENT_COLORS: Record<AccentKind, string> = {
   none: 'var(--border)',
-  repeat: '#7B68EE',
-  volta: '#94a3b8',
-  segno: '#D4A843',
+  repeat: '#9ea1fe',
+  volta: '#a8adbf',
+  segno: '#fbbf24',
   coda: '#10b981',
   jump: '#f87171',
 };

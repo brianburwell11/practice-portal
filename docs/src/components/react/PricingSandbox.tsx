@@ -44,13 +44,13 @@ const usd = (x: number) => `$${x.toFixed(2)}`;
 const ratio = (x: number) => `${x.toFixed(2)}×`;
 
 const c = {
-  bg: 'var(--bg-secondary, #141416)',
-  bgInset: 'var(--bg-tertiary, #1A1A1C)',
-  text: 'var(--text-primary, #E0DED8)',
-  muted: 'var(--text-secondary, #808080)',
-  accent: 'var(--accent, #7B68EE)',
-  warm: 'var(--accent-warm, #D4A843)',
-  border: 'var(--border, #2A2A2C)',
+  bg: 'var(--bg-secondary, #12182d)',
+  bgInset: 'var(--bg-tertiary, #21273f)',
+  text: 'var(--text-primary, #e5e7ed)',
+  muted: 'var(--text-secondary, #a8adbf)',
+  accent: 'var(--accent, #9ea1fe)',
+  warm: 'var(--accent-warm, #fbbf24)',
+  border: 'var(--border, #383f58)',
   good: '#5FBF7F',
 };
 
@@ -266,7 +266,7 @@ export function PricingSandbox() {
   });
 
   const segBtn = (on: boolean): CSSProperties => ({
-    background: on ? c.accent : 'transparent',
+    background: on ? 'var(--accent-muted, #4a31f5)' : 'transparent',
     color: on ? '#fff' : c.text,
     border: 'none',
     font: 'inherit',

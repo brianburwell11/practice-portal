@@ -11,6 +11,7 @@ import { SetlistOfflineToggle } from '../../offline/OfflineToggle';
 import { collectionLabel } from '../../utils/collections';
 import { useCan, useSessionStore } from '../../store/sessionStore';
 import { copyGuestLink } from '../../utils/guestLink';
+import { LinkIcon } from '../ui/LinkIcon';
 
 type Row =
   | { type: 'heading'; label: string }
@@ -83,7 +84,7 @@ function SetlistEditButton({ onEdit }: { onEdit: () => void }) {
 
 /**
  * Copies the band's guest link, opening on this setlist. Only for those who
- * can manage the band's sharing, like the ribbon's Copy Guest Link.
+ * can manage the band's sharing, like the ribbon's Setlist → Copy guest link.
  */
 function SetlistShareButton({ setlist }: { setlist: SetlistConfig }) {
   const bandId = useBandStore((s) => s.currentBand?.id);
@@ -97,11 +98,7 @@ function SetlistShareButton({ setlist }: { setlist: SetlistConfig }) {
       data-help="Copy a guest link to this setlist"
       className="inline-flex items-center justify-center rounded p-1.5 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 text-blue-400 transition-opacity hover:opacity-80 hover:bg-gray-700/70"
     >
-      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
-        <polyline points="16 6 12 2 8 6" />
-        <line x1="12" y1="2" x2="12" y2="15" />
-      </svg>
+      <LinkIcon className="w-5 h-5" />
     </button>
   );
 }

@@ -114,7 +114,7 @@ export function NashvilleKeys() {
               <span style={{ fontWeight: 600, fontSize: 13 }}>{s.name}</span>
               <span style={{ fontSize: 12, color: C.muted }}>key {keyName(k, transpose)}</span>
               {changed && from && (
-                <span style={{ fontSize: 11.5, padding: '1px 7px', borderRadius: 10, background: 'rgba(212,168,67,0.18)', color: C.warm }}>
+                <span style={{ fontSize: 11.5, padding: '1px 7px', borderRadius: 10, background: 'rgba(251, 191, 36,0.18)', color: C.warm }}>
                   key change {keyName(from, transpose)} → {keyName(k, transpose)}
                   {!k.minor && !from.minor && up ? ` (up ${up === 1 ? 'a half step' : up === 2 ? 'a whole step' : `${up} semitones`})` : ''}
                 </span>

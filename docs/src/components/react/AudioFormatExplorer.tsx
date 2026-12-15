@@ -199,9 +199,9 @@ export function AudioFormatExplorer({ basePath = '/audio-samples' }: { basePath?
   // Styles
   const s = {
     container: {
-      background: '#1a1a2e',
+      background: '#21273f',
       borderRadius: '12px',
-      border: '1px solid #2A2A2C',
+      border: '1px solid #383f58',
       padding: '1.25rem',
       fontFamily: 'system-ui, -apple-system, sans-serif',
       maxWidth: '480px',
@@ -209,7 +209,7 @@ export function AudioFormatExplorer({ basePath = '/audio-samples' }: { basePath?
     } as const,
     section: {
       padding: '0.75rem 0',
-      borderBottom: '1px solid #2A2A2C',
+      borderBottom: '1px solid #383f58',
     } as const,
     sectionLast: {
       padding: '0.75rem 0',
@@ -221,10 +221,10 @@ export function AudioFormatExplorer({ basePath = '/audio-samples' }: { basePath?
     formatBtn: (active: boolean, disabled: boolean) => ({
       flex: 1,
       padding: '0.5rem 0.25rem',
-      border: `1px solid ${active ? '#7B68EE' : '#2A2A2C'}`,
+      border: `1px solid ${active ? '#9ea1fe' : '#383f58'}`,
       borderRadius: '8px',
-      background: active ? 'rgba(123, 104, 238, 0.15)' : 'transparent',
-      color: disabled ? '#555' : active ? '#E0DED8' : '#808080',
+      background: active ? 'rgba(158, 161, 254, 0.15)' : 'transparent',
+      color: disabled ? '#555' : active ? '#e5e7ed' : '#a8adbf',
       cursor: disabled ? 'not-allowed' : 'pointer',
       textAlign: 'center' as const,
       transition: 'all 0.15s',
@@ -238,10 +238,10 @@ export function AudioFormatExplorer({ basePath = '/audio-samples' }: { basePath?
     sampleBtn: (active: boolean) => ({
       flex: 1,
       padding: '0.35rem 0.25rem',
-      border: `1px solid ${active ? '#7B68EE' : '#2A2A2C'}`,
+      border: `1px solid ${active ? '#9ea1fe' : '#383f58'}`,
       borderRadius: '6px',
-      background: active ? 'rgba(123, 104, 238, 0.15)' : 'transparent',
-      color: active ? '#E0DED8' : '#808080',
+      background: active ? 'rgba(158, 161, 254, 0.15)' : 'transparent',
+      color: active ? '#e5e7ed' : '#a8adbf',
       cursor: 'pointer',
       textAlign: 'center' as const,
       fontSize: '0.8rem',
@@ -254,7 +254,7 @@ export function AudioFormatExplorer({ basePath = '/audio-samples' }: { basePath?
     } as const,
     formatSub: {
       fontSize: '0.7rem',
-      color: '#808080',
+      color: '#a8adbf',
       marginTop: '2px',
     } as const,
     transportRow: {
@@ -266,8 +266,8 @@ export function AudioFormatExplorer({ basePath = '/audio-samples' }: { basePath?
       width: '36px',
       height: '36px',
       borderRadius: '50%',
-      border: '1px solid #2A2A2C',
-      background: '#7B68EE',
+      border: '1px solid #383f58',
+      background: '#4a31f5',
       color: '#fff',
       cursor: 'pointer',
       display: 'flex',
@@ -278,7 +278,7 @@ export function AudioFormatExplorer({ basePath = '/audio-samples' }: { basePath?
     } as const,
     time: {
       fontSize: '0.75rem',
-      color: '#808080',
+      color: '#a8adbf',
       fontFamily: 'monospace',
       whiteSpace: 'nowrap' as const,
       flexShrink: 0,
@@ -286,7 +286,7 @@ export function AudioFormatExplorer({ basePath = '/audio-samples' }: { basePath?
     progressOuter: {
       flex: 1,
       height: '6px',
-      background: '#2A2A2C',
+      background: '#383f58',
       borderRadius: '3px',
       cursor: 'pointer',
       position: 'relative' as const,
@@ -297,7 +297,7 @@ export function AudioFormatExplorer({ basePath = '/audio-samples' }: { basePath?
       top: 0,
       height: '100%',
       width: `${pct}%`,
-      background: '#7B68EE',
+      background: '#9ea1fe',
       borderRadius: '3px',
       transition: 'width 0.05s linear',
     }),
@@ -308,29 +308,29 @@ export function AudioFormatExplorer({ basePath = '/audio-samples' }: { basePath?
     } as const,
     speedLabel: {
       fontSize: '0.75rem',
-      color: '#808080',
+      color: '#a8adbf',
       whiteSpace: 'nowrap' as const,
     },
     speedValue: {
       fontSize: '0.75rem',
-      color: '#E0DED8',
+      color: '#e5e7ed',
       fontFamily: 'monospace',
       width: '2.5rem',
       textAlign: 'right' as const,
     },
     tip: {
       fontSize: '0.8rem',
-      color: '#808080',
+      color: '#a8adbf',
       lineHeight: 1.5,
     } as const,
     note: {
       fontSize: '0.75rem',
-      color: '#D4A843',
+      color: '#fbbf24',
       marginTop: '0.25rem',
     } as const,
     statusMsg: {
       fontSize: '0.8rem',
-      color: '#808080',
+      color: '#a8adbf',
       textAlign: 'center' as const,
       padding: '0.5rem 0',
     },

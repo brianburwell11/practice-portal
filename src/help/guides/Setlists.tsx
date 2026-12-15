@@ -36,7 +36,7 @@ export default function Setlists() {
 
       <HelpSection title="Making a setlist">
         <Steps>
-          <li>Open the <Ui>Setlists</Ui> menu and choose <Ui>Add Setlist</Ui>.</li>
+          <li>Open the <Ui>Band</Ui> menu and choose <Ui>New setlist</Ui>.</li>
           <li>
             Give it a <Ui>Setlist Name</Ui>, like Friday Night Gig. Its link is made from the name, and you can change it.
           </li>
@@ -75,14 +75,14 @@ export default function Setlists() {
 
       <HelpSection title="Changing setlists">
         <Bullets>
-          <li>With a setlist open, <Ui>Setlists</Ui> → <Ui>Edit Setlist</Ui> changes it.</li>
-          <li><Ui>Copy Setlist</Ui> starts a new one from it. Give the copy a different name.</li>
-          <li><Ui>View All Setlists</Ui> lists every setlist with how long it runs, and lets you edit, share or delete any of them.</li>
+          <li>With a setlist open, <Ui>Setlist</Ui> → <Ui>Edit setlist</Ui> changes it.</li>
+          <li><Ui>Duplicate setlist</Ui> starts a new one from it. Give the copy a different name.</li>
+          <li><Ui>Band</Ui> → <Ui>Manage setlists</Ui> lists every setlist with how long it runs, and lets you edit, share or delete any of them.</li>
           <li>
-            <Ui>Delete Setlist</Ui> asks you to type “delete” and its name first. It can’t be undone, but the songs in it aren’t touched.
+            <Ui>Delete setlist…</Ui> asks you to type “delete” and its name first. It can’t be undone, but the songs in it aren’t touched.
           </li>
           <li>
-            <Ui>Nav Links</Ui> are links shown above the player while the setlist is open, like the venue’s address or
+            <Ui>Nav Links</Ui> are links everyone finds in the <Ui>Setlist</Ui> menu while the setlist is open, like the venue’s address or
             a shared chart folder.
           </li>
         </Bullets>
@@ -96,7 +96,7 @@ export default function Setlists() {
           <li>
             Make sure the guest link is on: <Ui>Band</Ui> → <Ui>Members &amp; Sharing</Ui> → <Ui>Turn on guest link</Ui>.
           </li>
-          <li>Open the setlist, then <Ui>Setlists</Ui> → <Ui>Copy Guest Link</Ui>.</li>
+          <li>Open the setlist, then <Ui>Setlist</Ui> → <Ui>Copy guest link</Ui>.</li>
           <li>Send them the link. It opens on that setlist.</li>
         </Steps>
         <p>Owners and Managers can do this. Turning the guest link off, or resetting it, stops every copy of it working.</p>

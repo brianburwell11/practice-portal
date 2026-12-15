@@ -123,7 +123,7 @@ export function BeatAnchorDemo() {
             <g key={i}>
               <line x1={x(b)} x2={x(b)} y1={28} y2={down ? 56 : 46} stroke={added ? C.warm : down ? C.text : C.muted} strokeWidth={down ? 2 : 1} />
               {down && <text x={x(b) + 3} y={56} fontSize={11} fill={added ? C.warm : C.muted}>{i / BEATS_PER_BAR + 1}{added ? ' (added)' : ''}</text>}
-              <line x1={x(b)} x2={x(b)} y1={60} y2={290} stroke={down ? '#333' : '#262628'} strokeWidth={1} />
+              <line x1={x(b)} x2={x(b)} y1={60} y2={290} stroke={down ? '#333' : '#383f58'} strokeWidth={1} />
             </g>
           );
         })}
@@ -134,12 +134,12 @@ export function BeatAnchorDemo() {
       {scenario === 'retime' && (
         <Row style={{ marginTop: 10 }}>
           <Label>Move bar 9 onward</Label>
-          <input type="range" min={-600} max={600} step={10} value={shift} onChange={(e) => setShift(+e.target.value)} style={{ width: 170, accentColor: 'var(--accent, #7B68EE)' }} />
+          <input type="range" min={-600} max={600} step={10} value={shift} onChange={(e) => setShift(+e.target.value)} style={{ width: 170, accentColor: 'var(--accent, #9ea1fe)' }} />
           <span style={{ fontSize: 12, color: Math.abs(shift) >= QUARTER_BEAT_MS ? C.bad : C.muted, minWidth: 64 }}>
             {shift > 0 ? '+' : ''}{shift} ms
           </span>
           <Label>Stretch whole map</Label>
-          <input type="range" min={0.94} max={1.06} step={0.005} value={stretch} onChange={(e) => setStretch(+e.target.value)} style={{ width: 150, accentColor: 'var(--accent, #7B68EE)' }} />
+          <input type="range" min={0.94} max={1.06} step={0.005} value={stretch} onChange={(e) => setStretch(+e.target.value)} style={{ width: 150, accentColor: 'var(--accent, #9ea1fe)' }} />
           <span style={{ fontSize: 12, color: C.muted, minWidth: 44 }}>{Math.round((stretch - 1) * 1000) / 10}%</span>
           <button type="button" style={btn} onClick={() => { setShift(0); setStretch(1); }}>No edit</button>
         </Row>

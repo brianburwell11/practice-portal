@@ -83,7 +83,7 @@ export function ChordLane() {
                   position: 'absolute', left: x(l.time), top: 0, height: 24, padding: '0 6px',
                   display: 'flex', alignItems: 'center', whiteSpace: 'nowrap',
                   borderLeft: `2px solid ${active ? C.warm : C.accent}`,
-                  background: active ? 'rgba(212,168,67,0.18)' : 'rgba(123,104,238,0.14)',
+                  background: active ? 'rgba(251, 191, 36,0.18)' : 'rgba(158, 161, 254,0.14)',
                   fontWeight: 600, fontSize: 13, color: active ? C.warm : C.text,
                 }}
               >
@@ -101,7 +101,7 @@ export function ChordLane() {
           preserveAspectRatio="none"
         >
           {PEAKS.map((p, i) => (
-            <rect key={i} x={i} y={26 - p * 24} width={0.7} height={p * 48} fill="#5A4FCF" opacity={0.7} />
+            <rect key={i} x={i} y={26 - p * 24} width={0.7} height={p * 48} fill="#4a31f5" opacity={0.7} />
           ))}
         </svg>
         {/* lyric strip */}
@@ -129,7 +129,7 @@ export function ChordLane() {
           max={160}
           value={pxPerSec}
           onChange={(e) => setPxPerSec(Number(e.target.value))}
-          style={{ width: 160, accentColor: 'var(--accent, #7B68EE)' }}
+          style={{ width: 160, accentColor: 'var(--accent, #9ea1fe)' }}
         />
         <span style={{ fontSize: 12, color: C.muted }}>{pxPerSec}px/s</span>
         <label style={{ fontSize: 13, display: 'flex', gap: 5, alignItems: 'center' }}>

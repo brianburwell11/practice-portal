@@ -15,13 +15,13 @@ const H = 130;
 const PAD = 10;
 const N = 360;
 
-const ACCENT = '#7B68EE';
-const ACCENT_WARM = '#D4A843';
+const ACCENT = '#9ea1fe';
+const ACCENT_WARM = '#fbbf24';
 const RED = '#E06C75';
 const GREEN = '#7BC894';
-const TEXT = '#E0DED8';
-const TEXT_DIM = '#808080';
-const BORDER = '#2A2A2C';
+const TEXT = '#e5e7ed';
+const TEXT_DIM = '#a8adbf';
+const BORDER = '#383f58';
 
 interface Pulse {
   pos: number; // 0..1 along the buffer
@@ -179,7 +179,7 @@ export function StemsBeatComparison() {
       style={{
         margin: '1.5rem 0',
         padding: '1rem',
-        background: '#141416',
+        background: '#12182d',
         border: `1px solid ${BORDER}`,
         borderRadius: 10,
       }}
@@ -266,7 +266,7 @@ function Panel({
         border: `1px solid ${good ? 'rgba(123,200,148,0.4)' : 'rgba(224,108,117,0.35)'}`,
         borderRadius: 8,
         padding: '0.6rem',
-        background: '#0D0D0F',
+        background: '#080e22',
       }}
     >
       <div
@@ -299,7 +299,7 @@ function Panel({
           width: '100%',
           height: 'auto',
           display: 'block',
-          background: '#0D0D0F',
+          background: '#080e22',
           borderRadius: 4,
         }}
       />
@@ -346,8 +346,8 @@ function drawPanel(
 
   // Filled envelope
   const grd = ctx.createLinearGradient(0, 0, 0, H);
-  grd.addColorStop(0, 'rgba(123,104,238,0.5)');
-  grd.addColorStop(1, 'rgba(123,104,238,0.05)');
+  grd.addColorStop(0, 'rgba(158, 161, 254,0.5)');
+  grd.addColorStop(1, 'rgba(158, 161, 254,0.05)');
   ctx.fillStyle = grd;
   ctx.beginPath();
   ctx.moveTo(PAD, H - PAD);

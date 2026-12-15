@@ -1,3 +1,5 @@
 @import "tailwindcss";
+/* The portal's official palette, shared with the app. */
+@import "../../../src/palette.css";
 @source "../../src/**/*.{tsx,ts}";
 @source "../../../src/**/*.{tsx,ts}";

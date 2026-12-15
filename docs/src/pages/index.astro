@@ -30,23 +30,23 @@ const posts = (await getCollection('docs')).sort(
 			ul li a {
 				display: block;
 				padding: 1.25rem 1.5rem;
-				border: 1px solid rgb(var(--gray-light), 0.5);
+				border: 1px solid var(--border);
 				border-radius: 8px;
 				text-decoration: none;
 				transition: 0.2s ease;
 			}
 			ul li a:hover {
-				border-color: rgb(var(--accent));
+				border-color: var(--accent);
 				box-shadow: var(--box-shadow);
 			}
 			.title {
 				margin: 0;
-				color: rgb(var(--black));
+				color: var(--text-primary);
 				line-height: 1.3;
 			}
 			.description {
 				margin: 0.5rem 0 0;
-				color: rgb(var(--gray));
+				color: var(--text-secondary);
 				font-size: 0.9rem;
 				line-height: 1.4;
 			}
@@ -59,19 +59,19 @@ const posts = (await getCollection('docs')).sort(
 			}
 			.date {
 				margin: 0;
-				color: rgb(var(--gray));
+				color: var(--text-secondary);
 				font-size: 0.85rem;
 			}
 			.tag {
 				display: inline-block;
 				padding: 0.15rem 0.5rem;
 				border-radius: 9999px;
-				background: rgb(var(--gray-light), 0.3);
-				color: rgb(var(--gray));
+				background: var(--bg-tertiary);
+				color: var(--text-secondary);
 				font-size: 0.75rem;
 			}
 			ul li a:hover .title {
-				color: rgb(var(--accent));
+				color: var(--accent);
 			}
 		</style>
 	</head>

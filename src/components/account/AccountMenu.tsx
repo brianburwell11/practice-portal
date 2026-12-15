@@ -126,14 +126,14 @@ export function AccountMenu({ bandId }: Props) {
           setConfirming(false);
           setConfirmError(null);
         }}
-        className="flex items-center rounded-full ring-2 ring-transparent hover:ring-gray-500 focus:outline-none focus:ring-gray-400"
+        className="flex items-center rounded-full ring-2 ring-transparent hover:ring-gray-500 focus:outline-none focus:ring-gray-400 transition-[box-shadow,transform] duration-100 motion-safe:active:scale-90"
         aria-label="Account"
         aria-expanded={open}
       >
         <Avatar name={user.name ?? user.email} url={user.avatarUrl} />
       </button>
       {open && (
-        <div className="theme-default absolute right-0 mt-2 w-64 z-50 bg-gray-900 border border-gray-700 rounded-lg shadow-xl py-2 text-sm text-gray-200">
+        <div className="theme-default absolute right-0 mt-2 w-64 z-50 bg-gray-900 border border-gray-700 rounded-lg shadow-xl py-2 text-sm text-gray-200 origin-top-right animate-menu-in">
           <div className="px-4 py-2 border-b border-gray-800">
             <div className="font-medium truncate">{user.name ?? user.email}</div>
             <div className="text-gray-400 truncate">{user.email}</div>

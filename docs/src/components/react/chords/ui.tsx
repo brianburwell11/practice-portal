@@ -3,15 +3,15 @@ import { barBeatLabel } from './demoSong';
 import type { DemoTransport } from './useDemoTransport';
 
 export const C = {
-  bg: 'var(--bg-secondary, #141416)',
-  bg2: 'var(--bg-tertiary, #1A1A1C)',
-  bg3: 'var(--bg-elevated, #222224)',
-  text: 'var(--text-primary, #E0DED8)',
-  muted: 'var(--text-secondary, #808080)',
-  accent: 'var(--accent, #7B68EE)',
-  accentDark: 'var(--accent-dark, #4840A0)',
-  warm: 'var(--accent-warm, #D4A843)',
-  border: 'var(--border, #2A2A2C)',
+  bg: 'var(--bg-secondary, #12182d)',
+  bg2: 'var(--bg-tertiary, #21273f)',
+  bg3: 'var(--bg-elevated, #383f58)',
+  text: 'var(--text-primary, #e5e7ed)',
+  muted: 'var(--text-secondary, #a8adbf)',
+  accent: 'var(--accent, #9ea1fe)',
+  accentDark: 'var(--accent-dark, #4a31f5)',
+  warm: 'var(--accent-warm, #fbbf24)',
+  border: 'var(--border, #383f58)',
   good: '#4CAF7A',
   bad: '#E06C6C',
 };
@@ -108,7 +108,7 @@ export function TransportBar({ t, beats }: { t: DemoTransport; beats?: number[] 
         step={0.01}
         value={t.position}
         onChange={(e) => t.seek(Number(e.target.value))}
-        style={{ flex: '1 1 140px', accentColor: 'var(--accent, #7B68EE)' }}
+        style={{ flex: '1 1 140px', accentColor: 'var(--accent, #9ea1fe)' }}
         aria-label="Position"
       />
       <span style={{ ...mono, fontSize: 12, color: C.muted, minWidth: 92 }}>

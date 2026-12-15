@@ -604,7 +604,7 @@ export function AbletonImportPanel({ files: initialFiles, dispatch, onClose }: P
         <button
           onClick={runImport}
           disabled={selected.length === 0 || !!progress}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm"
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm text-accent-ink"
         >
           Import {stemCount} {stemCount === 1 ? 'stem' : 'stems'}
         </button>

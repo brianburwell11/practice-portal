@@ -8,16 +8,16 @@ import { generateUniqueBandId } from '../utils/bandId';
 import { dedupeSlug } from '../utils/dedupeSlug';
 import { shrinkLogo } from '../utils/shrinkLogo';
 import type { BandColors, BandConfig, BandIndexEntry } from '../audio/types';
-import { autoInk } from '../utils/bandTheme';
+import { autoInk, DEFAULT_PAGE_BG, PORTAL_ACCENT } from '../utils/bandTheme';
 import { textOn } from '../components/mixer/textOn';
 import { useSessionStore } from '../store/sessionStore';
 import { writeSetupState } from '../onboarding/setupStore';
 
-// The portal's own: `--color-page` and the body text in index.css, and the
-// blue its buttons and toggles use until a band picks its own accent.
+// The portal's own: `--color-page` in palette.css, the body text in index.css, and the
+// indigo its buttons and toggles use until a band picks its own accent.
 const defaultColors: BandColors = {
-  accent: '#3b82f6',
-  background: '#080e22',
+  accent: PORTAL_ACCENT,
+  background: DEFAULT_PAGE_BG,
   text: '#e5e7eb',
 };
 
@@ -344,7 +344,7 @@ export default function NewBandPage() {
           <button
             onClick={handleSave}
             disabled={saving || !draft.name || !draft.route || routeCollides}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium"
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium text-accent-ink"
           >
             {saving ? 'Creating...' : 'Create Band'}
           </button>
