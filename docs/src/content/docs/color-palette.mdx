@@ -1,10 +1,11 @@
 ---
 title: "Practice Portal Color Palette"
-description: "The official colors, which one to use where, and swatches you can copy."
+description: "The official colors, which one to use where, swatches you can copy, and the logo to download."
 pubDate: "Dec 15 2026"
-tags: ["design", "color", "reference"]
+tags: ["design", "color", "logo", "reference"]
 ---
 
+import { BrandDownloads } from '../../components/react/BrandDownloads';
 import { PaletteInUse, PaletteSwatches, PairChecker } from '../../components/react/ColorPalette';
 
 Practice Portal's colors come from its logo: an indigo doorway, a midnight background, and warm light coming through. Use this page to pick a color and copy it.
@@ -56,6 +57,16 @@ Text needs a contrast of at least 4.5 to 1. Large text and icons need 3 to 1.
 <div class="widget-sandbox" style="margin: 1.5rem 0;">
   <PairChecker client:load />
 </div>
+
+## Download the logo
+
+Every file is a PNG. Select a size to download it. Sizes are the width in pixels.
+
+<div class="widget-sandbox" style="margin: 1.5rem 0;">
+  <BrandDownloads />
+</div>
+
+Use the largest size for print. Don't recolor the door, stretch it or add effects to it.
 
 ## Four rules
 

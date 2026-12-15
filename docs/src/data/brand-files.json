@@ -1,0 +1,171 @@
+{
+  "icon-transparent": [
+    {
+      "file": "practice-portal-icon-transparent-64.png",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "file": "practice-portal-icon-transparent-128.png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "file": "practice-portal-icon-transparent-256.png",
+      "width": 256,
+      "height": 256
+    },
+    {
+      "file": "practice-portal-icon-transparent-512.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "file": "practice-portal-icon-transparent-1024.png",
+      "width": 1024,
+      "height": 1024
+    }
+  ],
+  "icon-navy": [
+    {
+      "file": "practice-portal-icon-navy-64.png",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "file": "practice-portal-icon-navy-128.png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "file": "practice-portal-icon-navy-256.png",
+      "width": 256,
+      "height": 256
+    },
+    {
+      "file": "practice-portal-icon-navy-512.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "file": "practice-portal-icon-navy-1024.png",
+      "width": 1024,
+      "height": 1024
+    }
+  ],
+  "icon-white": [
+    {
+      "file": "practice-portal-icon-white-64.png",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "file": "practice-portal-icon-white-128.png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "file": "practice-portal-icon-white-256.png",
+      "width": 256,
+      "height": 256
+    },
+    {
+      "file": "practice-portal-icon-white-512.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "file": "practice-portal-icon-white-1024.png",
+      "width": 1024,
+      "height": 1024
+    }
+  ],
+  "logo-transparent-white-text": [
+    {
+      "file": "practice-portal-logo-transparent-white-text-400.png",
+      "width": 400,
+      "height": 156
+    },
+    {
+      "file": "practice-portal-logo-transparent-white-text-800.png",
+      "width": 800,
+      "height": 313
+    },
+    {
+      "file": "practice-portal-logo-transparent-white-text-1600.png",
+      "width": 1600,
+      "height": 625
+    },
+    {
+      "file": "practice-portal-logo-transparent-white-text-2400.png",
+      "width": 2400,
+      "height": 938
+    }
+  ],
+  "logo-transparent-dark-text": [
+    {
+      "file": "practice-portal-logo-transparent-dark-text-400.png",
+      "width": 400,
+      "height": 156
+    },
+    {
+      "file": "practice-portal-logo-transparent-dark-text-800.png",
+      "width": 800,
+      "height": 313
+    },
+    {
+      "file": "practice-portal-logo-transparent-dark-text-1600.png",
+      "width": 1600,
+      "height": 625
+    },
+    {
+      "file": "practice-portal-logo-transparent-dark-text-2400.png",
+      "width": 2400,
+      "height": 938
+    }
+  ],
+  "logo-navy": [
+    {
+      "file": "practice-portal-logo-navy-400.png",
+      "width": 400,
+      "height": 195
+    },
+    {
+      "file": "practice-portal-logo-navy-800.png",
+      "width": 800,
+      "height": 390
+    },
+    {
+      "file": "practice-portal-logo-navy-1600.png",
+      "width": 1600,
+      "height": 779
+    },
+    {
+      "file": "practice-portal-logo-navy-2400.png",
+      "width": 2400,
+      "height": 1169
+    }
+  ],
+  "logo-white": [
+    {
+      "file": "practice-portal-logo-white-400.png",
+      "width": 400,
+      "height": 195
+    },
+    {
+      "file": "practice-portal-logo-white-800.png",
+      "width": 800,
+      "height": 390
+    },
+    {
+      "file": "practice-portal-logo-white-1600.png",
+      "width": 1600,
+      "height": 779
+    },
+    {
+      "file": "practice-portal-logo-white-2400.png",
+      "width": 2400,
+      "height": 1169
+    }
+  ]
+}
