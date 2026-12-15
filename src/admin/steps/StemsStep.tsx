@@ -402,7 +402,7 @@ export function StemsStep({ state, dispatch }: Props) {
                 <button
                   disabled={!canAddGroup}
                   onClick={handleAddGroup}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm"
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm text-accent-ink"
                 >
                   Add
                 </button>
@@ -456,7 +456,7 @@ export function StemsStep({ state, dispatch }: Props) {
         <button
           disabled={!canProceed}
           onClick={() => dispatch({ type: 'NEXT_STEP' })}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium"
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium text-accent-ink"
         >
           Next: Review
         </button>

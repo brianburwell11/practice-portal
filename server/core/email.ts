@@ -99,11 +99,11 @@ export function htmlEmail(
   const href = button ? escapeHtml(button.url) : '';
   const cta = button
     ? `<table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:24px 0 12px;border-collapse:separate"><tr>`
-      + `<td align="center" bgcolor="#2563eb" style="background:#2563eb;border-radius:6px">`
+      + `<td align="center" bgcolor="#4a31f5" style="background:#4a31f5;border-radius:6px">`
       + `<a href="${href}" target="_blank" style="display:block;padding:12px 22px;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;line-height:20px;border-radius:6px">${escapeHtml(button.label)}</a>`
       + `</td></tr></table>`
       + `<p style="margin:0 0 16px;font-size:13px;color:#555">Button not working? Open this link:<br>`
-      + `<a href="${href}" target="_blank" style="color:#2563eb;word-break:break-all">${href}</a></p>`
+      + `<a href="${href}" target="_blank" style="color:#4a31f5;word-break:break-all">${href}</a></p>`
     : '';
   return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:15px;line-height:1.5;color:#111;max-width:520px">${body}${cta}<p style="margin:24px 0 0;font-size:12px;color:#666">Practice Portal · practiceportal.app${
     footerLink ? ` · <a href="${escapeHtml(footerLink.url)}" style="color:#666">${escapeHtml(footerLink.label)}</a>` : ''

@@ -1,0 +1,79 @@
+/* Practice Portal's official palette (DESIGN.md), taken from the logo. Every
+   portal page, dialog and menu uses it. Band pages rebuild the same grays and
+   blues from the band's own colors (utils/bandTheme.ts), so nothing here
+   reaches a band that has picked its colors.
+
+   The docs site imports this file too (docs/src/styles/tailwind.css).
+
+   The names stay Tailwind's: "blue" is the accent (indigo, here) and "gray"
+   the neutrals. `static` keeps every step, used in markup or not. */
+@theme static {
+  /* The background behind everything: portal pages, and a band that hasn't
+     picked its own. `bg-page` in markup. */
+  --color-page: #080e22;
+  /* The logo's indigo, sampled from the door, for the wordmark. */
+  --color-brand: #4a31f5;
+
+  /* Midnight: neutrals in the page navy's hue. 400 and 500 read as small text
+     on the page and on cards (800). */
+  --color-gray-50: #f9fafc;
+  --color-gray-100: #f3f4f8;
+  --color-gray-200: #e5e7ed;
+  --color-gray-300: #d1d4df;
+  --color-gray-400: #a8adbf;
+  --color-gray-500: #888fa5;
+  --color-gray-600: #585f78;
+  --color-gray-700: #383f58;
+  --color-gray-800: #21273f;
+  --color-gray-900: #12182d;
+  --color-gray-950: #040716;
+
+  /* Indigo: the doorway. 600 is the logo's own color, for primary buttons;
+     500 is hover, toggles, focus and selection; 300 and 400 are links and text. */
+  --color-blue-50: #f5f5fe;
+  --color-blue-100: #e8e8fe;
+  --color-blue-200: #d4d5ff;
+  --color-blue-300: #b8bafe;
+  --color-blue-400: #9ea1fe;
+  --color-blue-500: #6460fc;
+  --color-blue-600: #4a31f5;
+  --color-blue-700: #3622d2;
+  --color-blue-800: #2a20a6;
+  --color-blue-900: #211e77;
+  --color-blue-950: #151549;
+
+  /* Doorlight: the light through the door, sampled from the logo. For brand
+     moments and illustration only, never for controls or status. */
+  --color-doorlight-violet: #8c31d1;
+  --color-doorlight-magenta: #b938a9;
+  --color-doorlight-rose: #d34184;
+  --color-doorlight-coral: #f75f3a;
+  --color-doorlight-orange: #fd6c28;
+}
+
+/* The palette as it stands at the root, out of reach of a band page's
+   overrides further down. `.theme-default` goes back to these. */
+:root {
+  --portal-gray-50: var(--color-gray-50);
+  --portal-gray-100: var(--color-gray-100);
+  --portal-gray-200: var(--color-gray-200);
+  --portal-gray-300: var(--color-gray-300);
+  --portal-gray-400: var(--color-gray-400);
+  --portal-gray-500: var(--color-gray-500);
+  --portal-gray-600: var(--color-gray-600);
+  --portal-gray-700: var(--color-gray-700);
+  --portal-gray-800: var(--color-gray-800);
+  --portal-gray-900: var(--color-gray-900);
+  --portal-gray-950: var(--color-gray-950);
+  --portal-blue-50: var(--color-blue-50);
+  --portal-blue-100: var(--color-blue-100);
+  --portal-blue-200: var(--color-blue-200);
+  --portal-blue-300: var(--color-blue-300);
+  --portal-blue-400: var(--color-blue-400);
+  --portal-blue-500: var(--color-blue-500);
+  --portal-blue-600: var(--color-blue-600);
+  --portal-blue-700: var(--color-blue-700);
+  --portal-blue-800: var(--color-blue-800);
+  --portal-blue-900: var(--color-blue-900);
+  --portal-blue-950: var(--color-blue-950);
+}

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./palette.css";
 
 /* Tablets: a touch screen wide enough for the desktop layout. The desktop
    widgets stay, sized for fingers and arm's length on a music stand. A
@@ -6,23 +7,18 @@
    `useIsTablet()` in code that sizes things itself. */
 @custom-variant tab (@media (width >= 48rem) and (pointer: coarse));
 
-/* The background behind everything: non-band pages, and a band that hasn't
-   picked its own. `bg-page` in markup. */
 @theme {
-  --color-page: #080e22;
-  /* The logo's blue, sampled from the door. */
-  --color-brand: #4a31f5;
   /* The wordmark's typeface (HK Grotesk, released on Google Fonts as Hanken Grotesk). */
   /* Text on accent (blue) buttons. A band page swaps it for black when its
      accent is too light for white (bandTheme). */
   --color-accent-ink: #ffffff;
   /* Text on a fill of the accent itself (blue-500): the desktop admin ribbon. */
   --color-on-accent: #ffffff;
-  /* The ribbon's fill: the accent deepened just enough for its small text to
-     reach 4.5:1 (blue-500 under white is 3.8:1). bandTheme's accentSurface. */
-  --color-accent-surface: #2571e5;
+  /* The ribbon's fill: the accent, deepened if its small text needs it to
+     reach 4.5:1. The portal's blue-500 already does. bandTheme's accentSurface. */
+  --color-accent-surface: #6460fc;
   /* The accent pushed away from `--color-on-accent`, for the ribbon's gradient. */
-  --color-accent-deep: oklch(48.8% 0.243 264.376);
+  --color-accent-deep: #3622d2;
   --font-brand: "Hanken Grotesk", system-ui, sans-serif;
   /* `PageLoader`'s mark: hidden for a beat, so a quick load shows nothing,
      then breathing. */
@@ -316,7 +312,7 @@
 body {
   margin: 0;
   background: var(--color-page);
-  color: #e5e7eb;
+  color: var(--color-gray-200);
   font-family: system-ui, -apple-system, sans-serif;
 }
 
@@ -338,7 +334,7 @@ body {
 /* Remove hover effects on devices that don't support hover */
 @media (hover: none) {
   .hover\:bg-gray-600:active {
-    background-color: rgb(75 85 99);
+    background-color: var(--color-gray-600);
   }
 }
 
@@ -357,60 +353,61 @@ body {
 
 /* Band pages remap the gray scale (and a few accents) to the band's own
    colors, see utils/bandTheme.ts. Pop-ups and menus opt back into the stock
-   dark look with this class. Values are Tailwind v4's own. In a layer so an
-   element's own text-* utility still wins over the default color here. */
+   dark look with this class: the portal's palette, with Tailwind v4's own
+   status hues. In a layer so an element's own text-* utility still wins over
+   the default color here. */
 @layer components {
 .theme-default {
-  --color-gray-50: oklch(98.5% 0.002 247.839);
-  --color-gray-100: oklch(96.7% 0.003 264.542);
-  --color-gray-200: oklch(92.8% 0.006 264.531);
-  --color-gray-300: oklch(87.2% 0.01 258.338);
-  --color-gray-400: oklch(70.7% 0.022 261.325);
-  --color-gray-500: oklch(55.1% 0.027 264.364);
-  --color-gray-600: oklch(44.6% 0.03 256.802);
-  --color-gray-700: oklch(37.3% 0.034 259.733);
-  --color-gray-800: oklch(27.8% 0.033 256.848);
-  --color-gray-900: oklch(21% 0.034 264.665);
-  --color-gray-950: oklch(13% 0.028 261.692);
+  --color-gray-50: var(--portal-gray-50);
+  --color-gray-100: var(--portal-gray-100);
+  --color-gray-200: var(--portal-gray-200);
+  --color-gray-300: var(--portal-gray-300);
+  --color-gray-400: var(--portal-gray-400);
+  --color-gray-500: var(--portal-gray-500);
+  --color-gray-600: var(--portal-gray-600);
+  --color-gray-700: var(--portal-gray-700);
+  --color-gray-800: var(--portal-gray-800);
+  --color-gray-900: var(--portal-gray-900);
+  --color-gray-950: var(--portal-gray-950);
   --color-amber-300: oklch(87.9% 0.169 91.605);
   --color-amber-400: oklch(82.8% 0.189 84.429);
   --color-amber-500: oklch(76.9% 0.188 70.08);
   --color-yellow-200: oklch(94.5% 0.129 101.54);
   --color-yellow-300: oklch(90.5% 0.182 98.111);
-  --color-blue-50: oklch(97% 0.014 254.604);
-  --color-blue-100: oklch(93.2% 0.032 255.585);
-  --color-blue-200: oklch(88.2% 0.059 254.128);
-  --color-blue-300: oklch(80.9% 0.105 251.813);
-  --color-blue-400: oklch(70.7% 0.165 254.624);
-  --color-blue-500: oklch(62.3% 0.214 259.815);
-  --color-blue-600: oklch(54.6% 0.245 262.881);
-  --color-blue-700: oklch(48.8% 0.243 264.376);
-  --color-blue-800: oklch(42.4% 0.199 265.638);
-  --color-blue-900: oklch(37.9% 0.146 265.522);
-  --color-blue-950: oklch(28.2% 0.091 267.935);
+  --color-blue-50: var(--portal-blue-50);
+  --color-blue-100: var(--portal-blue-100);
+  --color-blue-200: var(--portal-blue-200);
+  --color-blue-300: var(--portal-blue-300);
+  --color-blue-400: var(--portal-blue-400);
+  --color-blue-500: var(--portal-blue-500);
+  --color-blue-600: var(--portal-blue-600);
+  --color-blue-700: var(--portal-blue-700);
+  --color-blue-800: var(--portal-blue-800);
+  --color-blue-900: var(--portal-blue-900);
+  --color-blue-950: var(--portal-blue-950);
   --color-accent-ink: #ffffff;
   --color-on-accent: #ffffff;
-  --color-accent-surface: #2571e5;
-  --color-accent-deep: oklch(48.8% 0.243 264.376);
+  --color-accent-surface: var(--portal-blue-500);
+  --color-accent-deep: var(--portal-blue-700);
   --color-red-300: oklch(80.8% 0.114 19.571);
   --color-red-400: oklch(70.4% 0.191 22.216);
   --color-green-400: oklch(79.2% 0.209 151.711);
   --color-purple-300: oklch(82.7% 0.119 306.383);
   --color-orange-400: oklch(75% 0.183 55.934);
-  --band-ink: #e5e7eb;
-  color: #e5e7eb;
+  --band-ink: var(--portal-gray-200);
+  color: var(--portal-gray-200);
 }
 }
 
 /* The mixer's surfaces sit a little further from the page background than
    other controls, so its strips read as solid. A band theme supplies
-   `--mixer-gray-*`; without one, the stock grays apply. */
+   `--mixer-gray-*`; without one, the portal's grays apply. */
 @layer components {
 .mixer-surfaces {
-  --color-gray-600: var(--mixer-gray-600, oklch(44.6% 0.03 256.802));
-  --color-gray-700: var(--mixer-gray-700, oklch(37.3% 0.034 259.733));
-  --color-gray-800: var(--mixer-gray-800, oklch(27.8% 0.033 256.848));
-  --color-gray-900: var(--mixer-gray-900, oklch(21% 0.034 264.665));
+  --color-gray-600: var(--mixer-gray-600, var(--portal-gray-600));
+  --color-gray-700: var(--mixer-gray-700, var(--portal-gray-700));
+  --color-gray-800: var(--mixer-gray-800, var(--portal-gray-800));
+  --color-gray-900: var(--mixer-gray-900, var(--portal-gray-900));
 }
 }
 
@@ -419,7 +416,7 @@ body {
    the control, so it shows on accent fills and the white score alike.
    Unlayered on purpose, so it wins over `focus:outline-none` utilities. */
 :focus-visible {
-  outline: 2px solid var(--band-ink, #e5e7eb);
+  outline: 2px solid var(--band-ink, var(--portal-gray-200));
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--band-bg, var(--color-page));
 }

@@ -3,6 +3,7 @@ import {
   ACCENTS,
   DEFAULT_PAGE_BG,
   DEFAULT_PAGE_TEXT,
+  PORTAL_ACCENT,
   GRAY_STEPS,
   INK_MIN,
   autoInk,
@@ -171,5 +172,38 @@ describe('band accent', () => {
     const t = bandTheme({ background: '#ffffff' })!;
     expect(t.vars['--color-blue-600']).toBeUndefined();
     expect(t.vars['--color-accent-ink']).toBeUndefined();
+  });
+});
+
+describe("the portal's own palette in palette.css", () => {
+  const read = async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const css = readFileSync(resolve(__dirname, '../palette.css'), 'utf8');
+    return (name: string) => new RegExp(`--color-${name}: (#[0-9a-f]{6});`).exec(css)?.[1] ?? '';
+  };
+
+  it('matches the constants the code uses', async () => {
+    const color = await read();
+    expect(color('page')).toBe(DEFAULT_PAGE_BG);
+    expect(color('blue-500')).toBe(PORTAL_ACCENT);
+    expect(color('blue-600')).toBe(color('brand'));
+  });
+
+  it('reads as small text on the page, panels and cards', async () => {
+    const color = await read();
+    for (const surface of ['page', 'gray-900', 'gray-800']) {
+      for (const text of ['gray-200', 'gray-300', 'gray-400', 'gray-500', 'blue-300', 'blue-400']) {
+        expect(contrastHex(color(text), color(surface)), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrastHex(color('blue-500'), color(surface)), `blue-500 on ${surface}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('carries white text on its buttons, hovered or not', async () => {
+    const color = await read();
+    for (const fill of ['blue-500', 'blue-600', 'blue-700']) {
+      expect(contrastHex('#ffffff', color(fill)), fill).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

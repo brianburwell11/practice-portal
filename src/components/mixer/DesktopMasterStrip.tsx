@@ -6,9 +6,7 @@ import { MAX_GAIN, VerticalFader } from './VerticalFader';
 import { EditableReadout } from './EditableReadout';
 import { NameBlock, StripFrame } from './DesktopChannelStrip';
 import { textOn } from './textOn';
-
-/** Fallback when a band has no accent color. */
-const DEFAULT_ACCENT = '#3b82f6';
+import { PORTAL_ACCENT } from '../../utils/bandTheme';
 
 /**
  * The Master strip (desktop): name and volume only, in the band's accent
@@ -20,7 +18,7 @@ export function DesktopMasterStrip() {
   const engine = useAudioEngine();
   const masterVolume = useMixerStore((s) => s.masterVolume);
   const setMasterVolume = useMixerStore((s) => s.setMasterVolume);
-  const accent = useBandStore((s) => s.currentBand?.colors.accent) || DEFAULT_ACCENT;
+  const accent = useBandStore((s) => s.currentBand?.colors.accent) || PORTAL_ACCENT;
 
   const setVolume = (v: number) => {
     const clamped = Math.max(0, Math.min(MAX_GAIN, v));

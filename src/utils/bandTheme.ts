@@ -19,8 +19,10 @@ import type { BandColors } from '../audio/types';
 type RGB = [number, number, number]; // sRGB, 0..1
 type Lab = [number, number, number]; // OKLab
 
-/** The stock page color (`--color-page` in index.css). */
+/** The stock page color (`--color-page` in palette.css). */
 export const DEFAULT_PAGE_BG = '#080e22';
+/** The portal's own accent (`--color-blue-500` in palette.css), where a band starts. */
+export const PORTAL_ACCENT = '#6460fc';
 /** The stock page text color, preferred on dark backgrounds. */
 export const DEFAULT_PAGE_TEXT = '#f3f4f6';
 
@@ -398,8 +400,8 @@ export function buildMixerSurfaces(bg: RGB, ink: RGB): Partial<Record<GrayStep, 
 
 /**
  * Accent hues the band page uses as text or thin borders straight on the
- * page background (current chord marker, links, errors...), with Tailwind's
- * stock values and the contrast each needs.
+ * page background (current chord marker, links, errors...), with their stock
+ * values (the portal's indigo for the blues, Tailwind's for the rest) and the contrast each needs.
  */
 export const ACCENTS: { name: string; value: string; min: number }[] = [
   { name: 'amber-300', value: 'oklch(87.9% 0.169 91.605)', min: 4.5 },
@@ -407,9 +409,9 @@ export const ACCENTS: { name: string; value: string; min: number }[] = [
   { name: 'amber-500', value: 'oklch(76.9% 0.188 70.08)', min: 4.5 },
   { name: 'yellow-200', value: 'oklch(94.5% 0.129 101.54)', min: 4.5 },
   { name: 'yellow-300', value: 'oklch(90.5% 0.182 98.111)', min: 4.5 },
-  { name: 'blue-300', value: 'oklch(80.9% 0.105 251.813)', min: 4.5 },
-  { name: 'blue-400', value: 'oklch(70.7% 0.165 254.624)', min: 4.5 },
-  { name: 'blue-500', value: 'oklch(62.3% 0.214 259.815)', min: 3 },
+  { name: 'blue-300', value: 'oklch(81.2% 0.096 282.742)', min: 4.5 },
+  { name: 'blue-400', value: 'oklch(74.4% 0.133 281.237)', min: 4.5 },
+  { name: 'blue-500', value: 'oklch(58.5% 0.225 277.983)', min: 3 },
   { name: 'red-300', value: 'oklch(80.8% 0.114 19.571)', min: 4.5 },
   { name: 'red-400', value: 'oklch(70.4% 0.191 22.216)', min: 4.5 },
   { name: 'green-400', value: 'oklch(79.2% 0.209 151.711)', min: 4.5 },
@@ -428,7 +430,10 @@ export function buildAccentOverrides(bg: RGB): Record<string, string> {
   return out;
 }
 
-/** Tailwind's blue scale, which the band page's UI uses for its accent. */
+/**
+ * Tailwind's blue scale, for its spacing only: a band's accent scale keeps
+ * these lightness steps. The portal's own accent is the indigo in palette.css.
+ */
 const BLUE_SCALE: [number, string][] = [
   [50, 'oklch(97% 0.014 254.604)'],
   [100, 'oklch(93.2% 0.032 255.585)'],

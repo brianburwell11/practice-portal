@@ -772,7 +772,7 @@ export function AlignmentCanvas({ stems, onOffsetChange }: Props) {
         <button
           onClick={togglePlay}
           className={`px-3 py-1.5 rounded text-sm font-medium ${
-            playing ? 'bg-red-600 hover:bg-red-500' : 'bg-blue-600 hover:bg-blue-500'
+            playing ? 'bg-red-600 hover:bg-red-500' : 'bg-blue-600 hover:bg-blue-500 text-accent-ink'
           }`}
         >
           {playing ? 'Pause' : 'Play'}
@@ -832,7 +832,7 @@ export function AlignmentCanvas({ stems, onOffsetChange }: Props) {
               onPointerCancel={onPointerUp}
               className="bg-gray-800 rounded-lg p-2 space-y-1.5"
               style={{
-                outline: selected ? '2px solid #3b82f6' : '2px solid transparent',
+                outline: selected ? '2px solid var(--color-blue-500)' : '2px solid transparent',
                 outlineOffset: -1,
                 cursor: dragRef.current?.startOffsets.has(stem.id) && dragRef.current.didDrag ? 'grabbing' : 'default',
                 userSelect: 'none',

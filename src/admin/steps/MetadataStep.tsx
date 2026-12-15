@@ -104,7 +104,7 @@ export function MetadataStep({ state, dispatch }: Props) {
             }
             dispatch({ type: 'NEXT_STEP' });
           }}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium"
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium text-accent-ink"
         >
           Next: Stems & Groups
         </button>
