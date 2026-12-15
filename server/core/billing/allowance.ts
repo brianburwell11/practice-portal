@@ -128,7 +128,7 @@ export function decideLock(input: {
 function tierAllowance(tierId: TierId, source: Allowance['source']): Allowance {
   const t = TIERS[tierId];
   if (tierId === FREE_TIER) return { hours: null, songs: t.songs, bytes: t.storageBytes, source: 'free' };
-  // A comp of the usage plan has no hours of its own yet (comp hours come with 0025).
+  // A comp of the usage plan without hours of its own: unlimited.
   if (tierId === USAGE_TIER) return { hours: null, songs: null, bytes: null, source };
   return { hours: null, songs: t.songs, bytes: t.storageBytes, source };
 }
@@ -138,7 +138,7 @@ type SubRow = typeof schema.bandSubscription.$inferSelect;
 /** Everything `allowanceAndDrop` needs, read from the database. */
 export interface BandFacts {
   now: Date;
-  ent: Pick<Entitlement, 'state' | 'tierId'>;
+  ent: Pick<Entitlement, 'state' | 'tierId'> & Partial<Pick<Entitlement, 'comp'>>;
   sub: SubRow | undefined;
   /** Newest first. */
   paid: PaidPeriod[];
@@ -179,7 +179,11 @@ export function allowanceAndDrop(f: BandFacts): { allowance: Allowance; drop: Dr
   }
 
   if (ent.state === 'comp') {
-    return { allowance: tierAllowance(ent.tierId, 'comp'), drop: { at: now, graceUntil: month(now), paidFor: true } };
+    // A comp of the usage plan gives its own hours (comp hours); one without any is unlimited.
+    const comped = ent.tierId === USAGE_TIER && ent.comp?.hours != null
+      ? { hours: ent.comp.hours, songs: null, bytes: null, source: 'comp' as const }
+      : tierAllowance(ent.tierId, 'comp');
+    return { allowance: comped, drop: { at: now, graceUntil: month(now), paidFor: true } };
   }
 
   // No plan: Free, from when the last plan or comp ended.

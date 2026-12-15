@@ -45,6 +45,16 @@ describe('the grace table', () => {
     expect(s.graceUsedAt).toEqual(d(30));
   });
 
+  it('a comp of the Paid plan allows its own hours; one without hours is unlimited', () => {
+    const base = { now: d(10), sub: undefined, paid: [], compEndedAt: null, holdings: FOUR_HOURS };
+    const withHours = schedule({ ...base, ent: { state: 'comp', tierId: 4, comp: { tierId: 4, endsAt: d(100), hours: 2 } } });
+    expect(withHours.allowance).toMatchObject({ hours: 2, source: 'comp' });
+    expect(withHours.over).toEqual(['hours']);
+    expect(withHours.lockAt).toEqual(addMonths(d(10), 1));
+    const unlimited = schedule({ ...base, ent: { state: 'comp', tierId: 4, comp: { tierId: 4, endsAt: d(100), hours: null } } });
+    expect(unlimited.over).toEqual([]);
+  });
+
   it('renewal failed: a month from the renewal that failed, with the 14-day grace inside it', () => {
     // Stripe has moved the period on to the unpaid one; the last paid period ends at day 30.
     const s = schedule({
