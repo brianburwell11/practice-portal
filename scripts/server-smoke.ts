@@ -47,6 +47,26 @@ function check(name: string, ok: boolean, detail = ''): void {
   if (!ok) failures++;
 }
 
+const appScript = (html: string) => html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+
+/**
+ * Whether `path` got the app, as the home page does. Its head is its own
+ * (title, link preview), so this compares the script both load, and checks
+ * the canonical link and noindex the server adds for `path`.
+ */
+function checkAppPage(name: string, path: string, page: Res, root: Res): void {
+  const script = appScript(page.body);
+  const canonical = page.body.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+  const wrong = [
+    page.status !== 200 && `got ${page.status}`,
+    !page.body.includes('<div id="root">') && 'no #root',
+    (!script || script !== appScript(root.body)) && `script ${script}`,
+    (!canonical || new URL(canonical).pathname !== path) && `canonical ${canonical}`,
+    !page.body.includes('<meta name="robots" content="noindex" />') && 'no noindex',
+  ].filter(Boolean);
+  check(name, wrong.length === 0, wrong.join(', '));
+}
+
 async function waitForHealthy(child: ChildProcess): Promise<void> {
   for (let i = 0; i < 50; i++) {
     if (child.exitCode !== null) throw new Error(`server exited with ${child.exitCode}`);
@@ -67,13 +87,13 @@ async function run(): Promise<void> {
   check('index.html is revalidated', root.headers['cache-control'] === 'no-cache', String(root.headers['cache-control']));
 
   const deep = await request('GET', '/some-band');
-  check('GET /some-band → SPA fallback', deep.status === 200 && deep.body === root.body, `got ${deep.status}`);
+  checkAppPage('GET /some-band → SPA fallback', '/some-band', deep, root);
 
   // Band routes can contain a dot (Zenzi's is `zenzi.music`) — still a route.
   const dotted = await request('GET', '/zenzi.music');
-  check('GET /zenzi.music → SPA fallback', dotted.status === 200 && dotted.body === root.body, `got ${dotted.status}`);
+  checkAppPage('GET /zenzi.music → SPA fallback', '/zenzi.music', dotted, root);
 
-  const asset = root.body.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+  const asset = appScript(root.body);
   check('index.html references a JS asset', !!asset);
   if (asset) {
     const js = await request('GET', asset);
@@ -136,7 +156,7 @@ async function run(): Promise<void> {
   const badInvite = await request('GET', '/api/invites/not-a-real-token');
   check('unknown invite → 404', badInvite.status === 404, `got ${badInvite.status}`);
   const invitePage = await request('GET', '/invite/anything');
-  check('GET /invite/<token> → SPA', invitePage.status === 200 && invitePage.body === root.body, `got ${invitePage.status}`);
+  checkAppPage('GET /invite/<token> → SPA', '/invite/anything', invitePage, root);
 
   const unknown = await request('GET', '/api/nope');
   check('unknown /api route → 404 JSON', unknown.status === 404 && /json/.test(String(unknown.headers['content-type'])), `got ${unknown.status}`);
