@@ -77,7 +77,7 @@ The classes keep Tailwind's names, so one component works on portal and band pag
 - **300 and 400** are links and accent text.
 - **700 to 950** are deep fills and tints behind accent text.
 
-Indigo-600 is too dark to be text on the page (2.8:1). The wordmark is the one exception.
+Indigo-600 is too dark to be text on the page (2.8:1). The wordmark is the one exception: "Practice" in white (page navy on a light background) and "Portal" in indigo-600 (`text-brand`).
 
 ### Midnight: surfaces and text
 
