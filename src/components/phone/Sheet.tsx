@@ -86,7 +86,7 @@ export function Sheet({ label, onClose, from = 'bottom', children }: Props) {
         aria-label={label}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`theme-default flex flex-col border-gray-700 bg-gray-900 overflow-hidden outline-none focus-visible:outline-none ${look.panel} ${leaving ? look.leave : look.enter}`}
+        className={`theme-default flex flex-col border-gray-700 bg-gray-900 overflow-hidden focus-quiet ${look.panel} ${leaving ? look.leave : look.enter}`}
         style={{ boxShadow: 'none' }}
       >
         {from === 'bottom' && <SheetHandle sheetRef={panelRef} onClose={() => close()} />}

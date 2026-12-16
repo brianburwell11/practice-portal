@@ -439,6 +439,13 @@ body {
   box-shadow: none;
 }
 
+/* Focus shown by what's around it (a field's box), or that needs no ring (a
+   sheet, focused only so the keyboard starts inside it). */
+.focus-quiet:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 /* Chords full screen: Print (or save as PDF) prints just the chart, black on white. */
 @media print {
   html:has([data-chords-print-root]),

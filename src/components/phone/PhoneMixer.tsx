@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { resolveMixerOrder } from '../../audio/mixerOrder';
 import type { StemConfig, StemGroupConfig } from '../../audio/types';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
@@ -13,11 +13,10 @@ import { useGroupControls } from '../mixer/useGroupControls';
 import { useMixerActions } from '../mixer/useMixerActions';
 import { formatPan, useStemControls } from '../mixer/useStemControls';
 import { Skeleton } from '../ui/Loading';
+import { DockTray } from './DockTray';
 import { DotsIcon, MixerIcon, SaveIcon } from './icons';
 import { PhoneSlider } from './PhoneSlider';
 import { Sheet, SHEET_ROW } from './Sheet';
-import { SheetHandle } from './SheetHandle';
-import { useLeaving } from './useLeaving';
 
 const MUTE_SOLO = 'h-9 w-10 shrink-0 text-sm !rounded-lg !font-bold';
 const PILL = 'flex h-10 shrink-0 items-center gap-1.5 rounded-full text-[15px] font-semibold';
@@ -30,57 +29,34 @@ const SLIDER = '-mx-2';
 /** Pan this close to the middle snaps to it. */
 const PAN_SNAP = 0.04;
 
-/** The phone's mixer: a sheet over the song list that leaves the player, and its controls, in reach. */
+/** The phone's mixer, in a tray above the player. */
 export function PhoneMixer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [shown, setShown] = useState(open);
-  if (open && !shown) setShown(true);
-  return shown ? <MixerSheet open={open} onClose={onClose} onGone={() => setShown(false)} /> : null;
+  return (
+    <DockTray open={open} onClose={onClose} label="Mixer" tall>
+      <MixerHead />
+      <MixerRows />
+    </DockTray>
+  );
 }
 
-function MixerSheet({ open, onClose, onGone }: { open: boolean; onClose: () => void; onGone: () => void }) {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLElement>(null);
-  const { leaving, leave } = useLeaving(rootRef, onGone);
-  useEffect(() => { if (!open) leave(); }, [open, leave]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Not while a dialog or menu opened from here has the keyboard.
-      if (e.key === 'Escape' && !document.querySelector('[aria-modal="true"]')) onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
+function MixerRows() {
   const song = useSongStore((s) => s.selectedSong);
   const loading = useSongStore((s) => s.loading);
   const items = useMemo(() => resolveMixerOrder(song), [song]);
-
   return (
-    <div ref={rootRef} className={`absolute inset-0 z-40 ${leaving ? 'pointer-events-none' : ''}`}>
-      <div className={`absolute inset-0 bg-black/55 ${leaving ? 'animate-backdrop-out' : 'animate-backdrop-in'}`} onClick={onClose} />
-      <section
-        ref={panelRef}
-        aria-label="Mixer"
-        className={`theme-default absolute inset-x-0 bottom-0 top-14 [@media(max-height:480px)]:top-0 flex flex-col rounded-t-[22px] border-t border-gray-700 bg-gray-900 pt-1 ${leaving ? 'animate-sheet-out' : 'animate-sheet-in'}`}
-        style={{ boxShadow: 'none' }}
-      >
-        <SheetHandle sheetRef={panelRef} onClose={onClose} />
-        <MixerHead />
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4" data-tour="mixer">
-          {loading || !song ? <RowsSkeleton /> : (
-            <>
-              <MasterRow />
-              {items.map((item) => (item.kind === 'group' ? (
-                <GroupRow
-                  key={`${song.id}:${item.id}`}
-                  group={item.group}
-                  stems={item.group.stemIds.map((id) => song.stems.find((s) => s.id === id)).filter((s) => s != null)}
-                />
-              ) : <StemRow key={`${song.id}:${item.id}`} stem={item.stem} />))}
-            </>
-          )}
-        </div>
-      </section>
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4" data-tour="mixer">
+      {loading || !song ? <RowsSkeleton /> : (
+        <>
+          <MasterRow />
+          {items.map((item) => (item.kind === 'group' ? (
+            <GroupRow
+              key={`${song.id}:${item.id}`}
+              group={item.group}
+              stems={item.group.stemIds.map((id) => song.stems.find((s) => s.id === id)).filter((s) => s != null)}
+            />
+          ) : <StemRow key={`${song.id}:${item.id}`} stem={item.stem} />))}
+        </>
+      )}
     </div>
   );
 }

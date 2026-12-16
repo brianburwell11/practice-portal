@@ -4,22 +4,7 @@ import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
 import { formatTime } from '../../utils/formatTime';
-
-function parseTimeDigits(digits: string): number | null {
-  if (!digits) return null;
-  const padded = digits.padStart(3, '0');
-  const s = parseInt(padded.slice(-2), 10);
-  const m = parseInt(padded.slice(0, -2) || '0', 10);
-  return m * 60 + s;
-}
-
-function formatTimeInput(digits: string): string {
-  if (!digits) return '0:00';
-  const padded = digits.slice(0, 4).padStart(3, '0');
-  const s = padded.slice(-2);
-  const m = padded.slice(0, -2) || '0';
-  return `${parseInt(m, 10)}:${s}`;
-}
+import { formatTimeInput, parseTimeDigits } from '../../utils/timeInput';
 
 const INPUT = 'text-sm bg-gray-700 border border-gray-500 rounded px-0.5 outline-none focus:border-blue-500 text-gray-300 font-mono';
 

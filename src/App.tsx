@@ -11,10 +11,11 @@ import { UndoToast } from './components/notes/UndoToast';
 import { useNotesKeyboard } from './hooks/useNotesKeyboard';
 import { ScrollingScore } from './components/sheet/ScrollingScore';
 import { MixerPanel } from './components/mixer/MixerPanel';
-import { PhoneDock } from './components/phone/PhoneDock';
+import { PhoneDock, type PhoneTray } from './components/phone/PhoneDock';
 import { PhoneHeader } from './components/phone/PhoneHeader';
 import { PhoneHome } from './components/phone/PhoneHome';
 import { PhoneMixer } from './components/phone/PhoneMixer';
+import { PhoneSpeed } from './components/phone/PhoneSpeed';
 import { NoSongState } from './components/song-select/NoSongState';
 import { MinimizedRibbon } from './components/MinimizedRibbon';
 import { YouTubeMiniPlayerStack } from './components/youtube/YouTubeMiniPlayerStack';
@@ -159,8 +160,8 @@ export default function App() {
   /** Phones have their own layout (the song list over a docked player), except
    *  over an editor, which fills the page under the header and transport. */
   const phoneHome = !isDesktop && !editorFocus && !showEditBandModal;
-  const [mixerOpen, setMixerOpen] = useState(false);
-  const closeMixer = useCallback(() => setMixerOpen(false), []);
+  const [phoneTray, setPhoneTray] = useState<PhoneTray | null>(null);
+  const closeTray = useCallback(() => setPhoneTray(null), []);
   const [showMembersModal, setShowMembersModal] = useState(false);
   // Anything to manage here? Decides whether a Member sees the admin ribbon
   // at all (they don't — their screen is the public one). UX only.
@@ -364,7 +365,8 @@ export default function App() {
               onManageSetlists={adminProps.onViewAllSetlists}
               onInvite={() => setShowMembersModal(true)}
             />
-            <PhoneMixer open={mixerOpen} onClose={closeMixer} />
+            <PhoneMixer open={phoneTray === 'mixer'} onClose={closeTray} />
+            <PhoneSpeed open={phoneTray === 'speed'} onClose={closeTray} />
           </>
         ) : (
         <>
@@ -431,7 +433,7 @@ export default function App() {
         )}
         </div>
         {phoneHome && hasPlayer && (
-          <PhoneDock songMenu={phoneMenu('song')} mixerOpen={mixerOpen} onMixer={() => setMixerOpen((v) => !v)} />
+          <PhoneDock songMenu={phoneMenu('song')} tray={phoneTray} onTray={(t) => setPhoneTray((v) => (v === t ? null : t))} />
         )}
       </div>
       {scoreEditor === 'full' && selectedSong && currentBand && (

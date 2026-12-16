@@ -71,8 +71,8 @@ export default function PracticingASong() {
           one. <Ui>Vol</Ui> beside it sets the overall volume the same way.
         </p>
         <p>
-          On a phone, <Ui>Speed</Ui> is behind the metronome button, which stays lit while the song isn’t at full
-          speed. The overall volume is at the top of the mixer.
+          On a phone, tap the metronome button. The slider moves in steps of 5%, and <Ui>−</Ui> and <Ui>+</Ui> change it
+          by 1%. The button stays lit while the song isn’t at full speed. The overall volume is at the top of the mixer.
         </p>
         <p>Speed starts at 100% each time you open a song.</p>
       </HelpSection>
@@ -92,8 +92,8 @@ export default function PracticingASong() {
           </li>
         </Bullets>
         <p>
-          On a phone, these are behind the bookmark button. Jumping by time, measure or section pauses the song, so
-          press play when you’re ready.
+          On a phone, tap the bookmark button. Choose a section from the list, or type a time or measure and tap{' '}
+          <Ui>Go</Ui>. If the song is playing, it carries on from the new spot.
         </p>
       </HelpSection>
 

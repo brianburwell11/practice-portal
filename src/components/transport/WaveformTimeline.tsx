@@ -70,10 +70,18 @@ function waveColors(canvas: Element) {
 const MIN_VIEW = 5;
 /** How long a finger must rest on the waveform before a drag selects a loop instead of panning. */
 const LONG_PRESS_MS = 450;
-/** Default zoom level in seconds for mobile */
-const DEFAULT_MOBILE_VIEW = 30;
+/** Default zoom level in seconds for phones */
+const DEFAULT_PHONE_VIEW = 10;
+/** Default zoom level in seconds for tablets */
+const DEFAULT_TABLET_VIEW = 30;
 /** Default zoom level in seconds for desktop (songs > 2.5 min start zoomed) */
 const DEFAULT_DESKTOP_VIEW = 150;
+
+/** A phone by its shorter side, so it's one on its side too. */
+function defaultView(): number {
+  if (!isCoarse) return DEFAULT_DESKTOP_VIEW;
+  return Math.min(window.innerWidth, window.innerHeight) < 768 ? DEFAULT_PHONE_VIEW : DEFAULT_TABLET_VIEW;
+}
 
 interface WaveformTimelineProps {
   /**
@@ -140,9 +148,9 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
   const overviewContainerRef = useRef<HTMLDivElement>(null);
   const overviewSizeRef = useRef({ width: 0, height: 0 });
 
-  // Viewport state — mobile starts zoomed to ~10s, desktop fully zoomed out
+  // Viewport state — phones and tablets start zoomed in, desktop zoomed out
   const [viewStart, setViewStart] = useState(0);
-  const [viewDuration, setViewDuration] = useState(isCoarse ? DEFAULT_MOBILE_VIEW : DEFAULT_DESKTOP_VIEW);
+  const [viewDuration, setViewDuration] = useState(defaultView());
   const [hoveredTime, setHoveredTime] = useState<number | null>(null);
   const [draggingMarker, setDraggingMarker] = useState<'A' | 'B' | null>(null);
   const suppressClickRef = useRef(false);
@@ -197,7 +205,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
   // Reset zoom when song changes
   useEffect(() => {
     setViewStart(0);
-    setViewDuration(isCoarse ? DEFAULT_MOBILE_VIEW : DEFAULT_DESKTOP_VIEW);
+    setViewDuration(defaultView());
   }, [selectedSong?.id]);
 
   // Viewport coordinate helpers

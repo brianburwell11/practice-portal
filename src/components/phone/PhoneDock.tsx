@@ -17,31 +17,32 @@ import { ChordsIcon } from '../chords/ChordsIcon';
 import { LyricsIcon } from '../lyrics/LyricsIcon';
 import { KeyBadge } from '../song-select/SetlistHome';
 import { useSongStepper } from '../song-select/SongList';
-import { MeasureBeatJump, SectionJump, TimeJump } from '../transport/PositionJump';
 import { SongWaveform } from '../transport/SongWaveform';
-import { TempoControl } from '../transport/TempoControl';
 import { DOCK_BUTTON, LoopButton, PlayPauseButton } from '../transport/TransportButtons';
 import { BookmarkIcon, DotsIcon, MetronomeIcon, MixerIcon, NextIcon, NotesIcon, PreviousIcon } from './icons';
+import { JumpSheet } from './JumpSheet';
 import { MenuSheet } from './MenuSheet';
 
 const on = 'bg-blue-500 text-on-accent';
 const off = 'active:bg-gray-700';
 const ROUND = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors';
 
+/** What can open on top of the player, one at a time. */
+export type PhoneTray = 'mixer' | 'speed';
+
 /**
  * The phone's player, docked under whatever's on screen: the waveform, the
- * song (and what there is to read along with), then the transport. Position
- * and speed open a row of their own above the transport, one at a time.
+ * song (and what there is to read along with), then the transport. Speed
+ * and the mixer open in trays on top of it; jumping around opens a sheet.
  */
-export function PhoneDock({ songMenu, mixerOpen, onMixer }: { songMenu?: Menu; mixerOpen: boolean; onMixer: () => void }) {
+export function PhoneDock({ songMenu, tray, onTray }: { songMenu?: Menu; tray: PhoneTray | null; onTray: (tray: PhoneTray) => void }) {
   useTransportKeys();
   const dock = useDockTheme();
   const arrival = useSongArrival();
   const song = useSongStore((s) => s.selectedSong);
   const tempoRatio = useTransportStore((s) => s.tempoRatio);
   const { prevSong, nextSong, goPrev, goNext } = useSongStepper();
-  const [panel, setPanel] = useState<'position' | 'speed' | null>(null);
-  const toggle = (p: 'position' | 'speed') => setPanel((v) => (v === p ? null : p));
+  const [jumpOpen, setJumpOpen] = useState(false);
 
   // Its height, for what floats above it (toasts, "Undo").
   const ref = useRef<HTMLDivElement>(null);
@@ -61,37 +62,26 @@ export function PhoneDock({ songMenu, mixerOpen, onMixer }: { songMenu?: Menu; m
     <section
       ref={ref}
       aria-label="Player"
-      className={`relative z-30 shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 [@media(max-height:480px)]:pb-[max(0.25rem,env(safe-area-inset-bottom))] [@media(max-height:480px)]:pt-1 ${mixerOpen ? '' : 'rounded-t-[18px]'}`}
+      className={`relative z-30 shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 [@media(max-height:480px)]:pb-[max(0.25rem,env(safe-area-inset-bottom))] [@media(max-height:480px)]:pt-1 ${tray ? '' : 'rounded-t-[18px]'}`}
       style={{ ...(dock as CSSProperties), backgroundColor: 'var(--band-bg)', color: 'var(--band-ink)' }}
     >
       {/* A phone on its side has no height to spare: the list or mixer gets it. */}
       <div data-tour="waveform" className="[@media(max-height:480px)]:hidden"><SongWaveform {...arrival} /></div>
-      {!mixerOpen && <TitleRow songMenu={songMenu} />}
-      {panel === 'position' && (
-        <div className="flex min-h-12 items-center justify-center gap-4 font-mono text-base">
-          <TimeJump />
-          <MeasureBeatJump className="text-gray-400" />
-          <SectionJump className="min-h-11 min-w-0 max-w-[45%] px-2 text-base !text-gray-200" />
-        </div>
-      )}
-      {panel === 'speed' && (
-        <div className="grid min-h-12 grid-cols-[auto_1fr_3.25rem] items-center gap-x-3 [&>button]:min-h-11 [&>button]:!text-base [&>label]:!text-sm">
-          <TempoControl />
-        </div>
-      )}
+      {tray !== 'mixer' && <TitleRow songMenu={songMenu} />}
       <div className="mt-1 flex items-center justify-between">
-        <button type="button" onClick={() => toggle('position')} aria-label="Position and sections" aria-pressed={panel === 'position'} data-tour="phone-position" className={`${DOCK_BUTTON} ${panel === 'position' ? on : off}`}>
+        <button type="button" onClick={() => setJumpOpen(true)} disabled={!song} aria-label="Jump to a spot" aria-haspopup="dialog" data-tour="phone-position" className={`${DOCK_BUTTON} ${off}`}>
           <BookmarkIcon />
         </button>
         <LoopButton size="dock" verb="Tap" />
         <button
           type="button"
-          onClick={() => toggle('speed')}
+          onClick={() => onTray('speed')}
+          disabled={!song}
           aria-label={`Speed, ${Math.round(tempoRatio * 100)}%`}
-          aria-pressed={panel === 'speed'}
+          aria-pressed={tray === 'speed'}
           data-tour="phone-speed"
           // Tinted while the song isn't at full speed, so that's never a surprise.
-          className={`${DOCK_BUTTON} ${panel === 'speed' ? on : tempoRatio !== 1 ? 'bg-blue-500/20 text-blue-400' : off}`}
+          className={`${DOCK_BUTTON} ${tray === 'speed' ? on : tempoRatio !== 1 ? 'bg-blue-500/20 text-blue-400' : off}`}
         >
           <MetronomeIcon />
         </button>
@@ -102,10 +92,11 @@ export function PhoneDock({ songMenu, mixerOpen, onMixer }: { songMenu?: Menu; m
         <button type="button" onClick={goNext} disabled={!nextSong} aria-label={nextSong ? `Next song: ${nextSong.title}` : 'Next song'} className={`${DOCK_BUTTON} ${off}`}>
           <NextIcon />
         </button>
-        <button type="button" onClick={onMixer} disabled={!song} aria-label="Mixer" aria-pressed={mixerOpen} data-tour="phone-mixer" className={`${DOCK_BUTTON} ${mixerOpen ? on : off}`}>
+        <button type="button" onClick={() => onTray('mixer')} disabled={!song} aria-label="Mixer" aria-pressed={tray === 'mixer'} data-tour="phone-mixer" className={`${DOCK_BUTTON} ${tray === 'mixer' ? on : off}`}>
           <MixerIcon />
         </button>
       </div>
+      {jumpOpen && song && <JumpSheet onClose={() => setJumpOpen(false)} />}
     </section>
   );
 }

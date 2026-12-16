@@ -3,6 +3,8 @@ import { useRef, useState } from 'react';
 interface Props {
   min: number;
   max: number;
+  /** Values land on multiples of this. */
+  step?: number;
   value: number;
   onChange: (value: number) => void;
   /** Double-tap, or Home on a keyboard, goes back to this. */
@@ -34,14 +36,14 @@ window.addEventListener('scroll', (e) => { lastScroll = e.timeStamp; }, { captur
  * changes nothing. A tap goes to that spot, and a double-tap resets it.
  */
 export function PhoneSlider({
-  min, max, value, onChange, resetTo, label, valueText, origin = min, quiet = false, centered = false, onDragging, className = '',
+  min, max, step = 0.01, value, onChange, resetTo, label, valueText, origin = min, quiet = false, centered = false, onDragging, className = '',
 }: Props) {
   const trackRef = useRef<HTMLDivElement>(null);
   const press = useRef<{ x: number; value: number; moving: boolean } | null>(null);
   const lastTap = useRef(0);
   const [dragging, setDragging] = useState(false);
 
-  const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v * 100) / 100));
+  const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(Math.round(v / step) * step * 100) / 100));
   const pct = (v: number) => ((v - min) / (max - min)) * 100;
   const drag = (on: boolean) => { setDragging(on); onDragging?.(on); };
 
@@ -97,8 +99,8 @@ export function PhoneSlider({
       onPointerUp={(e) => end(e)}
       onPointerCancel={(e) => end(e, true)}
       onKeyDown={(e) => {
-        const step = { ArrowLeft: -0.01, ArrowDown: -0.01, ArrowRight: 0.01, ArrowUp: 0.01, PageDown: -0.1, PageUp: 0.1 }[e.key];
-        if (step) onChange(clamp(value + step));
+        const by = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step, PageDown: -0.1, PageUp: 0.1 }[e.key];
+        if (by) onChange(clamp(value + by));
         else if (e.key === 'Home') onChange(resetTo);
         else return;
         e.preventDefault();
