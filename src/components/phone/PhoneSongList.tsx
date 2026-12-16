@@ -23,9 +23,10 @@ const ROUND = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full'
  * search and the song that's playing marked. It stays put while a song plays
  * in the dock below.
  */
-export function PhoneSongList({ setlistMenu, onAddSong, onAddSetlist, onManageSetlists, onPicked, onView }: {
+export function PhoneSongList({ setlistMenu, onAddSong, onEditSetlist, onAddSetlist, onManageSetlists, onPicked, onView }: {
   setlistMenu?: Menu;
   onAddSong: () => void;
+  onEditSetlist: () => void;
   onAddSetlist: () => void;
   onManageSetlists: () => void;
   /** A song was chosen, the open one included. */
@@ -45,6 +46,7 @@ export function PhoneSongList({ setlistMenu, onAddSong, onAddSetlist, onManageSe
   const activeIndex = useSetlistStore((s) => s.activeIndex);
   const setActiveIndex = useSetlistStore((s) => s.setActiveIndex);
   const canAddSong = useCan('song.create');
+  const canEditSetlist = useCan('setlist.write');
   const canShare = useCan('member.invite');
   const [query, setQuery] = useState('');
   const [sheet, setSheet] = useState<'pick' | 'options' | null>(null);
@@ -113,11 +115,6 @@ export function PhoneSongList({ setlistMenu, onAddSong, onAddSetlist, onManageSe
               className="min-w-0 flex-1 bg-transparent text-base text-gray-50 outline-none placeholder:text-gray-400"
             />
           </label>
-          {canAddSong && !onView && (
-            <button type="button" onClick={onAddSong} aria-label="Add song" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gray-50" style={{ color: 'var(--band-bg, var(--color-page))' }}>
-              <svg className="h-[22px] w-[22px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            </button>
-          )}
         </div>
       </div>
 
@@ -177,11 +174,12 @@ export function PhoneSongList({ setlistMenu, onAddSong, onAddSetlist, onManageSe
         })}
       </ol>
       {words && shown.length === 0 && <p className="px-5 py-6 text-center text-gray-400">No songs match “{query.trim()}”.</p>}
-      {canAddSong && onView && (
+      {/* A setlist gets songs the band already has, in its editor. Elsewhere it's a new one. */}
+      {(activeSetlist ? canEditSetlist : canAddSong) && (
         <div className="flex px-3 pt-3">
-          <button type="button" onClick={onAddSong} className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-600 text-base font-semibold text-blue-400 active:bg-gray-800">
+          <button type="button" onClick={activeSetlist ? onEditSetlist : onAddSong} className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-600 text-base font-semibold text-blue-400 active:bg-gray-800">
             <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            New song
+            {activeSetlist ? 'Add song' : 'New song'}
           </button>
         </div>
       )}

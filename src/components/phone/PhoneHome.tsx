@@ -16,9 +16,10 @@ import { PhoneSongList } from './PhoneSongList';
  * What fills a phone above its player: the song list, or the lyrics and
  * chords in its place while either is turned on. Notes float over both.
  */
-export function PhoneHome({ setlistMenu, onAddSong, onAddSetlist, onManageSetlists, onInvite }: {
+export function PhoneHome({ setlistMenu, onAddSong, onEditSetlist, onAddSetlist, onManageSetlists, onInvite }: {
   setlistMenu?: Menu;
   onAddSong: () => void;
+  onEditSetlist: () => void;
   onAddSetlist: () => void;
   onManageSetlists: () => void;
   onInvite: () => void;
@@ -46,7 +47,7 @@ export function PhoneHome({ setlistMenu, onAddSong, onAddSetlist, onManageSetlis
       ) : !manifest || manifest.songs.length === 0 ? (
         <NoSongState onInvite={onInvite} />
       ) : (
-        <PhoneSongList setlistMenu={setlistMenu} onAddSong={onAddSong} onAddSetlist={onAddSetlist} onManageSetlists={onManageSetlists} />
+        <PhoneSongList setlistMenu={setlistMenu} onAddSong={onAddSong} onEditSetlist={onEditSetlist} onAddSetlist={onAddSetlist} onManageSetlists={onManageSetlists} />
       )}
       {song && !scoreOpen && <NotesLayer floating />}
       {/* Draws nothing here until the sheet music button opens it full screen. */}

@@ -14,6 +14,7 @@ interface Props {
   reading: boolean;
   setlistMenu?: Menu;
   onAddSong: () => void;
+  onEditSetlist: () => void;
   onAddSetlist: () => void;
   onManageSetlists: () => void;
 }
@@ -27,7 +28,7 @@ export function PhoneSongs({ onClose, ...props }: Props & { onClose: () => void 
   );
 }
 
-function Songs({ reading, setlistMenu, onAddSong, onAddSetlist, onManageSetlists, close }: Props & { close: (refocus?: boolean) => void }) {
+function Songs({ reading, setlistMenu, onAddSong, onEditSetlist, onAddSetlist, onManageSetlists, close }: Props & { close: (refocus?: boolean) => void }) {
   const setlist = useSetlistStore((s) => s.activeSetlist);
   const [view, setView] = useState<'songs' | 'pick' | 'options'>('songs');
   // Opening a setlist closes the song, which brings the list itself back underneath.
@@ -57,6 +58,7 @@ function Songs({ reading, setlistMenu, onAddSong, onAddSetlist, onManageSetlists
           onView={setView}
           setlistMenu={setlistMenu}
           onAddSong={leaveFor(onAddSong)}
+          onEditSetlist={leaveFor(onEditSetlist)}
           onAddSetlist={leaveFor(onAddSetlist)}
           onManageSetlists={leaveFor(onManageSetlists)}
           onPicked={() => close()}

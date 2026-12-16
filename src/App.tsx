@@ -367,6 +367,7 @@ export default function App() {
             <PhoneHome
               setlistMenu={phoneMenu('setlist')}
               onAddSong={adminProps.onAddSong}
+              onEditSetlist={adminProps.onEditSetlist}
               onAddSetlist={adminProps.onAddSetlist}
               onManageSetlists={adminProps.onViewAllSetlists}
               onInvite={() => setShowMembersModal(true)}
@@ -377,6 +378,7 @@ export default function App() {
                 onClose={() => setSongsOpen(false)}
                 setlistMenu={phoneMenu('setlist')}
                 onAddSong={adminProps.onAddSong}
+                onEditSetlist={adminProps.onEditSetlist}
                 onAddSetlist={adminProps.onAddSetlist}
                 onManageSetlists={adminProps.onViewAllSetlists}
               />
