@@ -22,6 +22,8 @@ export const ChevronRightIcon = () => <Stroke><path d="M9 6l6 6-6 6" /></Stroke>
 export const HelpCircleIcon = () => (
   <Stroke><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14" /><path d="M12 17.5h.01" /></Stroke>
 );
+export const HomeScreenIcon = () => <Stroke><rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M12 8v6M9 11h6M11 18.5h2" /></Stroke>;
+export const LegalIcon = () => <Stroke><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></Stroke>;
 export const CloudIcon = () => <Stroke><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1 0 8" /><path d="M12 12v7M9 16l3 3 3-3" /></Stroke>;
 export const BookmarkIcon = () => <Stroke><path d="M6 3h12v18l-6-4-6 4z" /></Stroke>;
 export const LoopIcon = () => <Stroke><path d="M17 2l3 3-3 3" /><path d="M4 11V9a4 4 0 0 1 4-4h12" /><path d="M7 22l-3-3 3-3" /><path d="M20 13v2a4 4 0 0 1-4 4H4" /></Stroke>;

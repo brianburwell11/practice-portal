@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useBandStore } from '../../store/bandStore';
 import { bandsManifestSchema } from '../../config/schema';
 import { dataUrl } from '../../utils/url';
-import { AccountMenu, GoogleMark } from '../account/AccountMenu';
+import { AccountMenu, GoogleMark, SignInError } from '../account/AccountMenu';
 import { AgreeNotice, LegalLinks } from '../legal/LegalPage';
 import { signInHref, useSessionStore } from '../../store/sessionStore';
 import practicePortalMark from '../../assets/practice-portal-mark-large.png';
 import { GetAppButton } from '../HomeScreen';
+import { HomeMenu } from '../phone/HomeMenu';
 import { Skeleton } from '../ui/Loading';
 import { compareTitles } from '../../utils/titleSort';
 
 export function BandPicker() {
+  const isDesktop = useMediaQuery('(min-width: 768px)');
   const { bandsManifest, setBandsManifest } = useBandStore();
   const { available, loaded, user, bands: memberOf } = useSessionStore();
   // With accounts, only the bands you're in: public bands aren't listed here.
@@ -42,9 +45,17 @@ export function BandPicker() {
 
   return (
     <div className="min-h-screen bg-page text-gray-100 flex flex-col items-center justify-center p-8">
-      <div className="absolute top-4 right-4">
-        <AccountMenu />
-      </div>
+      {isDesktop ? (
+        <div className="absolute top-4 right-4">
+          <AccountMenu />
+        </div>
+      ) : (
+        // Your account is in the menu, so only a failed sign-in needs a word here.
+        <div className="absolute left-4 top-[max(1rem,env(safe-area-inset-top))]">
+          <HomeMenu />
+          <SignInError />
+        </div>
+      )}
       {/* The wordmark: the logo above "Practice" in white and "Portal" in the logo's blue. */}
       <h1 className="flex flex-col items-center mb-4 font-brand font-bold text-3xl sm:text-6xl tracking-tight text-center">
         <img src={practicePortalMark} alt="" className="h-16 sm:h-28 w-auto" />
@@ -117,7 +128,8 @@ export function BandPicker() {
         </div>
       )}
 
-      <LegalLinks className="mt-12" />
+      {/* On phones these are in the menu. */}
+      {isDesktop && <LegalLinks className="mt-12" />}
     </div>
   );
 }

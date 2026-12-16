@@ -143,13 +143,16 @@ export function SignInError() {
 }
 
 /** What's in the account menu: who you are, leaving the band, your settings, signing out. */
-export function AccountItems({ bandId, onClose, onHomeScreen, offlineSongs = true }: {
+export function AccountItems({ bandId, onClose, onHomeScreen, inDrawer = false }: {
   bandId?: string;
   onClose: () => void;
   /** Shows how to add the app to the home screen, where the browser can't do it itself. */
-  onHomeScreen: () => void;
-  /** Off where songs kept offline have a place of their own (the phone's main menu). */
-  offlineSongs?: boolean;
+  onHomeScreen?: () => void;
+  /**
+   * In the phone's main menu, which has its own rows for offline songs and the
+   * home screen. Your picture shows here, since the menu isn't under it.
+   */
+  inDrawer?: boolean;
 }) {
   const { user, signOut, roleIn, guestIn, leaveGuest, leaveBand, platformAdmin, bands } = useSessionStore();
   // Leaving a band takes a second click, and shows the server's refusal if any.
@@ -165,8 +168,13 @@ export function AccountItems({ bandId, onClose, onHomeScreen, offlineSongs = tru
   return (
     <>
       <div className="px-4 py-2 border-b border-gray-800">
-        <div className="font-medium truncate">{user.name ?? user.email}</div>
-        <div className="text-gray-400 truncate">{user.email}</div>
+        <div className="flex items-center gap-3">
+          {inDrawer && <span className="shrink-0"><Avatar name={user.name ?? user.email} url={user.avatarUrl} size={44} /></span>}
+          <div className="min-w-0 flex-1">
+            <div className="font-medium truncate">{user.name ?? user.email}</div>
+            <div className="text-gray-400 truncate">{user.email}</div>
+          </div>
+        </div>
         {role && <div className="mt-1 text-xs text-gray-500">{ROLE_LABELS[role]} of this band</div>}
         {!role && guest && <div className="mt-1 text-xs text-gray-500">Guest of this band{until && ` until ${until}`}</div>}
         {!role && !guest && platformAdmin && bandId && (
@@ -205,12 +213,12 @@ export function AccountItems({ bandId, onClose, onHomeScreen, offlineSongs = tru
           Site admin
         </a>
       )}
-      {isPhone() && !isStandalone() && (
-        <button onClick={() => { onClose(); if (install) install(); else onHomeScreen(); }} className="w-full text-left px-4 py-2 hover:bg-gray-800">
+      {!inDrawer && isPhone() && !isStandalone() && (
+        <button onClick={() => { onClose(); if (install) install(); else onHomeScreen?.(); }} className="w-full text-left px-4 py-2 hover:bg-gray-800">
           Add to home screen
         </button>
       )}
-      {offlineSongs && <OfflineSongs />}
+      {!inDrawer && <OfflineSongs />}
       <Link to="/account" onClick={onClose} className="block w-full text-left px-4 py-2 hover:bg-gray-800">
         Account settings
       </Link>
