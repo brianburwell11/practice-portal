@@ -20,7 +20,7 @@ function WaveformSkeleton({ progress }: { progress: { loaded: number; total: num
       </span>
       {/* Marked as the waveform: notes, lyrics and the score line up on its
           left edge, and look it up by this attribute. */}
-      <div aria-hidden="true" data-waveform-timeline className="relative h-[80px] md:h-[108px] tab:h-[140px] rounded bg-gray-800/60 flex items-center gap-[3px] px-2 overflow-hidden">
+      <div aria-hidden="true" data-waveform-timeline className="relative h-[var(--waveform-height,80px)] md:h-[108px] tab:h-[140px] rounded bg-gray-800/60 flex items-center gap-[3px] px-2 overflow-hidden">
         {SKELETON_BARS.map((h, i) => (
           <div key={i} className="flex-1 min-w-[2px] rounded-full bg-gray-700" style={{ height: `${h}%` }} />
         ))}

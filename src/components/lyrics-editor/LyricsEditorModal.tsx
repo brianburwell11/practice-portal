@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { useSongStore } from '../../store/songStore';
 import { useBandStore } from '../../store/bandStore';
 import { useLyricsEditorStore, type LyricsEditorMode } from '../../store/lyricsEditorStore';
@@ -8,7 +8,8 @@ import type { LyricsData } from '../../audio/lyricsTypes';
 import { confirmDialog, confirmDiscard, toast } from '../../store/dialogStore';
 import { LyricsTextPane } from './LyricsTextPane';
 import { LyricsTimingPane } from './LyricsTimingPane';
-import { LyricsDisplay } from '../LyricsDisplay';
+import { PhoneLyricsEditor } from './PhoneLyricsEditor';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { saveEdit } from '../../offline/sync';
 import { SetupHint } from '../../onboarding/SetupHint';
 
@@ -21,7 +22,8 @@ const MODES: { id: LyricsEditorMode; label: string }[] = [
  * The lyrics editor, in two modes: Lyrics (write the words in a text
  * box) and Timing (stamp each line against the audio, then tune). This
  * shell owns the toolbar, import/export and save; each pane owns its own
- * controls and keyboard shortcuts.
+ * controls and keyboard shortcuts. Phones have a layout of their own
+ * (`PhoneLyricsEditor`), around the same modes.
  */
 export function LyricsEditorModal() {
   const selectedSong = useSongStore((s) => s.selectedSong);
@@ -30,21 +32,10 @@ export function LyricsEditorModal() {
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const isDesktop = useMediaQuery('(min-width: 768px)');
   /** Bumped on import so the text box reloads from the store. */
   const [importKey, setImportKey] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
-
-  // Close the More menu on outside tap/click
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onDown = (e: PointerEvent) => {
-      if (!moreMenuRef.current?.contains(e.target as Node)) setMoreOpen(false);
-    };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [moreOpen]);
 
   const handleClose = useCallback(async () => {
     if (dirty && !(await confirmDiscard())) return;
@@ -117,13 +108,36 @@ export function LyricsEditorModal() {
 
   if (!isOpen || !selectedSong) return null;
 
-  const btn = 'px-2.5 md:px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-sm text-gray-300 transition-colors';
-  const menuItem = 'block w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-gray-700 transition-colors';
+  const btn = 'px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-sm text-gray-300 transition-colors';
+
+  const pickFile = () => fileInputRef.current?.click();
+  const fileInput = (
+    <input ref={fileInputRef} type="file" accept=".txt,text/plain" className="hidden" onChange={handleImport} />
+  );
+
+  if (!isDesktop) {
+    return (
+      <>
+        {fileInput}
+        <PhoneLyricsEditor
+          songTitle={selectedSong.title}
+          modes={MODES}
+          saving={saving}
+          error={error}
+          importKey={importKey}
+          onSave={() => void handleSave()}
+          onClose={() => void handleClose()}
+          onImport={pickFile}
+          onExport={handleExport}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="editor-slot flex-1 flex flex-col min-h-0">
       {/* Toolbar: mode switch on the left, file actions and save on the right */}
-      <div className="flex items-center justify-between gap-2 px-3 md:px-5 py-2">
+      <div className="flex items-center justify-between gap-2 px-5 py-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-gray-800 shrink-0" role="tablist" aria-label="Editor mode">
             {MODES.map((m) => (
@@ -145,43 +159,22 @@ export function LyricsEditorModal() {
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
-            className={`${btn} hidden md:inline-block`}
-            onClick={() => fileInputRef.current?.click()}
+            className={btn}
+            onClick={pickFile}
             title="Import lyrics from a .txt file (blank lines preserved; #INSTRUMENTAL or [Instrumental] lines become instrumental)"
           >
             Import .txt
           </button>
           <button
-            className={`${btn} hidden md:inline-block`}
+            className={btn}
             onClick={handleExport}
             title="Download lyrics as a .txt file"
           >
             Export .txt
           </button>
-          {mode === 'lyrics' && <div ref={moreMenuRef} className="relative md:hidden">
-            <button className={btn} onClick={() => setMoreOpen((v) => !v)}>
-              More ▾
-            </button>
-            {moreOpen && (
-              <div className="theme-default absolute right-0 top-full mt-1 z-20 min-w-[10rem] rounded border border-gray-600 bg-gray-800 shadow-lg py-1">
-                <button className={menuItem} onClick={() => { setMoreOpen(false); fileInputRef.current?.click(); }}>
-                  Import .txt
-                </button>
-                <button className={menuItem} onClick={() => { setMoreOpen(false); handleExport(); }}>
-                  Export .txt
-                </button>
-              </div>
-            )}
-          </div>}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".txt,text/plain"
-            className="hidden"
-            onChange={handleImport}
-          />
+          {fileInput}
           <button
-            className="px-3 md:px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-sm text-accent-ink transition-colors"
+            className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-sm text-accent-ink transition-colors"
             onClick={handleSave}
             disabled={saving}
           >
@@ -194,10 +187,6 @@ export function LyricsEditorModal() {
       </div>
 
       <SetupHint editor="lyrics" />
-
-      {/* Phones: the karaoke preview sits under the toolbar in Timing
-          mode (desktop shows its track above the editor). */}
-      {mode === 'timing' && <LyricsDisplay overrideLines={lines} only="mobile" />}
 
       {mode === 'lyrics' ? <LyricsTextPane key={importKey} /> : <LyricsTimingPane />}
     </div>

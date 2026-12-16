@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import type { Menu } from '../../admin/AdminRibbon';
-import { useDockTheme } from '../../hooks/useBandTheme';
 import { useSongArrival } from '../../hooks/useSongArrival';
 import { useTransportKeys } from '../../hooks/useTransportKeys';
 import { OFFLINE_CACHE_ENABLED } from '../../offline/offline';
@@ -11,7 +10,6 @@ import { usePanelMinimizeStore } from '../../store/panelMinimizeStore';
 import { useSheetMusicStore } from '../../store/sheetMusicStore';
 import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
-import { formatTime } from '../../utils/formatTime';
 import { safeHref } from '../../utils/url';
 import { ChordsIcon } from '../chords/ChordsIcon';
 import { LyricsIcon } from '../lyrics/LyricsIcon';
@@ -19,6 +17,7 @@ import { useSongStepper } from '../song-select/SongList';
 import { SongWaveform } from '../transport/SongWaveform';
 import { DOCK_BUTTON, LoopButton, PlayPauseButton } from '../transport/TransportButtons';
 import { BookmarkIcon, DotsIcon, MetronomeIcon, MixerIcon, NextIcon, NotesIcon, PreviousIcon } from './icons';
+import { Dock, SongTime } from './Dock';
 import { JumpSheet } from './JumpSheet';
 import { MenuSheet } from './MenuSheet';
 
@@ -40,34 +39,14 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs }: {
   onSongs?: () => void;
 }) {
   useTransportKeys();
-  const dock = useDockTheme();
   const arrival = useSongArrival();
   const song = useSongStore((s) => s.selectedSong);
   const tempoRatio = useTransportStore((s) => s.tempoRatio);
   const { prevSong, nextSong, goPrev, goNext } = useSongStepper();
   const [jumpOpen, setJumpOpen] = useState(false);
 
-  // Its height, for what floats above it (toasts, "Undo").
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const root = document.documentElement;
-    const ro = new ResizeObserver(() => root.style.setProperty('--phone-dock', `${el.offsetHeight}px`));
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      root.style.removeProperty('--phone-dock');
-    };
-  }, []);
-
   return (
-    <section
-      ref={ref}
-      aria-label="Player"
-      className={`relative z-30 shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 [@media(max-height:480px)]:pb-[max(0.25rem,env(safe-area-inset-bottom))] [@media(max-height:480px)]:pt-1 ${speedOpen ? '' : 'rounded-t-[18px]'}`}
-      style={{ ...(dock as CSSProperties), backgroundColor: 'var(--band-bg)', color: 'var(--band-ink)' }}
-    >
+    <Dock label="Player" trayOpen={speedOpen}>
       {/* A phone on its side has no height to spare: the list or mixer gets it. */}
       <div data-tour="waveform" className="[@media(max-height:480px)]:hidden"><SongWaveform {...arrival} /></div>
       <TitleRow songMenu={songMenu} onSongs={onSongs} />
@@ -100,14 +79,8 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs }: {
         </button>
       </div>
       {jumpOpen && song && <JumpSheet onClose={() => setJumpOpen(false)} />}
-    </section>
+    </Dock>
   );
-}
-
-function SongTime() {
-  const position = useTransportStore((s) => formatTime(s.position));
-  const duration = useTransportStore((s) => formatTime(s.duration));
-  return <span>{position} / {duration}</span>;
 }
 
 function TitleRow({ songMenu, onSongs }: { songMenu?: Menu; onSongs?: () => void }) {

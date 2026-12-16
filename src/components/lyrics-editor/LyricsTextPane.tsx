@@ -1,15 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useLyricsEditorStore, nextNonBlankIndex } from '../../store/lyricsEditorStore';
-import { LYRIC_SECTIONS, isEndMarker } from '../../audio/lyricSections';
+import { useLyricsEditorStore } from '../../store/lyricsEditorStore';
+import { LYRIC_SECTIONS } from '../../audio/lyricSections';
 import { linesToText, mergeLyricTimes, textToLines } from '../../audio/lyricsMerge';
+import { Sheet, SHEET_ROW } from '../phone/Sheet';
+import { timedCount } from './useLyricTiming';
+
+const CHIP = 'flex h-11 items-center gap-1.5 rounded-full bg-gray-800 pl-3.5 pr-4 text-[15px] font-semibold active:bg-gray-700';
+const PlusIcon = () => (
+  <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+);
 
 /**
  * Lyrics mode: the words in one text box, one lyric per line. Edits keep
  * timestamps: unchanged lines keep theirs, and a line whose words were
  * changed in place keeps the time of the line it replaced. Only new lines
- * need timing.
+ * need timing. On a `phone` the sections are in a sheet, and the player
+ * below has the count of timed lines.
  */
-export function LyricsTextPane() {
+export function LyricsTextPane({ phone = false }: { phone?: boolean }) {
   const lines = useLyricsEditorStore((s) => s.lines);
   const replaceLines = useLyricsEditorStore((s) => s.replaceLines);
 
@@ -44,13 +52,13 @@ export function LyricsTextPane() {
   const sectionMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!sectionMenuOpen) return;
+    if (!sectionMenuOpen || phone) return;
     const onDown = (e: PointerEvent) => {
       if (!sectionMenuRef.current?.contains(e.target as Node)) setSectionMenuOpen(false);
     };
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
-  }, [sectionMenuOpen]);
+  }, [sectionMenuOpen, phone]);
 
   const update = (next: string) => {
     setText(next);
@@ -75,14 +83,19 @@ export function LyricsTextPane() {
     });
   };
 
-  const stampable = lines.filter((l, i) => nextNonBlankIndex(lines, i) === i && !isEndMarker(l.text));
-  const timed = stampable.filter((l) => l.time !== null).length;
+  const { timed, total } = timedCount(lines);
   const hadTimes = baseline.some((l) => l.time !== null);
 
   const btn = 'px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-sm text-gray-300 transition-colors';
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col max-w-2xl w-full mx-auto px-3 md:px-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className={`flex-1 min-h-0 flex flex-col max-w-2xl w-full mx-auto ${phone ? 'px-3 pb-3' : 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'}`}>
+      {phone ? (
+        <div className="mb-2 flex shrink-0 gap-2">
+          <button type="button" onClick={() => setSectionMenuOpen(true)} aria-haspopup="dialog" className={CHIP}><PlusIcon />Section</button>
+          <button type="button" onClick={() => insertLinesAtCursor(['#INSTRUMENTAL'])} className={CHIP}><PlusIcon />Instrumental</button>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <div ref={sectionMenuRef} className="relative">
           <button className={btn} onClick={() => setSectionMenuOpen((v) => !v)} title="Insert a section marker (#VERSE, #CHORUS, etc.)">
@@ -110,19 +123,20 @@ export function LyricsTextPane() {
           + Instrumental
         </button>
         <span className="ml-auto text-xs text-gray-500">
-          {timed} of {stampable.length} lines timed
-          {hadTimes && timed < stampable.length && `, ${stampable.length - timed} need timing`}
+          {timed} of {total} lines timed
+          {hadTimes && timed < total && `, ${total - timed} need timing`}
         </span>
       </div>
+      )}
 
-      <div className="flex-1 min-h-[8rem] flex rounded-lg border border-gray-700 bg-gray-900/60 overflow-hidden focus-within:border-blue-500">
+      <div className={`flex-1 flex overflow-hidden border focus-within:border-blue-500 ${phone ? 'min-h-0 rounded-xl border-transparent bg-gray-800' : 'min-h-[8rem] rounded-lg border-gray-700 bg-gray-900/60'}`}>
         {/* Line numbers. Each row holds an invisible copy of its line at the
             textarea's width, so a wrapped lyric pushes the next number down. */}
-        <div ref={gutterRef} aria-hidden className="w-10 shrink-0 overflow-hidden select-none border-r border-gray-800">
+        <div ref={gutterRef} aria-hidden className={`w-10 shrink-0 overflow-hidden select-none border-r ${phone ? 'border-gray-700' : 'border-gray-800'}`}>
           <div className="py-3">
             {text.split('\n').map((line, i) => (
               <div key={i} className="flex items-baseline">
-                <span className="w-10 shrink-0 pr-2 text-right text-xs font-mono text-gray-600">{i + 1}</span>
+                <span className={`w-10 shrink-0 pr-2 text-right text-xs font-mono ${phone ? 'text-gray-500' : 'text-gray-600'}`}>{i + 1}</span>
                 <span
                   className="invisible shrink-0 whitespace-pre-wrap break-words text-base md:text-sm leading-relaxed"
                   style={textWidth !== null ? { width: textWidth } : undefined}
@@ -141,13 +155,29 @@ export function LyricsTextPane() {
           placeholder={'Paste or type the lyrics here, one line per lyric.\n\nLeave a blank line between sections.'}
           spellCheck={false}
           autoCapitalize="sentences"
-          className="flex-1 min-w-0 resize-none bg-transparent px-3 py-3 text-base md:text-sm leading-relaxed text-gray-200 placeholder-gray-600 focus:outline-none"
+          className={`flex-1 min-w-0 resize-none bg-transparent px-3 py-3 text-base md:text-sm leading-relaxed text-gray-200 ${phone ? 'focus-quiet placeholder-gray-500' : 'placeholder-gray-600'} focus:outline-none`}
         />
       </div>
 
-      <p className="mt-2 text-xs text-gray-500">
+      {!phone && <p className="mt-2 text-xs text-gray-500">
         One lyric per line. Blank lines are gaps. Lines like #VERSE or [Guitar solo] are section markers and never show in the song view. #END marks where the lyrics stop.
-      </p>
+      </p>}
+
+      {phone && sectionMenuOpen && (
+        <Sheet label="Add a section" onClose={() => setSectionMenuOpen(false)}>
+          {(close) => (
+            <>
+              <h2 className="px-3 pt-1 text-xl font-bold">Add a section</h2>
+              <p className="px-3 pb-2.5 pt-1 text-sm text-gray-400">Sections help you find your way here. They never show in the song view.</p>
+              {LYRIC_SECTIONS.map((s) => (
+                <button key={s} type="button" onClick={() => { close(false); insertLinesAtCursor([`#${s}`]); }} className={SHEET_ROW}>
+                  {s[0] + s.slice(1).toLowerCase()}
+                </button>
+              ))}
+            </>
+          )}
+        </Sheet>
+      )}
     </div>
   );
 }

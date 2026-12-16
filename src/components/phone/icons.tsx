@@ -12,6 +12,9 @@ function Stroke({ children, className = 'h-[22px] w-[22px]' }: { children: React
 export const DotsIcon = () => (
   <svg className="h-[22px] w-[22px] shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
 );
+export const CloseIcon = () => <Stroke><path d="M6 6l12 12M18 6L6 18" /></Stroke>;
+export const ImportIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></Stroke>;
+export const ExportIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M12 15V3M7 8l5-5 5 5M4 20h16" /></Stroke>;
 export const MenuIcon = () => <Stroke className="h-5 w-5"><path d="M4 7h16M4 12h16M4 17h16" /></Stroke>;
 export const SongsIcon = () => <Stroke className="h-[18px] w-[18px]"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01" /></Stroke>;
 export const NotesIcon = ({ className }: { className?: string }) => (

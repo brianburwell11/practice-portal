@@ -54,7 +54,8 @@ export default function TimingAndLyrics() {
           </li>
           <li>
             Play the song and press <Key>Tab</Key> as each line starts. That stamps the line with the current time.
-            Click a time to clear it and try again.
+            Click a time to clear it and try again. On a phone, tap <Ui>Cue next line</Ui> instead, then use − and + to
+            move the line’s time.
           </li>
           <li>Save. The lyrics now scroll along with the song for everyone.</li>
         </Steps>

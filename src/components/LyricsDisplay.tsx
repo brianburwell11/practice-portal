@@ -24,17 +24,16 @@ const FOCUS_LEFT_NUDGE_PX = 24;
 interface LyricsDisplayProps {
   overrideLines?: LyricsLine[];
   /** Render just one of the tracks. The lyrics editor shows the desktop
-   *  track above itself and the phone track (always on, whatever the
-   *  listener's lyrics toggle) inside, under its toolbar. `fill` is the
-   *  phone's reading view: the phone track, large, filling its parent. */
-  only?: 'desktop' | 'mobile' | 'fill';
+   *  track above itself. `fill` is the phone's reading view: the phone
+   *  track, large, filling its parent. */
+  only?: 'desktop' | 'fill';
 }
 
 export function LyricsDisplay({ overrideLines, only }: LyricsDisplayProps) {
   const position = useTransportStore((s) => s.position);
   const storeLines = useLyricsStore((s) => s.lines);
   const mobileToggled = useLyricsStore((s) => s.mobileVisible);
-  const mobileVisible = only === 'mobile' || only === 'fill' || (only !== 'desktop' && mobileToggled);
+  const mobileVisible = only === 'fill' || (only !== 'desktop' && mobileToggled);
   const desktopMinimized = usePanelMinimizeStore((s) =>
     s.items.some((x) => x.kind === 'panel' && x.id === 'lyrics'),
   );
@@ -56,9 +55,9 @@ export function LyricsDisplay({ overrideLines, only }: LyricsDisplayProps) {
   }, [overrideLines, storeLines]);
 
   // `l` shows or hides the lyrics on desktop. Only the instance that draws
-  // the desktop lyrics listens (the lyrics editor mounts a phone-only copy).
+  // the desktop lyrics listens.
   const isDesktop = useMediaQuery('(min-width: 768px)');
-  usePanelShortcut('l', 'lyrics', isDesktop && only !== 'mobile' && only !== 'fill' && lines.length > 0);
+  usePanelShortcut('l', 'lyrics', isDesktop && only !== 'fill' && lines.length > 0);
 
   // Compute which lyric should be bolded based on playback position
   const computeTarget = useCallback(() => {
@@ -87,14 +86,13 @@ export function LyricsDisplay({ overrideLines, only }: LyricsDisplayProps) {
 
   return (
     <>
-      {!desktopMinimized && only !== 'mobile' && only !== 'fill' && (
+      {!desktopMinimized && only !== 'fill' && (
         <HorizontalTrack lines={lines} targetIndex={targetIndex} className="hidden md:block" />
       )}
       <VerticalTrack
         lines={lines}
         targetIndex={targetIndex}
         visible={mobileVisible}
-        compact={only === 'mobile'}
         fill={only === 'fill'}
         className={mobileVisible ? 'md:hidden' : 'hidden'}
       />
@@ -307,14 +305,11 @@ function HorizontalTrack({ lines, targetIndex, className }: TrackProps) {
 const MOBILE_LINE_HEIGHT = 40;
 const MOBILE_VISIBLE_LINES = 6;
 const MOBILE_CONTAINER_HEIGHT = MOBILE_LINE_HEIGHT * MOBILE_VISIBLE_LINES;
-/** The editor's preview: previous, current and next line only, so the
- *  timing controls stay on screen. */
-const MOBILE_COMPACT_HEIGHT = MOBILE_LINE_HEIGHT * 3;
 
 /** Filling the screen: just the edges fade. */
 const FILL_FADE = 'linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)';
 
-function VerticalTrack({ lines, targetIndex, visible = true, compact = false, fill = false, className }: TrackProps & { visible?: boolean; compact?: boolean; fill?: boolean }) {
+function VerticalTrack({ lines, targetIndex, visible = true, fill = false, className }: TrackProps & { visible?: boolean; fill?: boolean }) {
   const engine = useAudioEngine();
   const playing = useTransportStore((s) => s.playing);
 
@@ -449,13 +444,9 @@ function VerticalTrack({ lines, targetIndex, visible = true, compact = false, fi
       ref={containerRef}
       className={`relative overflow-hidden ${className ?? ''}`}
       style={{
-        height: fill ? '100%' : compact ? MOBILE_COMPACT_HEIGHT : MOBILE_CONTAINER_HEIGHT,
-        maskImage: fill ? FILL_FADE : compact
-          ? 'linear-gradient(to bottom, transparent 0%, black 25%, black 75%, transparent 100%)'
-          : 'linear-gradient(to bottom, transparent 0%, black 16.67%, black 83.33%, transparent 100%)',
-        WebkitMaskImage: fill ? FILL_FADE : compact
-          ? 'linear-gradient(to bottom, transparent 0%, black 25%, black 75%, transparent 100%)'
-          : 'linear-gradient(to bottom, transparent 0%, black 16.67%, black 83.33%, transparent 100%)',
+        height: fill ? '100%' : MOBILE_CONTAINER_HEIGHT,
+        maskImage: fill ? FILL_FADE : 'linear-gradient(to bottom, transparent 0%, black 16.67%, black 83.33%, transparent 100%)',
+        WebkitMaskImage: fill ? FILL_FADE : 'linear-gradient(to bottom, transparent 0%, black 16.67%, black 83.33%, transparent 100%)',
         touchAction: 'none',
       }}
       onPointerDown={handlePointerDown}
