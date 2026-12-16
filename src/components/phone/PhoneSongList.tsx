@@ -13,7 +13,7 @@ import { formatTotal, KeyBadge, LockedBadge, setlistRows, useRowTotals, type Row
 import { useSongLoader } from '../song-select/SongList';
 import { LinkIcon } from '../ui/LinkIcon';
 import { MenuSheet } from './MenuSheet';
-import { DotsIcon } from './icons';
+import { DotsIcon, SpeakerIcon } from './icons';
 import { SetlistSheet } from './SetlistSheet';
 
 const ROUND = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full';
@@ -161,7 +161,7 @@ export function PhoneSongList({ setlistMenu, onAddSong, onEditSetlist, onAddSetl
                 style={active ? { backgroundColor: 'var(--band-raised)' } : undefined}
               >
                 {active ? (
-                  <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Open now"><path d="M11 5L6 9H3v6h3l5 4V5z" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /></svg>
+                  <SpeakerIcon label="Open now" />
                 ) : (
                   <span className="w-[18px] shrink-0 text-right text-sm text-gray-400 tabular-nums">{idx + 1}</span>
                 )}

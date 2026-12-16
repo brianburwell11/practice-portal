@@ -162,8 +162,8 @@ export default function App() {
   /** Phones have their own layout (the song list over a docked player), except
    *  over an editor, which fills the page under the header and transport. */
   const phoneHome = !isDesktop && !editorFocus && !showEditBandModal;
-  /** The lyrics editor fills a phone, with its own top row and player. */
-  const phoneLyrics = !isDesktop && lyricsEditorOpen && !!selectedSong;
+  /** The lyrics and chords editors fill a phone, with their own top row and player. */
+  const phoneEditor = !isDesktop && (lyricsEditorOpen || chordsEditorOpen) && !!selectedSong;
   const [mixerOpen, setMixerOpen] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
   const closeSpeed = useCallback(() => setSpeedOpen(false), []);
@@ -311,7 +311,7 @@ export default function App() {
     <AudioEngineContext.Provider value={engine}>
       <SetupActionsContext.Provider value={setupActions}>
       <div
-        className={`flex flex-col overflow-hidden ${phoneHome || phoneLyrics ? 'h-dvh' : 'h-screen'}`}
+        className={`flex flex-col overflow-hidden ${phoneHome || phoneEditor ? 'h-dvh' : 'h-screen'}`}
         style={{
           ...(theme?.vars as CSSProperties | undefined),
           backgroundColor: 'var(--band-bg, var(--color-page))',
@@ -323,7 +323,7 @@ export default function App() {
         <div className={phoneHome ? 'relative flex min-h-0 flex-1 flex-col' : 'contents'}>
         {phoneHome
           ? <PhoneHeader bandMenu={phoneMenu('band')} onSongs={openSongs} />
-          : !phoneLyrics && <BandHeader editorFocus={editorFocus} isDesktop={isDesktop} />}
+          : !phoneEditor && <BandHeader editorFocus={editorFocus} isDesktop={isDesktop} />}
         {/* First-run tour and control labels, in the band's colors. */}
         <OnboardingLayer editorOpen={editorFocus || showEditBandModal} />
         <SetupLayer
@@ -388,8 +388,8 @@ export default function App() {
             {mixerOpen && <PhoneMixer onClose={() => setMixerOpen(false)} />}
             <PhoneSpeed open={speedOpen} onClose={closeSpeed} />
           </>
-        ) : phoneLyrics ? (
-          <LyricsEditorModal />
+        ) : phoneEditor ? (
+          lyricsEditorOpen ? <LyricsEditorModal /> : <ChordsEditorModal />
         ) : (
         <>
         {/* Transport controls */}

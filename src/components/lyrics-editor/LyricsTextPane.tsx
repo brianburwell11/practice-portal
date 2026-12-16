@@ -2,13 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLyricsEditorStore } from '../../store/lyricsEditorStore';
 import { LYRIC_SECTIONS } from '../../audio/lyricSections';
 import { linesToText, mergeLyricTimes, textToLines } from '../../audio/lyricsMerge';
+import { PlusIcon } from '../phone/icons';
 import { Sheet, SHEET_ROW } from '../phone/Sheet';
 import { timedCount } from './useLyricTiming';
 
 const CHIP = 'flex h-11 items-center gap-1.5 rounded-full bg-gray-800 pl-3.5 pr-4 text-[15px] font-semibold active:bg-gray-700';
-const PlusIcon = () => (
-  <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-);
 
 /**
  * Lyrics mode: the words in one text box, one lyric per line. Edits keep
@@ -92,8 +90,8 @@ export function LyricsTextPane({ phone = false }: { phone?: boolean }) {
     <div className={`flex-1 min-h-0 flex flex-col max-w-2xl w-full mx-auto ${phone ? 'px-3 pb-3' : 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'}`}>
       {phone ? (
         <div className="mb-2 flex shrink-0 gap-2">
-          <button type="button" onClick={() => setSectionMenuOpen(true)} aria-haspopup="dialog" className={CHIP}><PlusIcon />Section</button>
-          <button type="button" onClick={() => insertLinesAtCursor(['#INSTRUMENTAL'])} className={CHIP}><PlusIcon />Instrumental</button>
+          <button type="button" onClick={() => setSectionMenuOpen(true)} aria-haspopup="dialog" className={CHIP}><PlusIcon className="h-[18px] w-[18px]" />Section</button>
+          <button type="button" onClick={() => insertLinesAtCursor(['#INSTRUMENTAL'])} className={CHIP}><PlusIcon className="h-[18px] w-[18px]" />Instrumental</button>
         </div>
       ) : (
       <div className="flex flex-wrap items-center gap-2 mb-2">

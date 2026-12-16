@@ -100,7 +100,8 @@ export default function TimingAndLyrics() {
           </li>
           <li>
             Play the song and press <Key>Tab</Key> as each chord starts. <Key>Shift</Key>+<Key>Tab</Key> takes the last
-            one back. In the list, <Key>Shift</Key>+click selects a run of chords to delete.
+            one back. In the list, <Key>Shift</Key>+click selects a run of chords to delete. On a phone, tap the big{' '}
+            <Ui>Stamp</Ui> button instead.
           </li>
           <li>
             <Ui>Snap</Ui> lines your stamps up with the beat, half beat or quarter beat. It never moves chords where
@@ -108,7 +109,7 @@ export default function TimingAndLyrics() {
           </li>
         </Steps>
         <p>
-          The chord lane above the editor shows your changes as you go, and each chord also shows on the waveform as a
+          On a computer or tablet, the chord lane above the editor shows your changes as you go. Each chord also shows on the waveform as a
           pink line with its name. Drag one to move it (it snaps like a stamp), or click it to play from there. Save when
           you’re done.
         </p>

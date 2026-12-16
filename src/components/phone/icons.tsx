@@ -12,6 +12,18 @@ function Stroke({ children, className = 'h-[22px] w-[22px]' }: { children: React
 export const DotsIcon = () => (
   <svg className="h-[22px] w-[22px] shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
 );
+export const PlusIcon = ({ className = 'h-5 w-5' }: { className?: string }) => (
+  <svg className={`shrink-0 ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+);
+export const MinusIcon = () => (
+  <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+);
+export const UndoIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></Stroke>;
+export const RedoIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M15 14l5-5-5-5" /><path d="M20 9H10a6 6 0 0 0 0 12h3" /></Stroke>;
+/** In a list: the one playing now. */
+export const SpeakerIcon = ({ label }: { label: string }) => (
+  <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={label}><path d="M11 5L6 9H3v6h3l5 4V5z" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /></svg>
+);
 export const CloseIcon = () => <Stroke><path d="M6 6l12 12M18 6L6 18" /></Stroke>;
 export const ImportIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></Stroke>;
 export const ExportIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M12 15V3M7 8l5-5 5 5M4 20h16" /></Stroke>;
