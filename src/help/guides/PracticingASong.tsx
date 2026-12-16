@@ -19,7 +19,8 @@ export default function PracticingASong() {
         <p>
           On a phone, the songs are a list: tap one to play it. The player stays at the bottom of the screen with{' '}
           <Ui>Previous</Ui> and <Ui>Next</Ui> either side of play. Tap the title at the top to switch setlists, and the
-          menu button for your other bands, songs kept offline and your account.
+          menu button for your other bands, songs kept offline and your account. While the lyrics or chords are showing, tap{' '}
+          <Ui>Songs</Ui> at the top, or the song’s title in the player, to choose another song or setlist.
         </p>
         <p>
           The address in your browser always points at what you’re playing, so you can copy it and send it to a

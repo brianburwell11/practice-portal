@@ -43,21 +43,35 @@ export function MenuRows({ groups, onDone }: { groups: Entry[][]; onDone: () => 
   );
 }
 
-/**
- * The sheet behind a ⋯ button: what you can do with this song or setlist.
- * `extra` goes above the last group (deleting), for what isn't in the ribbon.
- */
-export function MenuSheet({ menu, kind, name, extra, onClose }: {
+interface MenuBodyProps {
   /** Missing when you may only use `extra`. */
   menu?: Menu;
-  kind: string;
-  name: string;
+  /** Goes above the last group (deleting), for what isn't in the ribbon. */
   extra?: ReactNode;
-  onClose: () => void;
-}) {
+  onDone: () => void;
+}
+
+/** Everything in a song's or setlist's menu, deleting last. */
+export function MenuBody({ menu, extra, onDone }: MenuBodyProps) {
   const groups = menu?.groups ?? [];
   const danger = groups.filter((g) => g.some((e) => e.kind === 'action' && e.danger));
   const rest = groups.filter((g) => !danger.includes(g));
+  return (
+    <>
+      <MenuRows groups={rest} onDone={onDone} />
+      {extra}
+      {danger.length > 0 && (
+        <>
+          {(rest.length > 0 || extra) && <SheetDivider />}
+          <MenuRows groups={danger} onDone={onDone} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** The sheet behind a ⋯ button: what you can do with this song or setlist. */
+export function MenuSheet({ kind, name, onClose, ...body }: { kind: string; name: string; onClose: () => void } & Omit<MenuBodyProps, 'onDone'>) {
   return (
     <Sheet label={`${kind} options`} onClose={onClose}>
       {(close) => (
@@ -66,14 +80,7 @@ export function MenuSheet({ menu, kind, name, extra, onClose }: {
             <div className="text-[13px] font-semibold uppercase tracking-[0.06em] text-gray-400">{kind}</div>
             <h2 className="mt-0.5 text-xl font-bold leading-tight">{name}</h2>
           </div>
-          <MenuRows groups={rest} onDone={() => close(false)} />
-          {extra}
-          {danger.length > 0 && (
-            <>
-              {(rest.length > 0 || extra) && <SheetDivider />}
-              <MenuRows groups={danger} onDone={() => close(false)} />
-            </>
-          )}
+          <MenuBody {...body} onDone={() => close(false)} />
         </>
       )}
     </Sheet>

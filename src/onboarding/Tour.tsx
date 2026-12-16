@@ -46,6 +46,12 @@ const STEPS: Step[] = [
         title: 'Songs and setlists',
         body: 'Tap a song in the list to play it. Tap this title to switch to a setlist, or back to all songs.',
       }),
+    }, {
+      tour: 'phone-songs',
+      view: () => ({
+        title: 'Songs and setlists',
+        body: 'Open the list to choose another song or setlist. Your lyrics and chords stay put.',
+      }),
     }],
   },
   {
@@ -102,7 +108,7 @@ const STEPS: Step[] = [
           has('Sheet music') && { name: 'Sheet music', what: 'full screen' },
         ].filter((p): p is { name: string; what: string } => !!p);
         return points.length > 0
-          ? { title: 'Read along', body: 'Tap again to go back to your songs.', points }
+          ? { title: 'Read along', body: 'Change songs from the Songs button at the top, or tap again to go back to the list.', points }
           : { title: 'Read along', body: 'This opens the song’s chart in a new tab.' };
       },
     }],

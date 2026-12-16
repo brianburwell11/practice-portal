@@ -10,6 +10,8 @@ interface Props {
   onClose: () => void;
   /** `bottom`: a menu or picker. `left`: the main menu. */
   from?: 'bottom' | 'left';
+  /** Nearly the whole screen, and what's in it does its own scrolling. */
+  fill?: boolean;
   /** `close` slides it away. Pass false when something else takes the focus. */
   children: (close: (refocus?: boolean) => void) => ReactNode;
 }
@@ -34,7 +36,7 @@ const LOOK = {
  * closes on a tap outside, Escape, or (from the bottom) a drag on its handle.
  * It opens over the band's page, so it wears the portal's colors, not the band's.
  */
-export function Sheet({ label, onClose, from = 'bottom', children }: Props) {
+export function Sheet({ label, onClose, from = 'bottom', fill = false, children }: Props) {
   const backdropRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const openedFrom = useRef<HTMLElement | null>(null);
@@ -86,11 +88,11 @@ export function Sheet({ label, onClose, from = 'bottom', children }: Props) {
         aria-label={label}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`theme-default flex flex-col border-gray-700 bg-gray-900 overflow-hidden focus-quiet ${look.panel} ${leaving ? look.leave : look.enter}`}
+        className={`theme-default flex flex-col border-gray-700 bg-gray-900 overflow-hidden focus-quiet ${look.panel} ${fill ? 'h-[calc(100dvh-3.5rem)] !max-h-none !pb-0 [@media(max-height:480px)]:h-dvh' : ''} ${leaving ? look.leave : look.enter}`}
         style={{ boxShadow: 'none' }}
       >
         {from === 'bottom' && <SheetHandle sheetRef={panelRef} onClose={() => close()} />}
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3">
+        <div className={`flex min-h-0 flex-1 flex-col ${fill ? '' : 'overflow-y-auto overscroll-contain px-3'}`}>
           {children(close)}
         </div>
       </div>

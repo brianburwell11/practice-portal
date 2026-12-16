@@ -1,6 +1,6 @@
 import type { Menu } from '../../admin/AdminRibbon';
+import { usePhoneReading } from '../../hooks/usePhoneReading';
 import { useChordsStore } from '../../store/chordsStore';
-import { useLyricsStore } from '../../store/lyricsStore';
 import { useSheetMusicStore } from '../../store/sheetMusicStore';
 import { useSongStore } from '../../store/songStore';
 import { ChordLane } from '../chords/ChordLane';
@@ -27,13 +27,14 @@ export function PhoneHome({ setlistMenu, onAddSong, onAddSetlist, onManageSetlis
   const manifest = useSongStore((s) => s.manifest);
   const error = useSongStore((s) => s.error);
   const chords = useChordsStore((s) => s.chords);
-  const showChords = useChordsStore((s) => s.mobileVisible) && chords.length > 0;
-  const showLyrics = useLyricsStore((s) => s.mobileVisible && s.lines.length > 0);
+  const { lyrics: showLyrics, reading, waiting } = usePhoneReading();
   const scoreOpen = useSheetMusicStore((s) => s.fullViewOpen);
 
   return (
     <main className="relative flex min-h-0 flex-1 flex-col">
-      {song && (showChords || showLyrics) ? (
+      {waiting ? (
+        <ReadingSkeleton />
+      ) : reading ? (
         <>
           <div className="shrink-0"><ChordLane /></div>
           {showLyrics
@@ -51,6 +52,15 @@ export function PhoneHome({ setlistMenu, onAddSong, onAddSetlist, onManageSetlis
       {/* Draws nothing here until the sheet music button opens it full screen. */}
       {song && <ScrollingScore />}
     </main>
+  );
+}
+
+function ReadingSkeleton() {
+  return (
+    <div role="status" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-hidden">
+      <span className="sr-only">Loading the song</span>
+      {['w-40', 'w-56', 'w-64', 'w-48', 'w-60', 'w-44'].map((w) => <Skeleton key={w} className={`h-5 shrink-0 ${w}`} />)}
+    </div>
   );
 }
 

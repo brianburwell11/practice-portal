@@ -6,11 +6,15 @@ import { SetupPill } from '../../onboarding/SetupPill';
 import { SignInError } from '../account/AccountMenu';
 import { BandMarks } from '../BandHeader';
 import { HomeScreenGuide } from '../HomeScreen';
-import { MenuIcon } from './icons';
+import { MenuIcon, SongsIcon } from './icons';
 import { PhoneDrawer } from './PhoneDrawer';
 
 /** The phone's top row: the main menu, the band, and anything that needs a word (syncing, setup). */
-export function PhoneHeader({ bandMenu }: { bandMenu?: Menu }) {
+export function PhoneHeader({ bandMenu, onSongs }: {
+  bandMenu?: Menu;
+  /** Opens the song list over the lyrics or chords. Left out while the list itself is showing. */
+  onSongs?: () => void;
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [homeScreenOpen, setHomeScreenOpen] = useState(false);
   return (
@@ -30,8 +34,14 @@ export function PhoneHeader({ bandMenu }: { bandMenu?: Menu }) {
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <SyncStatus />
-        <SetupPill />
+        {!onSongs && <SetupPill />}
         <NewSongPill isDesktop={false} />
+        {onSongs && (
+          <button type="button" onClick={onSongs} aria-haspopup="dialog" data-tour="phone-songs" className="flex h-11 items-center gap-2 rounded-full bg-gray-800 pl-3.5 pr-4 text-[15px] font-semibold active:bg-gray-700">
+            <SongsIcon />
+            Songs
+          </button>
+        )}
       </div>
       <SignInError />
       {menuOpen && <PhoneDrawer bandMenu={bandMenu} onHomeScreen={() => setHomeScreenOpen(true)} onClose={() => setMenuOpen(false)} />}

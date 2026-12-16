@@ -29,10 +29,7 @@ export function JumpSheet({ onClose }: { onClose: () => void }) {
         return (
           <>
             <div className="sticky top-0 z-10 shrink-0 bg-gray-900 pb-3">
-              <div className="flex items-center px-1 pb-1.5">
-                <h2 className="flex-1 text-xl font-bold">Jump to</h2>
-                <button type="button" onClick={() => close()} className="h-11 px-2 text-base font-semibold text-blue-400">Done</button>
-              </div>
+              <h2 className="px-1 pb-3 pt-1 text-xl font-bold">Jump to</h2>
               <div className="flex gap-2">
                 <JumpField
                   label="Time"

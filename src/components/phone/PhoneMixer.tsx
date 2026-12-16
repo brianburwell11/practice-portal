@@ -13,8 +13,9 @@ import { useGroupControls } from '../mixer/useGroupControls';
 import { useMixerActions } from '../mixer/useMixerActions';
 import { formatPan, useStemControls } from '../mixer/useStemControls';
 import { Skeleton } from '../ui/Loading';
-import { DockTray } from './DockTray';
 import { DotsIcon, MixerIcon, SaveIcon } from './icons';
+import { useViewFocus } from '../../hooks/useViewFocus';
+import { InPlace } from './InPlace';
 import { PhoneSlider } from './PhoneSlider';
 import { Sheet, SHEET_ROW } from './Sheet';
 
@@ -29,13 +30,28 @@ const SLIDER = '-mx-2';
 /** Pan this close to the middle snaps to it. */
 const PAN_SNAP = 0.04;
 
-/** The phone's mixer, in a tray above the player. */
-export function PhoneMixer({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** The phone's mixer, in a sheet over the player. The music keeps going. */
+export function PhoneMixer({ onClose }: { onClose: () => void }) {
+  return <Sheet label="Mixer" fill onClose={onClose}>{() => <Mixer />}</Sheet>;
+}
+
+function Mixer() {
+  const actions = useMixerActions();
+  const canSave = useCan('song.audio.write');
+  const [view, setView] = useState<'mix' | 'menu'>('mix');
+  const viewRef = useViewFocus(view);
+  const back = () => setView('mix');
   return (
-    <DockTray open={open} onClose={onClose} label="Mixer" tall>
-      <MixerHead />
-      <MixerRows />
-    </DockTray>
+    <div ref={viewRef} tabIndex={-1} className="focus-quiet flex min-h-0 flex-1 flex-col">
+      {view === 'mix' && (
+        <>
+          <MixerHead actions={actions} canSave={canSave} onMenu={() => setView('menu')} />
+          <MixerRows />
+        </>
+      )}
+      {/* Always here: the templates' dialog outlasts the menu that opens it. */}
+      {canSave && <MixerTemplateMenu trigger={(openTemplates) => view === 'menu' && <MixMenu actions={actions} onTemplates={openTemplates} onBack={back} />} />}
+    </div>
   );
 }
 
@@ -44,7 +60,7 @@ function MixerRows() {
   const loading = useSongStore((s) => s.loading);
   const items = useMemo(() => resolveMixerOrder(song), [song]);
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4" data-tour="mixer">
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]" data-tour="mixer">
       {loading || !song ? <RowsSkeleton /> : (
         <>
           <MasterRow />
@@ -63,10 +79,10 @@ function MixerRows() {
 
 const SAVE_WORDS = { idle: '', pending: 'Cancel save', saving: 'Saving…', saved: 'Saved', cancelled: 'Cancelled', error: 'Couldn’t save' };
 
+type Actions = ReturnType<typeof useMixerActions>;
+
 /** The title row, with the mix's menu (save, templates, reset), and the linked mutes and solos. */
-function MixerHead() {
-  const actions = useMixerActions();
-  const canSave = useCan('song.audio.write');
+function MixerHead({ actions, canSave, onMenu }: { actions: Actions; canSave: boolean; onMenu: () => void }) {
   return (
     <div className="shrink-0 px-4">
       <div className="flex items-center gap-2 pb-2.5">
@@ -83,7 +99,9 @@ function MixerHead() {
                 <span className="text-[15px] text-gray-300">{SAVE_WORDS[actions.saveState]}</span>
               )}
             </span>
-            <MixerTemplateMenu trigger={(openTemplates) => <MixMenu actions={actions} onTemplates={openTemplates} />} />
+            <button type="button" onClick={onMenu} aria-label="Mix options" className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:bg-gray-700">
+              <DotsIcon />
+            </button>
           </>
         ) : (
           <button type="button" onClick={actions.handleResetAll} disabled={actions.mixerIsAtDefaults} className={`${PILL} bg-gray-700 px-3.5 disabled:bg-transparent disabled:text-gray-500`}>
@@ -99,44 +117,32 @@ function MixerHead() {
   );
 }
 
-function MixMenu({ actions, onTemplates }: { actions: ReturnType<typeof useMixerActions>; onTemplates: () => void }) {
-  const [open, setOpen] = useState(false);
+function MixMenu({ actions, onTemplates, onBack }: { actions: Actions; onTemplates: () => void; onBack: () => void }) {
   return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} aria-label="Mix options" aria-haspopup="dialog" className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:bg-gray-700">
-        <DotsIcon />
+    <InPlace title="Mix options" backTo="the mixer" onBack={onBack}>
+      <button
+        type="button"
+        disabled={actions.saveState !== 'idle'}
+        onClick={() => { void actions.handleSaveClick(); onBack(); }}
+        className={`${SHEET_ROW} disabled:text-gray-500`}
+      >
+        <SaveIcon />
+        Save as default mix
       </button>
-      {open && (
-        <Sheet label="Mix options" onClose={() => setOpen(false)}>
-          {(close) => (
-            <>
-              <button
-                type="button"
-                disabled={actions.saveState !== 'idle'}
-                onClick={() => { void actions.handleSaveClick(); close(); }}
-                className={`${SHEET_ROW} disabled:text-gray-500`}
-              >
-                <SaveIcon />
-                Save as default mix
-              </button>
-              <button type="button" onClick={() => { onTemplates(); close(false); }} className={SHEET_ROW}>
-                <MixerIcon />
-                Load or save a template
-              </button>
-              <button
-                type="button"
-                disabled={actions.mixerIsAtDefaults}
-                onClick={() => { actions.handleResetAll(); close(); }}
-                className={`${SHEET_ROW} disabled:text-gray-500`}
-              >
-                <span className="flex w-[22px] justify-center"><ResetIcon className="h-5 w-5" /></span>
-                Reset to default mix
-              </button>
-            </>
-          )}
-        </Sheet>
-      )}
-    </>
+      <button type="button" onClick={() => { onTemplates(); onBack(); }} className={SHEET_ROW}>
+        <MixerIcon />
+        Load or save a template
+      </button>
+      <button
+        type="button"
+        disabled={actions.mixerIsAtDefaults}
+        onClick={() => { actions.handleResetAll(); onBack(); }}
+        className={`${SHEET_ROW} disabled:text-gray-500`}
+      >
+        <span className="flex w-[22px] justify-center"><ResetIcon className="h-5 w-5" /></span>
+        Reset to default mix
+      </button>
+    </InPlace>
   );
 }
 

@@ -11,10 +11,11 @@ import { UndoToast } from './components/notes/UndoToast';
 import { useNotesKeyboard } from './hooks/useNotesKeyboard';
 import { ScrollingScore } from './components/sheet/ScrollingScore';
 import { MixerPanel } from './components/mixer/MixerPanel';
-import { PhoneDock, type PhoneTray } from './components/phone/PhoneDock';
+import { PhoneDock } from './components/phone/PhoneDock';
 import { PhoneHeader } from './components/phone/PhoneHeader';
 import { PhoneHome } from './components/phone/PhoneHome';
 import { PhoneMixer } from './components/phone/PhoneMixer';
+import { PhoneSongs } from './components/phone/PhoneSongs';
 import { PhoneSpeed } from './components/phone/PhoneSpeed';
 import { NoSongState } from './components/song-select/NoSongState';
 import { MinimizedRibbon } from './components/MinimizedRibbon';
@@ -45,6 +46,7 @@ import { useSetlistStore } from './store/setlistStore';
 import { useNavigate } from 'react-router-dom';
 import { useMixerPersistence } from './hooks/useMixerPersistence';
 import { useMediaQuery } from './hooks/useMediaQuery';
+import { usePhoneReading } from './hooks/usePhoneReading';
 import { readDoc } from './offline/sync';
 import { OnboardingLayer } from './onboarding/Onboarding';
 import { SetupActionsContext } from './onboarding/setupActions';
@@ -160,8 +162,12 @@ export default function App() {
   /** Phones have their own layout (the song list over a docked player), except
    *  over an editor, which fills the page under the header and transport. */
   const phoneHome = !isDesktop && !editorFocus && !showEditBandModal;
-  const [phoneTray, setPhoneTray] = useState<PhoneTray | null>(null);
-  const closeTray = useCallback(() => setPhoneTray(null), []);
+  const [mixerOpen, setMixerOpen] = useState(false);
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const closeSpeed = useCallback(() => setSpeedOpen(false), []);
+  const { reading } = usePhoneReading();
+  const [songsOpen, setSongsOpen] = useState(false);
+  const openSongs = reading ? () => setSongsOpen(true) : undefined;
   const [showMembersModal, setShowMembersModal] = useState(false);
   // Anything to manage here? Decides whether a Member sees the admin ribbon
   // at all (they don't — their screen is the public one). UX only.
@@ -314,7 +320,7 @@ export default function App() {
             when it's open. Otherwise the wrapper isn't there to the layout. */}
         <div className={phoneHome ? 'relative flex min-h-0 flex-1 flex-col' : 'contents'}>
         {phoneHome
-          ? <PhoneHeader bandMenu={phoneMenu('band')} />
+          ? <PhoneHeader bandMenu={phoneMenu('band')} onSongs={openSongs} />
           : <BandHeader editorFocus={editorFocus} isDesktop={isDesktop} />}
         {/* First-run tour and control labels, in the band's colors. */}
         <OnboardingLayer editorOpen={editorFocus || showEditBandModal} />
@@ -365,8 +371,18 @@ export default function App() {
               onManageSetlists={adminProps.onViewAllSetlists}
               onInvite={() => setShowMembersModal(true)}
             />
-            <PhoneMixer open={phoneTray === 'mixer'} onClose={closeTray} />
-            <PhoneSpeed open={phoneTray === 'speed'} onClose={closeTray} />
+            {songsOpen && (
+              <PhoneSongs
+                reading={reading}
+                onClose={() => setSongsOpen(false)}
+                setlistMenu={phoneMenu('setlist')}
+                onAddSong={adminProps.onAddSong}
+                onAddSetlist={adminProps.onAddSetlist}
+                onManageSetlists={adminProps.onViewAllSetlists}
+              />
+            )}
+            {mixerOpen && <PhoneMixer onClose={() => setMixerOpen(false)} />}
+            <PhoneSpeed open={speedOpen} onClose={closeSpeed} />
           </>
         ) : (
         <>
@@ -433,7 +449,13 @@ export default function App() {
         )}
         </div>
         {phoneHome && hasPlayer && (
-          <PhoneDock songMenu={phoneMenu('song')} tray={phoneTray} onTray={(t) => setPhoneTray((v) => (v === t ? null : t))} />
+          <PhoneDock
+            songMenu={phoneMenu('song')}
+            speedOpen={speedOpen}
+            onSpeed={() => setSpeedOpen((v) => !v)}
+            onMixer={() => { setSpeedOpen(false); setMixerOpen(true); }}
+            onSongs={openSongs}
+          />
         )}
       </div>
       {scoreEditor === 'full' && selectedSong && currentBand && (
