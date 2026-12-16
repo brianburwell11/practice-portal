@@ -52,11 +52,14 @@
   /* Quiet text that follows the deal (a plan it skips, the checkout summary): fades only, with the notes. */
   --animate-deal-quiet-in: backdrop-in 0.3s ease-out 360ms backwards;
   --animate-fade-in: backdrop-in 0.2s ease-out;
-  /* The phone's ☰ sheet rises from the bottom edge and settles; it drops
-     back faster than it came, accelerating away. Its backdrop fades with it. */
+  /* The phone's sheets rise from the bottom edge and settle; they drop
+     back faster than they came, accelerating away. The backdrop fades too. */
   --animate-sheet-in: sheet-in 0.32s cubic-bezier(0.16, 1, 0.3, 1);
   --animate-sheet-out: sheet-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
   --animate-backdrop-out: backdrop-out 0.2s ease-in forwards;
+  /* The phone's main menu slides in from the left edge, the same way. */
+  --animate-drawer-in: drawer-in 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-drawer-out: drawer-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
   /* A menu grows out of the button that opened it (set the origin there). */
   --animate-menu-in: menu-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -67,6 +70,12 @@
 @keyframes sheet-out {
   to { transform: translateY(100%); }
 }
+@keyframes drawer-in {
+  from { transform: translateX(-100%); }
+}
+@keyframes drawer-out {
+  to { transform: translateX(-100%); }
+}
 @keyframes backdrop-out {
   to { opacity: 0; }
 }
@@ -75,8 +84,10 @@
 }
 /* Reduce Motion: nothing travels or grows; the sheet and menus fade instead. */
 @media (prefers-reduced-motion: reduce) {
-  .animate-sheet-in { animation: backdrop-in 0.2s ease-out; }
+  .animate-sheet-in,
+  .animate-drawer-in { animation: backdrop-in 0.2s ease-out; }
   .animate-sheet-out,
+  .animate-drawer-out,
   .animate-backdrop-out { animation: backdrop-out 0.15s ease-in forwards; }
   .animate-menu-in { animation: backdrop-in 0.15s ease-out; }
 }
@@ -395,6 +406,7 @@ body {
   --color-purple-300: oklch(82.7% 0.119 306.383);
   --color-orange-400: oklch(75% 0.183 55.934);
   --band-ink: var(--portal-gray-200);
+  --band-raised: var(--portal-gray-700);
   color: var(--portal-gray-200);
 }
 }

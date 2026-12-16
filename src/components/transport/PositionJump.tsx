@@ -127,3 +127,29 @@ export function MeasureBeatJump({ className = '', inputClassName = INPUT }: { cl
     </div>
   );
 }
+
+/** Jump to a section of the song by name. Nothing when it has none. */
+export function SectionJump({ className }: { className: string }) {
+  const engine = useAudioEngine();
+  const tapMap = useSongStore((s) => s.selectedSong?.tapMap);
+  const sections = tapMap?.filter((e) => e.type === 'section');
+  if (!sections || sections.length === 0) return null;
+  return (
+    <select
+      className={`bg-gray-700 border border-gray-600 rounded text-gray-400 cursor-pointer outline-none focus:border-blue-500 font-sans ${className}`}
+      value=""
+      aria-label="Jump to section"
+      onChange={(e) => {
+        const time = parseFloat(e.target.value);
+        // Jump with the music still going: musicians jump to the chorus mid-take.
+        if (!isNaN(time)) engine.seek(time);
+        e.target.value = '';
+      }}
+    >
+      <option value="" disabled>Jump to section</option>
+      {sections.map((s, i) => (
+        <option key={i} value={s.time}>{s.label || `Section ${i + 1}`}</option>
+      ))}
+    </select>
+  );
+}

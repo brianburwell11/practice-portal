@@ -35,7 +35,7 @@ export function DialogHost() {
       <ToastStack
         toasts={toasts.filter((t) => t.tone !== 'success')}
         onDismiss={dismissToast}
-        className="bottom-4 max-w-sm"
+        className="bottom-[calc(var(--phone-dock,0px)+1rem)] max-w-sm"
       />
       <ToastStack
         toasts={toasts.filter((t) => t.tone === 'success')}

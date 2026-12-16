@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ROLE_LABELS, signInHref, useSessionStore } from '../../store/sessionStore';
 import { HomeScreenGuide } from '../HomeScreen';
 import { OfflineSongs } from '../../offline/OfflineSongs';
+import { guestUntil } from '../../utils/guestLink';
 import { isPhone, isStandalone, useInstallPrompt } from '../../utils/homeScreen';
 
 interface Props {
@@ -16,33 +17,10 @@ interface Props {
  * A sub here through a guest link gets a "Guest" chip beside sign-in.
  */
 export function AccountMenu({ bandId }: Props) {
-  const {
-    available, loaded, user, load, signOut, roleIn, guestIn, leaveGuest, leaveBand, platformAdmin, bands,
-  } = useSessionStore();
+  const { available, loaded, user, guestIn, leaveGuest } = useSessionStore();
   const [open, setOpen] = useState(false);
-  // Leaving a band takes a second click, and shows the server's refusal if any.
-  const [confirming, setConfirming] = useState(false);
-  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [homeScreenOpen, setHomeScreenOpen] = useState(false);
-  const install = useInstallPrompt();
-  // Google sends errors back as ?signin_error=… — show it once.
-  const [signInError, setSignInError] = useState<string | null>(
-    () => new URLSearchParams(window.location.search).get('signin_error'),
-  );
   const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  // ...then tidy the URL so a reload doesn't show it again.
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (!params.has('signin_error')) return;
-    params.delete('signin_error');
-    const qs = params.toString();
-    window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
-  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -61,19 +39,12 @@ export function AccountMenu({ bandId }: Props) {
     };
   }, [open]);
 
-  const banner = signInError && (
-    <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] max-w-md w-[calc(100%-2rem)] bg-red-900/90 border border-red-700 rounded-lg px-4 py-3 text-sm text-red-100 shadow-xl flex items-start gap-3">
-      <span className="flex-1">{signInError}</span>
-      <button onClick={() => setSignInError(null)} className="text-red-300 hover:text-white" aria-label="Dismiss">
-        ✕
-      </button>
-    </div>
-  );
+  const banner = <SignInError />;
 
   const guest = guestIn(bandId);
-  const until = guest?.expiresAt && new Date(guest.expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const until = guestUntil(guest);
 
-  if (!loaded || (!available && !guest)) return banner || null;
+  if (!loaded || (!available && !guest)) return banner;
 
   if (!user) {
     return (
@@ -113,9 +84,6 @@ export function AccountMenu({ bandId }: Props) {
     );
   }
 
-  const role = roleIn(bandId);
-  const bandName = bands.find((b) => b.id === bandId)?.name ?? 'this band';
-
   return (
     <div ref={ref} className="relative">
       {banner}
@@ -123,8 +91,6 @@ export function AccountMenu({ bandId }: Props) {
       <button
         onClick={() => {
           setOpen((o) => !o);
-          setConfirming(false);
-          setConfirmError(null);
         }}
         className="flex items-center rounded-full ring-2 ring-transparent hover:ring-gray-500 focus:outline-none focus:ring-gray-400 transition-[box-shadow,transform] duration-100 motion-safe:active:scale-90"
         aria-label="Account"
@@ -134,62 +100,124 @@ export function AccountMenu({ bandId }: Props) {
       </button>
       {open && (
         <div className="theme-default absolute right-0 mt-2 w-64 z-50 bg-gray-900 border border-gray-700 rounded-lg shadow-xl py-2 text-sm text-gray-200 origin-top-right animate-menu-in">
-          <div className="px-4 py-2 border-b border-gray-800">
-            <div className="font-medium truncate">{user.name ?? user.email}</div>
-            <div className="text-gray-400 truncate">{user.email}</div>
-            {role && <div className="mt-1 text-xs text-gray-500">{ROLE_LABELS[role]} of this band</div>}
-            {!role && guest && <div className="mt-1 text-xs text-gray-500">Guest of this band{until && ` until ${until}`}</div>}
-            {!role && !guest && platformAdmin && bandId && (
-              <div className="mt-1 text-xs text-blue-300">Site admin: Owner access to this band</div>
-            )}
-          </div>
-          {!role && guest && (
-            <button onClick={() => leaveGuest()} className="w-full text-left px-4 py-2 hover:bg-gray-800">
-              Leave guest access
-            </button>
-          )}
-          {bandId && role && role !== 'owner' && !confirming && (
-            <button onClick={() => setConfirming(true)} className="w-full text-left px-4 py-2 hover:bg-gray-800">
-              Leave this band
-            </button>
-          )}
-          {bandId && confirming && (
-            <div className="px-4 py-2 border-y border-gray-800">
-              <p className="text-gray-300">Leave {bandName}? You’ll need a new invite to rejoin.</p>
-              {confirmError && <p className="mt-1 text-red-300">{confirmError}</p>}
-              <div className="mt-2 flex gap-2">
-                <button
-                  onClick={() => leaveBand(bandId).catch((err: Error) => setConfirmError(err.message))}
-                  className="px-3 py-1 rounded bg-red-700 hover:bg-red-600 text-white"
-                >
-                  Leave
-                </button>
-                <button onClick={() => { setConfirming(false); setConfirmError(null); }} className="px-3 py-1 rounded bg-gray-700 hover:bg-gray-600">
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-          {platformAdmin && (
-            <a href="/admin" className="block w-full text-left px-4 py-2 hover:bg-gray-800">
-              Site admin
-            </a>
-          )}
-          {isPhone() && !isStandalone() && (
-            <button onClick={() => { setOpen(false); if (install) install(); else setHomeScreenOpen(true); }} className="w-full text-left px-4 py-2 hover:bg-gray-800">
-              Add to home screen
-            </button>
-          )}
-          <OfflineSongs />
-          <Link to="/account" onClick={() => setOpen(false)} className="block w-full text-left px-4 py-2 hover:bg-gray-800">
-            Account settings
-          </Link>
-          <button onClick={() => signOut()} className="w-full text-left px-4 py-2 hover:bg-gray-800">
-            Sign out
-          </button>
+          <AccountItems bandId={bandId} onClose={() => setOpen(false)} onHomeScreen={() => setHomeScreenOpen(true)} />
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Loads the session, and shows the reason once when a sign-in failed. Always
+ * on the page, whether or not the account menu is.
+ */
+export function SignInError() {
+  const load = useSessionStore((s) => s.load);
+  // Google sends errors back as ?signin_error=… — show it once.
+  const [signInError, setSignInError] = useState<string | null>(
+    () => new URLSearchParams(window.location.search).get('signin_error'),
+  );
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // ...then tidy the URL so a reload doesn't show it again.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has('signin_error')) return;
+    params.delete('signin_error');
+    const qs = params.toString();
+    window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
+  }, []);
+
+  return signInError && (
+    <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] max-w-md w-[calc(100%-2rem)] bg-red-900/90 border border-red-700 rounded-lg px-4 py-3 text-sm text-red-100 shadow-xl flex items-start gap-3">
+      <span className="flex-1">{signInError}</span>
+      <button onClick={() => setSignInError(null)} className="text-red-300 hover:text-white" aria-label="Dismiss">
+        ✕
+      </button>
+    </div>
+  );
+
+}
+
+/** What's in the account menu: who you are, leaving the band, your settings, signing out. */
+export function AccountItems({ bandId, onClose, onHomeScreen, offlineSongs = true }: {
+  bandId?: string;
+  onClose: () => void;
+  /** Shows how to add the app to the home screen, where the browser can't do it itself. */
+  onHomeScreen: () => void;
+  /** Off where songs kept offline have a place of their own (the phone's main menu). */
+  offlineSongs?: boolean;
+}) {
+  const { user, signOut, roleIn, guestIn, leaveGuest, leaveBand, platformAdmin, bands } = useSessionStore();
+  // Leaving a band takes a second click, and shows the server's refusal if any.
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const install = useInstallPrompt();
+  if (!user) return null;
+  const guest = guestIn(bandId);
+  const until = guestUntil(guest);
+  const role = roleIn(bandId);
+  const bandName = bands.find((b) => b.id === bandId)?.name ?? 'this band';
+
+  return (
+    <>
+      <div className="px-4 py-2 border-b border-gray-800">
+        <div className="font-medium truncate">{user.name ?? user.email}</div>
+        <div className="text-gray-400 truncate">{user.email}</div>
+        {role && <div className="mt-1 text-xs text-gray-500">{ROLE_LABELS[role]} of this band</div>}
+        {!role && guest && <div className="mt-1 text-xs text-gray-500">Guest of this band{until && ` until ${until}`}</div>}
+        {!role && !guest && platformAdmin && bandId && (
+          <div className="mt-1 text-xs text-blue-300">Site admin: Owner access to this band</div>
+        )}
+      </div>
+      {!role && guest && (
+        <button onClick={() => leaveGuest()} className="w-full text-left px-4 py-2 hover:bg-gray-800">
+          Leave guest access
+        </button>
+      )}
+      {bandId && role && role !== 'owner' && !confirming && (
+        <button onClick={() => setConfirming(true)} className="w-full text-left px-4 py-2 hover:bg-gray-800">
+          Leave this band
+        </button>
+      )}
+      {bandId && confirming && (
+        <div className="px-4 py-2 border-y border-gray-800">
+          <p className="text-gray-300">Leave {bandName}? You’ll need a new invite to rejoin.</p>
+          {confirmError && <p className="mt-1 text-red-300">{confirmError}</p>}
+          <div className="mt-2 flex gap-2">
+            <button
+              onClick={() => leaveBand(bandId).catch((err: Error) => setConfirmError(err.message))}
+              className="px-3 py-1 rounded bg-red-700 hover:bg-red-600 text-white"
+            >
+              Leave
+            </button>
+            <button onClick={() => { setConfirming(false); setConfirmError(null); }} className="px-3 py-1 rounded bg-gray-700 hover:bg-gray-600">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {platformAdmin && (
+        <a href="/admin" className="block w-full text-left px-4 py-2 hover:bg-gray-800">
+          Site admin
+        </a>
+      )}
+      {isPhone() && !isStandalone() && (
+        <button onClick={() => { onClose(); if (install) install(); else onHomeScreen(); }} className="w-full text-left px-4 py-2 hover:bg-gray-800">
+          Add to home screen
+        </button>
+      )}
+      {offlineSongs && <OfflineSongs />}
+      <Link to="/account" onClick={onClose} className="block w-full text-left px-4 py-2 hover:bg-gray-800">
+        Account settings
+      </Link>
+      <button onClick={() => signOut()} className="w-full text-left px-4 py-2 hover:bg-gray-800">
+        Sign out
+      </button>
+    </>
   );
 }
 

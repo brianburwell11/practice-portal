@@ -7,7 +7,7 @@ export default function TimingAndLyrics() {
       <p>
         Three editors make a song easier to practice: the <Ui>beat map editor</Ui> marks where its sections and measures
         fall, and the <Ui>lyrics editor</Ui> and <Ui>chords editor</Ui> line the words and chords up with the music. All
-        three are in the <Ui>Song</Ui> menu while a song is open.
+        three are in the <Ui>Song</Ui> menu while a song is open. On a phone, that’s the ⋯ button in the player.
       </p>
 
       <HelpSection title="The beat map">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MixerTemplate } from '../../audio/types';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useBandStore } from '../../store/bandStore';
@@ -14,7 +14,10 @@ import { Modal } from '../ui/Modal';
  * name, or apply a saved one to this song's mixer by matching track and stack
  * names. Applying only moves the faders; Save keeps them.
  */
-export function MixerTemplateMenu({ className }: { className?: string } = {}) {
+export function MixerTemplateMenu({ trigger }: {
+  /** Draws what opens it (the phone's mix menu). Messages then show as toasts, not in the button. */
+  trigger?: (open: () => void) => ReactNode;
+} = {}) {
   const engine = useAudioEngine();
   const bandId = useBandStore((s) => s.currentBand?.id);
   const selectedSong = useSongStore((s) => s.selectedSong);
@@ -27,11 +30,16 @@ export function MixerTemplateMenu({ className }: { className?: string } = {}) {
 
   useEffect(() => () => { if (statusTimer.current) clearTimeout(statusTimer.current); }, []);
 
+  const toasts = !!trigger;
   const flash = useCallback((message: string) => {
+    if (toasts) {
+      toast(message);
+      return;
+    }
     if (statusTimer.current) clearTimeout(statusTimer.current);
     setStatus(message);
     statusTimer.current = setTimeout(() => setStatus(null), 3000);
-  }, []);
+  }, [toasts]);
 
   const openMenu = useCallback(() => {
     setOpen(true);
@@ -107,9 +115,9 @@ export function MixerTemplateMenu({ className }: { className?: string } = {}) {
 
   return (
     <>
-      <button
+      {trigger ? trigger(openMenu) : <button
         onClick={openMenu}
-        className={`${className ?? 'flex items-center gap-1.5 text-xs px-2 py-1 min-h-[44px] md:min-h-0 rounded font-medium transition-colors'} text-gray-500 hover:text-gray-300`}
+        className="flex items-center gap-1.5 min-w-0 text-xs px-2 py-1 tab:min-h-11 tab:min-w-11 rounded font-medium transition-colors text-gray-500 hover:text-gray-300"
         title="Mixer templates"
         aria-label="Mixer templates"
         data-help="Load from mixer template"
@@ -127,10 +135,8 @@ export function MixerTemplateMenu({ className }: { className?: string } = {}) {
           <line x1="9" y1="8" x2="15" y2="8" />
           <line x1="17" y1="16" x2="23" y2="16" />
         </svg>
-        {status
-          ? <span role="status" className="truncate text-gray-300">{status}</span>
-          : className && <span className="md:hidden">Templates</span>}
-      </button>
+        {status && <span role="status" className="truncate text-gray-300">{status}</span>}
+      </button>}
 
       {open && (
         <Modal onClose={() => setOpen(false)} title="Mixer templates" showClose dismissible={!saving}>

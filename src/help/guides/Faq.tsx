@@ -21,8 +21,8 @@ export default function Faq() {
             <Ui>Try again</Ui> or reload the page.
           </p>
         </Question>
-        <Question q="Why can’t I see the sheet music on my phone?">
-          <p>Sheet music only shows on a computer or a larger tablet for now. Lyrics, notes and the mixer all work on a phone.</p>
+        <Question q="Where’s the sheet music on my phone?">
+          <p>Tap the notes button beside the song’s title in the player, and it opens full screen. No button means the song has no sheet music.</p>
         </Question>
         <Question q="My mix didn’t come with me to my other device.">
           <p>

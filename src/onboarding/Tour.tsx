@@ -21,10 +21,10 @@ interface Step {
 
 /**
  * The stops, in the order a first practice goes: load a song or setlist,
- * find the hard part, play, loop it, (on phones) the other buttons' tools,
+ * find the hard part, play, loop it, (on phones) jump around and read along,
  * slow it down, hear your own part, and where help lives. A step whose
  * controls aren't on the page (the phone buttons on a computer, the mixer
- * closed on a phone) is left out.
+ * closed on a phone) is left out, or uses the phone's own target.
  */
 const STEPS: Step[] = [
   {
@@ -40,6 +40,12 @@ const STEPS: Step[] = [
           title: 'Load a song or a setlist',
           body: 'Pick any song from this menu. To practice a set in order, load a setlist from the setlist menu instead.',
         }),
+    }, {
+      tour: 'setlist-title',
+      view: () => ({
+        title: 'Songs and setlists',
+        body: 'Tap a song in the list to play it. Tap this title to switch to a setlist, or back to all songs.',
+      }),
     }],
   },
   {
@@ -77,18 +83,27 @@ const STEPS: Step[] = [
   },
   {
     targets: [{
-      tour: 'phone-tools',
+      tour: 'phone-position',
+      view: () => ({
+        title: 'Jump to a spot',
+        body: 'Go to a time, a measure or a section of the song.',
+      }),
+    }],
+  },
+  {
+    targets: [{
+      tour: 'phone-reading',
       view: () => {
-        // Chords, lyrics and sheet music buttons show only when the song has them.
-        const has = (label: string) => !!firstVisible(`[data-tour="phone-tools"][aria-label="${label}"]`);
+        // Each shows only when the song has it.
+        const has = (label: string) => !!firstVisible(`[data-tour="phone-reading"][aria-label="${label}"]`);
         const points = [
-          { name: 'Bookmark', what: 'jump to a timestamp, measure or section' },
-          has('Chords') && { name: 'Chords', what: 'show or hide the chords' },
-          has('Lyrics') && { name: 'Lyrics', what: 'show or hide the lyrics' },
-          has('Sheet music') && { name: 'Sheet music', what: 'open it full screen' },
-          { name: 'Sliders', what: 'the mixer, volume and playback speed' },
+          has('Chords') && { name: 'Chords', what: 'the whole chart, in place of the song list' },
+          has('Lyrics') && { name: 'Lyrics', what: 'in place of the song list' },
+          has('Sheet music') && { name: 'Sheet music', what: 'full screen' },
         ].filter((p): p is { name: string; what: string } => !!p);
-        return { title: 'More tools', body: 'These buttons show and hide the rest:', points };
+        return points.length > 0
+          ? { title: 'Read along', body: 'Tap again to go back to your songs.', points }
+          : { title: 'Read along', body: 'This opens the song’s chart in a new tab.' };
       },
     }],
   },
@@ -98,6 +113,12 @@ const STEPS: Step[] = [
       view: () => ({
         title: 'Slow it down',
         body: 'Speed goes as low as 25% and the song stays in key, so a fast part can be learned slowly. Double-click a slider to reset it.',
+      }),
+    }, {
+      tour: 'phone-speed',
+      view: () => ({
+        title: 'Slow it down',
+        body: 'Speed goes as low as 25% and the song stays in key, so a fast part can be learned slowly. The button stays lit until you’re back at 100%.',
       }),
     }],
   },
@@ -110,6 +131,12 @@ const STEPS: Step[] = [
           touch ? 'Slide Vol' : 'Drag a fader'
         } to set its level.`,
       }),
+    }, {
+      tour: 'phone-mixer',
+      view: () => ({
+        title: 'Hear your part',
+        body: 'Open the mixer to set the level of every part. {S} solos one so you hear just it, {M} mutes it so you can play it yourself. The volume of the whole song is at the top.',
+      }),
     }],
   },
   {
@@ -120,6 +147,12 @@ const STEPS: Step[] = [
         body: touch
           ? 'Tap {?} any time to take this tour again or open the Help guides.'
           : 'Press {?} any time to label every control, take this tour again, or see the keyboard shortcuts.',
+      }),
+    }, {
+      tour: 'phone-menu',
+      view: () => ({
+        title: 'Everything else is in here',
+        body: 'Your other bands, songs kept offline and your account. Tap Help in this menu any time to take this tour again or open the Help guides.',
       }),
     }],
   },

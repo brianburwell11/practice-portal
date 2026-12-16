@@ -43,7 +43,7 @@ export default function StartYourBand() {
       </HelpSection>
 
       <HelpSection title="3. Bring your band in">
-        <p>Open the <Ui>Band</Ui> menu, then <Ui>Members &amp; sharing</Ui>. There are three ways in:</p>
+        <p>Open the <Ui>Band</Ui> menu (on a phone, the menu button), then <Ui>Members &amp; sharing</Ui>. There are three ways in:</p>
         <Bullets>
           <li>
             <Ui>Invite someone.</Ui> Pick their role and, if you like, their email address, then <Ui>Send invite</Ui>.

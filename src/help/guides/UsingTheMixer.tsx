@@ -7,7 +7,7 @@ export default function UsingTheMixer() {
       <p>
         Every song is split into parts, called stems: drums, bass, each guitar, vocals and so on. The mixer gives each
         one its own controls, so you can hear exactly what you want to practice. On a phone, open it with the mixer
-        button next to play.
+        button at the end of the player. The volume of the whole song is its first slider.
       </p>
 
       <HelpSection title="A part’s controls">
@@ -16,6 +16,10 @@ export default function UsingTheMixer() {
           <li>
             <Ui>Pan</Ui> moves it left or right. Double-click to center it. Stereo parts have no pan; click the colored
             dots next to the name to switch a part between stereo and mono.
+          </li>
+          <li>
+            On a phone, tap a part’s name for its pan, and for its stereo or mono button if it has one. Double-tap a
+            slider to put it back.
           </li>
           <li><Ui>M</Ui> and <Ui>S</Ui> mute and solo it (see below).</li>
           <li>Once you’ve changed a part, a small reset button next to its name puts it back how it was.</li>
@@ -62,22 +66,24 @@ export default function UsingTheMixer() {
           you to another device or browser, and speed always starts at 100%.
         </p>
         <p>
-          To go back to the song’s starting mix, use the reset button at the top of the mixer (on a phone,{' '}
-          <Ui>Reset mixer to default settings</Ui>).
+          To go back to the song’s starting mix, use the reset button at the top of the mixer. On a phone it’s{' '}
+          <Ui>Reset mix</Ui>, or <Ui>Reset to default mix</Ui> in the ⋯ menu if you can save mixes.
         </p>
       </HelpSection>
 
       <HelpSection title="Changing the starting mix for everyone">
         <p>
           The save button at the top of the mixer makes your current mix the song’s starting point for the whole band.
-          It waits three seconds first, so click it again to cancel. Owners, Managers and Contributors have it; see{' '}
+          It waits three seconds first, so click it again to cancel. On a phone, choose{' '}
+          <Ui>Save as default mix</Ui> from the ⋯ menu at the top of the mixer, and <Ui>Cancel save</Ui> shows beside it while it waits. Owners, Managers and Contributors have it; see{' '}
           <GuideLink slug="roles-and-permissions">Roles and permissions</GuideLink>.
         </p>
       </HelpSection>
 
       <HelpSection title="Mixer templates">
         <p>
-          Next to the save button, the sliders button opens the band’s mixer templates. A template remembers the
+          Next to the save button, the sliders button opens the band’s mixer templates. On a phone, choose{' '}
+          <Ui>Load or save a template</Ui> from the ⋯ menu. A template remembers the
           volume and pan of each part by its name, and the volume of each group. Save the current mix as a template,
           then apply it to any song: parts and groups with the same name (capital letters don’t matter) move to the
           template’s settings, and the rest stay where they are.

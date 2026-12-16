@@ -1,0 +1,37 @@
+import type { ReactNode } from 'react';
+
+/** The phone layout's drawn icons: one 2px stroke, 22px. */
+function Stroke({ children, className = 'h-[22px] w-[22px]' }: { children: ReactNode; className?: string }) {
+  return (
+    <svg className={`shrink-0 ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+
+export const DotsIcon = () => (
+  <svg className="h-[22px] w-[22px] shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+);
+export const MenuIcon = () => <Stroke className="h-5 w-5"><path d="M4 7h16M4 12h16M4 17h16" /></Stroke>;
+export const NotesIcon = ({ className }: { className?: string }) => (
+  <Stroke className={className}><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></Stroke>
+);
+export const ChevronDownIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M6 9l6 6 6-6" /></Stroke>;
+export const ChevronRightIcon = () => <Stroke><path d="M9 6l6 6-6 6" /></Stroke>;
+export const HelpCircleIcon = () => (
+  <Stroke><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14" /><path d="M12 17.5h.01" /></Stroke>
+);
+export const CloudIcon = () => <Stroke><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1 0 8" /><path d="M12 12v7M9 16l3 3 3-3" /></Stroke>;
+export const BookmarkIcon = () => <Stroke><path d="M6 3h12v18l-6-4-6 4z" /></Stroke>;
+export const LoopIcon = () => <Stroke><path d="M17 2l3 3-3 3" /><path d="M4 11V9a4 4 0 0 1 4-4h12" /><path d="M7 22l-3-3 3-3" /><path d="M20 13v2a4 4 0 0 1-4 4H4" /></Stroke>;
+export const MixerIcon = () => <Stroke><path d="M6 4v16M12 4v16M18 4v16" /><path d="M4 14h4M10 8h4M16 16h4" /></Stroke>;
+export const SaveIcon = () => <Stroke><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /><path d="M7 3v5h8V3M7 21v-8h10v8" /></Stroke>;
+export const MetronomeIcon = () => <Stroke><path d="M9.5 3h5L19 21H5z" /><path d="M6.2 16h11.6M12 16l6.5-10" /></Stroke>;
+
+const Solid = ({ d }: { d: string }) => (
+  <svg className="h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={d} /></svg>
+);
+export const PreviousIcon = () => <Solid d="M7 5h2v14H7zM20 5v14L10 12z" />;
+export const NextIcon = () => <Solid d="M15 5h2v14h-2zM4 5v14l10-7z" />;
+export const PlayIcon = () => <Solid d="M8 5v14l11-7z" />;
+export const PauseIcon = () => <Solid d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />;

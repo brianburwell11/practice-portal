@@ -17,7 +17,7 @@ interface LyricsState {
 export const useLyricsStore = create<LyricsState>((set) => ({
   lines: [],
   loaded: false,
-  // Phones: open unless this device turned it off.
+  // Phones: closed unless this device turned it on.
   mobileVisible: phonePanelOpen('lyrics'),
   setLyrics: (raw) =>
     set({

@@ -87,8 +87,10 @@ interface VisibleEntry {
  * transport, its first note on the reading point. As an `overlay` (the full
  * screen sheet music), a row floating over the bottom left of the page, with
  * no Export or minimize (there's no ribbon in there to bring it back from).
+ * `floating` is the phone's: an Add button in the corner over the page, the
+ * notes beside it, and neither extra either.
  */
-export function NotesLayer({ overlay = false }: { overlay?: boolean } = {}) {
+export function NotesLayer({ overlay = false, floating = false }: { overlay?: boolean; floating?: boolean } = {}) {
   // Everyone sees every note. Members add them and edit their own; Managers
   // and the Owner edit anyone's (useNotePermissions).
   const { canAdd, canEdit } = useNotePermissions();
@@ -119,7 +121,7 @@ export function NotesLayer({ overlay = false }: { overlay?: boolean } = {}) {
   // focused-lyric reading point (waveform.left + FOCUS_LEFT_NUDGE_PX).
   const [leftPadding, setLeftPadding] = useState<number | null>(null);
   useEffect(() => {
-    if (overlay) return;
+    if (overlay || floating) return;
     const measure = () => {
       const edge = focusEdgeLeft();
       if (edge === null) return;
@@ -135,7 +137,7 @@ export function NotesLayer({ overlay = false }: { overlay?: boolean } = {}) {
       ro.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [overlay]);
+  }, [overlay, floating]);
 
   const selectedSong = useSongStore((s) => s.selectedSong);
   const minimized = usePanelMinimizeStore((s) =>
@@ -143,7 +145,7 @@ export function NotesLayer({ overlay = false }: { overlay?: boolean } = {}) {
   );
   const minimizePanel = usePanelMinimizeStore((s) => s.minimizePanel);
 
-  if (minimized && !overlay) return null;
+  if (minimized && !overlay && !floating) return null;
 
   const handleAdd = () => {
     if (!useNotesStore.getState().loaded) return;
@@ -166,6 +168,33 @@ export function NotesLayer({ overlay = false }: { overlay?: boolean } = {}) {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
+
+  if (floating) {
+    return (
+      // Taps between the notes go through to the page.
+      <div className="theme-default pointer-events-none absolute inset-x-4 bottom-4 z-20 flex items-end justify-end gap-3">
+        <div className="flex max-h-[50dvh] min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
+          {visible.map((entry) => (
+            <div key={entry.note.id} className="pointer-events-auto shrink-0">
+              <Sticky note={entry.note} isDirty={entry.isDirty} editable={entry.editable} theme={THEME} actions={actions} />
+            </div>
+          ))}
+        </div>
+        {canAdd && (
+          <button
+            type="button"
+            onClick={handleAdd}
+            disabled={!loaded}
+            aria-label="Add a note"
+            className="pointer-events-auto flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-gray-900 shadow-[0_4px_14px_rgb(0_0_0/0.3)] transition-transform active:scale-95 disabled:opacity-60"
+            style={{ backgroundColor: THEME.bg }}
+          >
+            <PencilNoteIcon className="h-6 w-6" />
+          </button>
+        )}
+      </div>
+    );
+  }
 
   if (overlay) {
     return (
@@ -255,6 +284,15 @@ function ExportButton({ onClick, disabled }: { onClick: () => void; disabled: bo
   );
 }
 
+function PencilNoteIcon({ className }: { className: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" />
+      <path d="m18.5 2.5 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+    </svg>
+  );
+}
+
 function AddNoteButton({
   onClick,
   disabled,
@@ -284,18 +322,7 @@ function AddNoteButton({
       className={`w-10 h-10 rounded-lg flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed transition hover:brightness-110 shrink-0 shadow-md ${inline ? '' : 'md:-ml-12'} ${iconClass}`}
       style={{ backgroundColor: bg }}
     >
-      <svg
-        className="w-5 h-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" />
-        <path d="m18.5 2.5 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-      </svg>
+      <PencilNoteIcon className="w-5 h-5" />
     </button>
   );
 }

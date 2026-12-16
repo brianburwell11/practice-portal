@@ -11,7 +11,9 @@ import {
   buildAccentScale,
   contrastHex,
   parseHex,
+  dockTheme,
   relativeLuminance,
+  rgbToOklab,
 } from './bandTheme';
 
 const CASES: [string, string][] = [
@@ -204,6 +206,58 @@ describe("the portal's own palette in palette.css", () => {
     const color = await read();
     for (const fill of ['blue-500', 'blue-600', 'blue-700']) {
       expect(contrastHex('#ffffff', color(fill)), fill).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe('dockTheme', () => {
+  const ACCENT_CASES = ['#1d4fb8', '#e8c000', '#97000c', '#808080', '#ffffff', '#000000'];
+  for (const [label, bg] of [...CASES, ['orange', '#fcaa6e'] as [string, string]]) {
+    for (const accent of ACCENT_CASES) {
+      it(`${label} with ${accent}: text and controls read on the dock`, () => {
+        const vars = dockTheme({ background: bg, accent });
+        const under = vars['--band-bg'];
+        expect(contrastHex(vars['--band-ink'], under)).toBeGreaterThanOrEqual(INK_MIN - 0.01);
+        expect(contrastHex(vars['--color-gray-400'], under)).toBeGreaterThanOrEqual(4.49);
+        expect(contrastHex(vars['--band-ink'], vars['--color-gray-700'])).toBeGreaterThanOrEqual(4.5);
+        expect(contrastHex(vars['--color-gray-400'], vars['--color-gray-800'])).toBeGreaterThanOrEqual(4);
+        expect(contrastHex(vars['--color-blue-500'], under)).toBeGreaterThanOrEqual(2.99);
+        expect(contrastHex(vars['--color-red-400'] ?? '#ff6467', under)).toBeGreaterThanOrEqual(4.4);
+      });
+    }
+  }
+
+  it('keeps the dock dark and apart from the page', () => {
+    for (const [, bg] of CASES) {
+      const dock = dockTheme({ background: bg });
+      expect(relativeLuminance(parseHex(dock['--band-bg'])!)).toBeLessThan(0.05);
+      expect(contrastHex(dock['--band-bg'], bg)).toBeGreaterThan(1.05);
+    }
+  });
+
+  it('gives bands with different colors different docks', () => {
+    const dock = (background: string, accent: string) => rgbToOklab(parseHex(dockTheme({ background, accent })['--band-bg'])!);
+    const docks = [
+      dock('#e79924', '#97000c'), // orange page
+      dock('#1b5fd0', '#e8c000'), // blue page
+      dock('#1f7a3d', '#e8c000'), // green page
+      dock('#ffffff', '#97000c'), // white page, red accent
+      dock('#000000', '#8c31d1'), // black page, purple accent
+    ];
+    docks.forEach((a, i) => docks.slice(i + 1).forEach((b) => {
+      expect(Math.hypot(a[1] - b[1], a[2] - b[2])).toBeGreaterThan(0.04);
+    }));
+  });
+
+  it('plays in the page color when the accent is lost on the dock', () => {
+    expect(dockTheme({ background: '#fcaa6e', accent: '#1d4fb8' })['--color-blue-500']).toBe('#fcaa6e');
+  });
+
+  it('keeps the playing row readable', () => {
+    for (const [, bg] of CASES) {
+      const { vars, ink } = bandTheme({ background: bg })!;
+      expect(contrastHex(ink, vars['--band-raised'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastHex(vars['--color-gray-400'], vars['--band-raised'])).toBeGreaterThanOrEqual(4);
     }
   });
 });

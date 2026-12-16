@@ -1,3 +1,4 @@
+import type { GuestAccess } from '../store/sessionStore';
 import { toast } from '../store/dialogStore';
 
 /**
@@ -21,4 +22,9 @@ export async function copyGuestLink(bandId: string, setlistSlug: string): Promis
   } catch (err) {
     toast(`Couldn’t copy the guest link: ${(err as Error).message}`, 'error');
   }
+}
+
+/** When a guest link runs out, as "Dec 20". Undefined when it doesn't. */
+export function guestUntil(guest: GuestAccess | null): string | undefined {
+  return guest?.expiresAt ? new Date(guest.expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : undefined;
 }

@@ -132,7 +132,8 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const sizeRef = useRef({ width: 0, height: 0 });
-  const [canvasReady, setCanvasReady] = useState(false);
+  // Goes up whenever a canvas is resized, which wipes it, so it's drawn again.
+  const [canvasSize, setCanvasSize] = useState(0);
 
   // Overview canvas refs
   const overviewCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -1134,7 +1135,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
       canvas.width = width * dpr;
       canvas.height = height * dpr;
       sizeRef.current = { width, height };
-      setCanvasReady(true);
+      setCanvasSize((n) => n + 1);
     });
 
     observer.observe(container);
@@ -1156,6 +1157,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
       canvas.width = width * dpr;
       canvas.height = height * dpr;
       overviewSizeRef.current = { width, height };
+      setCanvasSize((n) => n + 1);
     });
 
     observer.observe(container);
@@ -1545,7 +1547,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
       ctx.fillStyle = colors.ink;
       ctx.fillRect(Math.round(playheadX) - 1, 0, 2, height);
     }
-  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, position, duration, selectedSong, hoveredTime, viewStart, effectiveViewDuration, secondsToPixel, drawMarkers, loopA, loopB, loopEnabled, canvasReady, loopSelectTick, markerEditorOpen, markerRange]);
+  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, position, duration, selectedSong, hoveredTime, viewStart, effectiveViewDuration, secondsToPixel, drawMarkers, loopA, loopB, loopEnabled, canvasSize, loopSelectTick, markerEditorOpen, markerRange]);
 
   // Draw overview canvas (full song, only when zoomed)
   useEffect(() => {
@@ -1626,7 +1628,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
     const phx = (position / duration) * width;
     ctx.fillStyle = colors.ink;
     ctx.fillRect(Math.round(phx) - 0.5, 0, 1.5, height);
-  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, position, duration, selectedSong, isZoomed, viewStart, effectiveViewDuration, loopA, loopB, loopEnabled]);
+  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, position, duration, selectedSong, isZoomed, viewStart, effectiveViewDuration, loopA, loopB, loopEnabled, canvasSize]);
 
   // Overview strip: drag the view box to slide the main waveform. Grab
   // the box anywhere and it keeps that grip; press outside it and the box

@@ -4,22 +4,22 @@ import { useLongPress } from '../../hooks/useLongPress';
 import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
 import { formatTime } from '../../utils/formatTime';
+import { LoopIcon, PauseIcon, PlayIcon } from '../phone/icons';
 
-/** Sizing for every button in the phone transport row, so however many a
- *  song has, they share one row (48px each when there's room). */
-export const PHONE_ROW_BUTTON = 'flex-1 min-w-0 max-w-12 aspect-square';
+/** The phone dock's buttons: they share the row, 44px each when there's room. */
+export const DOCK_BUTTON = 'flex h-11 min-w-0 max-w-11 flex-1 items-center justify-center rounded-full transition-colors disabled:opacity-40';
 
-export type TransportButtonSize = 'sm' | 'md' | 'lg' | 'fluid';
+export type TransportButtonSize = 'sm' | 'md' | 'lg' | 'dock';
+
+const BASE = 'flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 
 const SIZE: Record<TransportButtonSize, string> = {
-  sm: 'w-9 h-9 text-base',
-  md: 'w-10 h-10 text-lg tab:w-14 tab:h-14 tab:text-2xl',
-  lg: 'w-12 h-12 text-lg',
-  /** Phone button row: share the row evenly, square, up to the `lg` size. */
-  fluid: PHONE_ROW_BUTTON + ' text-lg',
+  sm: `${BASE} rounded-lg w-9 h-9 text-base`,
+  md: `${BASE} rounded-lg w-10 h-10 text-lg tab:w-14 tab:h-14 tab:text-2xl`,
+  lg: `${BASE} rounded-lg w-12 h-12 text-lg`,
+  /** The phone's docked player: round, with drawn icons. */
+  dock: DOCK_BUTTON,
 };
-
-const BASE = 'rounded-lg flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 
 /** Stop: back to the start. */
 export function StopButton({ size = 'md' }: { size?: TransportButtonSize }) {
@@ -27,7 +27,7 @@ export function StopButton({ size = 'md' }: { size?: TransportButtonSize }) {
   const disabled = !useSongStore((s) => s.selectedSong);
   return (
     <button
-      className={`${BASE} ${SIZE[size]} bg-gray-700 hover:bg-gray-600`}
+      className={`${SIZE[size]} bg-gray-700 hover:bg-gray-600`}
       disabled={disabled}
       onClick={() => engine.stop()}
       data-help="Back to the start"
@@ -51,7 +51,9 @@ export function PlayPauseButton({ size = 'md', longPressStops = false }: { size?
   const hint = longPressStops ? ' (long-press to stop)' : '';
   return (
     <button
-      className={`${BASE} ${SIZE[size]} bg-blue-600 hover:bg-blue-500 text-accent-ink`}
+      className={size === 'dock'
+        ? `${BASE} h-14 w-14 shrink-0 rounded-full bg-blue-500 text-on-accent active:brightness-90`
+        : `${SIZE[size]} bg-blue-600 hover:bg-blue-500 text-accent-ink`}
       disabled={disabled}
       {...handlers}
       data-help={longPressStops ? 'Play, hold to stop' : 'Play or pause {Space}'}
@@ -60,7 +62,7 @@ export function PlayPauseButton({ size = 'md', longPressStops = false }: { size?
       title={(playing ? 'Pause' : 'Play') + hint}
       aria-label={playing ? 'Pause' : 'Play'}
     >
-      {playing ? '❙❙' : '▶'}
+      {size === 'dock' ? (playing ? <PauseIcon /> : <PlayIcon />) : playing ? '❙❙' : '▶'}
     </button>
   );
 }
@@ -98,11 +100,11 @@ export function LoopButton({ size = 'md', verb = 'Click' }: { size?: TransportBu
       : 'bg-yellow-500/40 hover:bg-yellow-500/50 text-yellow-200'
     : loopA !== null
       ? 'bg-yellow-600 hover:bg-yellow-500 text-white'
-      : 'bg-gray-700 hover:bg-gray-600 text-gray-300';
+      : size === 'dock' ? 'active:bg-gray-700' : 'bg-gray-700 hover:bg-gray-600 text-gray-300';
 
   return (
     <button
-      className={`${BASE} ${SIZE[size]} ${color}`}
+      className={`${SIZE[size]} ${color}`}
       disabled={disabled}
       {...handlers}
       data-help={verb === 'Tap' ? 'Tap to set loop in/loop out. Hold to clear.' : 'Click to set loop in/loop out. {Shift} + click to clear.'}
@@ -112,7 +114,7 @@ export function LoopButton({ size = 'md', verb = 'Click' }: { size?: TransportBu
       aria-label={label}
       aria-pressed={loopA !== null && loopB !== null ? loopEnabled : undefined}
     >
-      &#x21BB;
+      {size === 'dock' ? <LoopIcon /> : <>&#x21BB;</>}
     </button>
   );
 }

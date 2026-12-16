@@ -109,7 +109,7 @@ export default function PlansAndBilling() {
 
       <HelpSection title="Choosing a plan">
         <Steps>
-          <li>Open the <Ui>Band</Ui> menu and choose <Ui>Plan &amp; billing</Ui>. Only the Owner sees it.</li>
+          <li>Open the <Ui>Band</Ui> menu (on a phone, the menu button) and choose <Ui>Plan &amp; billing</Ui>. Only the Owner sees it.</li>
           <li>Check the price for the music your band keeps now.</li>
           <li>
             Read the sentence that says what you’ll pay and when it renews, and tick it. Tick that you’re 18 or older.

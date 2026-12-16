@@ -36,7 +36,10 @@ export default function Setlists() {
 
       <HelpSection title="Making a setlist">
         <Steps>
-          <li>Open the <Ui>Setlist</Ui> menu and choose <Ui>New setlist</Ui>.</li>
+          <li>
+            Open the <Ui>Setlist</Ui> menu and choose <Ui>New setlist</Ui>. On a phone, tap the title above the songs to
+            find it.
+          </li>
           <li>
             Give it a <Ui>Setlist name</Ui>, like Friday Night Gig. Its link is made from the name, and you can change it.
           </li>

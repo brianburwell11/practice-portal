@@ -1,10 +1,12 @@
 /**
- * Which panels a phone shows: chords, lyrics and the mixer start open, and
- * whatever the listener turns on or off is remembered on this device.
+ * What a phone shows above its player: the song list, or the lyrics and
+ * chords in its place once the listener turns either on. Their choice is
+ * remembered on this device.
  */
-export type PhonePanel = 'chords' | 'lyrics' | 'mixer';
+export type PhonePanel = 'chords' | 'lyrics';
 
-const KEY = 'practice-portal.phonePanels';
+// `.phonePanels` held the older layout's choices, where both started open.
+const KEY = 'practice-portal.phoneReading';
 
 function readAll(): Partial<Record<PhonePanel, boolean>> {
   try {
@@ -16,11 +18,11 @@ function readAll(): Partial<Record<PhonePanel, boolean>> {
   }
 }
 
-/** Open unless this device has said otherwise. */
+/** Closed unless this device has turned it on. */
 export function phonePanelOpen(panel: PhonePanel): boolean {
-  if (typeof window === 'undefined') return true;
+  if (typeof window === 'undefined') return false;
   const v = readAll()[panel];
-  return typeof v === 'boolean' ? v : true;
+  return v === true;
 }
 
 export function rememberPhonePanel(panel: PhonePanel, open: boolean): void {

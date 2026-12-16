@@ -165,6 +165,28 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
   );
 }
 
+/** The chart on its own, scrolling with the song: the phone's chords view. */
+export function ChordChartPane({ chords, className }: { chords: ChordEvent[]; className: string }) {
+  const song = useSongStore((s) => s.selectedSong);
+  const fold = useChordsStore((s) => s.fold);
+  const items = useMemo(
+    () => buildChart(chords, song?.tapMap, song?.timeSignatureMap),
+    [chords, song?.tapMap, song?.timeSignatureMap],
+  );
+  const folded = useMemo(() => foldChart(items, fold), [items, fold]);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const { follow, resume } = useFollow(scrollRef);
+  return (
+    <div
+      ref={scrollRef}
+      className={className}
+      onClickCapture={(e) => { if ((e.target as HTMLElement).closest('[data-chart-bar]')) resume(); }}
+    >
+      <ChordChart items={items} folded={folded} fold={fold} follow={follow} />
+    </div>
+  );
+}
+
 /** Escape closes (unless typing), and focus stays inside while open. */
 function useDialogKeys(ref: React.RefObject<HTMLDivElement | null>, onClose: () => void) {
   useEffect(() => {
