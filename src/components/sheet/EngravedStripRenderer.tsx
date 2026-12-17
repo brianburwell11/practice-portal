@@ -14,7 +14,7 @@ const FIRST_BEAT_LEAD_IN = 0.08;
 export interface PartInfo {
   /** MusicXML part id (e.g. "P1"); saved hidden parts use it. */
   id: string;
-  /** Instrument name. */
+  /** The part's name, as on its staff ("Trumpet 1"), else its instrument's. */
   name: string;
   /** 0-based index in the score's instrument list. */
   index: number;

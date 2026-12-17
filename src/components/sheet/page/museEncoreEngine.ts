@@ -23,6 +23,7 @@ import type { MasterScore } from 'muse-encore';
 import { zipSync } from 'fflate';
 import { extractEntries, isZip, scoreBytesToXml, UnsafeArchiveError } from '../../../utils/safeUnzip';
 import { splitMultiMeasureRests } from './multiMeasureRests';
+import { partDisplayName } from './partName';
 import { clampTranspose, MAX_TRANSPOSE, transposedKey } from '../transpose';
 
 export type ScoreSource =
@@ -544,9 +545,9 @@ export class ScoreEngine {
       && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
   }
 
-  /** The score's instruments. `hiddenInSource`: the score file itself hides it. */
+  /** The score's parts, by the names on their staves. `hiddenInSource`: the score file itself hides it. */
   parts(): { name: string; hiddenInSource: boolean }[] {
-    return this.score.parts().map((p, i) => ({ name: p.partName(), hiddenInSource: this.sourceHidden.has(i) }));
+    return this.score.parts().map((p, i) => ({ name: partDisplayName(p.longName(), p.partName()), hiddenInSource: this.sourceHidden.has(i) }));
   }
 
   /** Hides the parts at these indices (instrument order), shows the rest, and lays out again. */

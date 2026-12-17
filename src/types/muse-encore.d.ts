@@ -28,7 +28,10 @@ declare module 'muse-encore' {
   }
 
   export interface MuseEncorePart {
+    /** The instrument's track name ("Trumpet in B♭"), shared by parts of one instrument. */
     partName(): string;
+    /** The name written on the part's staves ("Trumpet 1"), in MuseScore's text markup. */
+    longName(): string;
     show(): boolean;
     setShow(val: boolean): void;
     staves(): readonly MuseEncoreStaff[];
