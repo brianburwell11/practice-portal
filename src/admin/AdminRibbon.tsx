@@ -428,14 +428,14 @@ function DesktopRibbon({ menus }: { menus: Menu[] }) {
 }
 
 function DesktopItem({ entry, onDone }: { entry: Entry; onDone: () => void }) {
-  const row = 'w-full h-8 px-3 flex items-center justify-between gap-6 text-left text-[13px] whitespace-nowrap focus:outline-none';
+  const row = 'w-full h-8 px-3 flex items-center gap-2.5 text-left text-[13px] whitespace-nowrap focus:outline-none';
   const active = 'hover:[background-color:var(--pressed)] focus:[background-color:var(--pressed)]';
   const style = { '--pressed': PRESSED } as CSSProperties;
   if (entry.kind === 'link') {
     return (
       <a role="menuitem" tabIndex={-1} href={safeHref(entry.url)} target="_blank" rel="noopener noreferrer" onClick={onDone} className={`${row} ${active}`} style={style}>
+        <span className="w-5 flex shrink-0 justify-center"><ExternalIcon /></span>
         <span className="truncate max-w-[18rem]">{entry.label}</span>
-        <span className="w-5 flex justify-center"><ExternalIcon /></span>
         <span className="sr-only">(opens in a new tab)</span>
       </a>
     );
@@ -449,8 +449,8 @@ function DesktopItem({ entry, onDone }: { entry: Entry; onDone: () => void }) {
       className={`${row} ${entry.enabled ? active : 'cursor-default'} ${entry.danger ? 'font-medium' : ''}`}
       style={entry.enabled ? style : { color: MUTED }}
     >
+      <span className="w-5 -my-1 flex shrink-0 justify-center">{entry.danger ? <TrashIcon /> : entry.icon}</span>
       <span>{entry.label}</span>
-      <span className="w-5 -my-1 flex justify-center">{entry.danger ? <TrashIcon /> : entry.icon}</span>
     </button>
   );
 }
