@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useOnboardingStore } from '../../onboarding/onboardingStore';
+import { PhonePanelContext, usePhonePanelStore } from '../../store/phonePanelStore';
 import { SheetHandle } from './SheetHandle';
 import { useLeaving } from './useLeaving';
 
@@ -35,6 +37,10 @@ const LOOK = {
  * A phone menu over the dimmed page: it slides in, holds the focus, and
  * closes on a tap outside, Escape, or (from the bottom) a drag on its handle.
  * It opens over the band's page, so it wears the portal's colors, not the band's.
+ *
+ * Under the tour, which opens sheets to show what's in them, the tour's card
+ * keeps the focus and a tap outside leaves the sheet be. Inside a
+ * `PhonePanelContext`, it slides away when that panel is dismissed.
  */
 export function Sheet({ label, onClose, from = 'bottom', fill = false, children }: Props) {
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -50,10 +56,14 @@ export function Sheet({ label, onClose, from = 'bottom', fill = false, children 
     setRefocus(takeBack);
     leave();
   };
+  const touring = useOnboardingStore((s) => s.tourOpen);
+  const panel = useContext(PhonePanelContext);
+  const dismissed = usePhonePanelStore((s) => !!panel && s.dismissing[panel]);
+  useEffect(() => { if (dismissed) leave(); }, [dismissed, leave]);
 
   useEffect(() => {
     openedFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    panelRef.current?.focus();
+    if (!useOnboardingStore.getState().tourOpen) panelRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       const panel = panelRef.current;
       // A dialog opened over it has the keyboard.
@@ -79,12 +89,12 @@ export function Sheet({ label, onClose, from = 'bottom', fill = false, children 
     <div
       ref={backdropRef}
       className={`fixed inset-0 z-50 flex bg-black/55 ${look.place} ${leaving ? 'animate-backdrop-out pointer-events-none' : 'animate-backdrop-in'}`}
-      onClick={() => close()}
+      onClick={() => { if (!touring) close(); }}
     >
       <div
         ref={panelRef}
         role="dialog"
-        aria-modal="true"
+        aria-modal={!touring}
         aria-label={label}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
@@ -93,7 +103,8 @@ export function Sheet({ label, onClose, from = 'bottom', fill = false, children 
       >
         {from === 'bottom' && <SheetHandle sheetRef={panelRef} onClose={() => close()} />}
         <div className={`flex min-h-0 flex-1 flex-col ${fill ? '' : 'overflow-y-auto overscroll-contain px-3'}`}>
-          {children(close)}
+          {/* A sheet opened from this one is its own panel, not this one. */}
+          <PhonePanelContext.Provider value={null}>{children(close)}</PhonePanelContext.Provider>
         </div>
       </div>
     </div>,

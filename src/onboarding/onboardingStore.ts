@@ -37,7 +37,7 @@ export const useOnboardingStore = create<OnboardingState>((set) => ({
 }));
 
 /** Bump to show the tour again to everyone (after it changes a lot). */
-const TOUR_VERSION = 1;
+const TOUR_VERSION = 2;
 const tourKey = (person: string) => `practice-portal.tour.v${TOUR_VERSION}:${person}`;
 
 /** Whether `person` (a user id, or `device` when signed out) has had the tour on this device. */

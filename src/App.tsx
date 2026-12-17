@@ -55,6 +55,7 @@ import { editorSwap } from './utils/editorSwap';
 import type { NewScore } from './admin/ScoreStartPanel';
 import { LockedSongsNotice } from './components/billing/LockedSongsNotice';
 import { NewSongStepsLayer } from './onboarding/NewSongSteps';
+import { PhonePanelContext, usePhonePanelStore } from './store/phonePanelStore';
 
 
 const SetlistModal = lazy(() => import('./admin/SetlistModal').then((m) => ({ default: m.SetlistModal })));
@@ -164,12 +165,14 @@ export default function App() {
   const phoneHome = !isDesktop && !editorFocus && !showEditBandModal;
   /** The beat map, lyrics and chords editors fill a phone, with their own top row and player. */
   const phoneEditor = !isDesktop && (markerEditorOpen || lyricsEditorOpen || chordsEditorOpen) && !!selectedSong;
-  const [mixerOpen, setMixerOpen] = useState(false);
-  const [speedOpen, setSpeedOpen] = useState(false);
-  const closeSpeed = useCallback(() => setSpeedOpen(false), []);
+  // In a store, so the tour can open each of these to show it.
+  const mixerOpen = usePhonePanelStore((s) => s.open.mixer);
+  const speedOpen = usePhonePanelStore((s) => s.open.speed);
+  const songsOpen = usePhonePanelStore((s) => s.open.songs);
+  const { show: showPanel, hide: hidePanel, toggle: togglePanel } = usePhonePanelStore.getState();
+  const closeSpeed = useCallback(() => usePhonePanelStore.getState().hide('speed'), []);
   const { reading } = usePhoneReading();
-  const [songsOpen, setSongsOpen] = useState(false);
-  const openSongs = reading ? () => setSongsOpen(true) : undefined;
+  const openSongs = reading ? () => showPanel('songs') : undefined;
   const [showMembersModal, setShowMembersModal] = useState(false);
   // Anything to manage here? Decides whether a Member sees the admin ribbon
   // at all (they don't — their screen is the public one). UX only.
@@ -375,17 +378,23 @@ export default function App() {
               onInvite={() => setShowMembersModal(true)}
             />
             {songsOpen && (
-              <PhoneSongs
-                reading={reading}
-                onClose={() => setSongsOpen(false)}
-                setlistMenu={phoneMenu('setlist')}
-                onAddSong={adminProps.onAddSong}
-                onEditSetlist={adminProps.onEditSetlist}
-                onAddSetlist={adminProps.onAddSetlist}
-                onManageSetlists={adminProps.onViewAllSetlists}
-              />
+              <PhonePanelContext.Provider value="songs">
+                <PhoneSongs
+                  reading={reading}
+                  onClose={() => hidePanel('songs')}
+                  setlistMenu={phoneMenu('setlist')}
+                  onAddSong={adminProps.onAddSong}
+                  onEditSetlist={adminProps.onEditSetlist}
+                  onAddSetlist={adminProps.onAddSetlist}
+                  onManageSetlists={adminProps.onViewAllSetlists}
+                />
+              </PhonePanelContext.Provider>
             )}
-            {mixerOpen && <PhoneMixer onClose={() => setMixerOpen(false)} />}
+            {mixerOpen && (
+              <PhonePanelContext.Provider value="mixer">
+                <PhoneMixer onClose={() => hidePanel('mixer')} />
+              </PhonePanelContext.Provider>
+            )}
             <PhoneSpeed open={speedOpen} onClose={closeSpeed} />
           </>
         ) : phoneEditor ? (
@@ -458,8 +467,8 @@ export default function App() {
           <PhoneDock
             songMenu={phoneMenu('song')}
             speedOpen={speedOpen}
-            onSpeed={() => setSpeedOpen((v) => !v)}
-            onMixer={() => { setSpeedOpen(false); setMixerOpen(true); }}
+            onSpeed={() => togglePanel('speed')}
+            onMixer={() => { hidePanel('speed'); showPanel('mixer'); }}
             onSongs={openSongs}
           />
         )}

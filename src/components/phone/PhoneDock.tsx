@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Menu } from '../../admin/AdminRibbon';
 import { useSongArrival } from '../../hooks/useSongArrival';
 import { useTransportKeys } from '../../hooks/useTransportKeys';
@@ -7,6 +7,7 @@ import { CurrentSongOfflineToggle } from '../../offline/OfflineToggle';
 import { useChordsStore } from '../../store/chordsStore';
 import { useLyricsStore } from '../../store/lyricsStore';
 import { usePanelMinimizeStore } from '../../store/panelMinimizeStore';
+import { PhonePanelContext, usePhonePanelStore } from '../../store/phonePanelStore';
 import { useSheetMusicStore } from '../../store/sheetMusicStore';
 import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
@@ -43,7 +44,10 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs }: {
   const song = useSongStore((s) => s.selectedSong);
   const tempoRatio = useTransportStore((s) => s.tempoRatio);
   const { prevSong, nextSong, goPrev, goNext } = useSongStepper();
-  const [jumpOpen, setJumpOpen] = useState(false);
+  const jumpOpen = usePhonePanelStore((s) => s.open.jump);
+  const { show, hide } = usePhonePanelStore.getState();
+  // Opened from here, so it goes with the dock.
+  useEffect(() => () => usePhonePanelStore.getState().hide('jump'), []);
 
   return (
     <Dock label="Player" trayOpen={speedOpen}>
@@ -51,7 +55,7 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs }: {
       <div data-tour="waveform" className="[@media(max-height:480px)]:hidden"><SongWaveform {...arrival} /></div>
       <TitleRow songMenu={songMenu} onSongs={onSongs} />
       <div className="mt-1 flex items-center justify-between">
-        <button type="button" onClick={() => setJumpOpen(true)} disabled={!song} aria-label="Jump to a spot" aria-haspopup="dialog" data-tour="phone-position" className={`${DOCK_BUTTON} ${off}`}>
+        <button type="button" onClick={() => show('jump')} disabled={!song} aria-label="Jump to a spot" aria-haspopup="dialog" data-tour="phone-position" className={`${DOCK_BUTTON} ${off}`}>
           <BookmarkIcon />
         </button>
         <LoopButton size="dock" verb="Tap" />
@@ -78,7 +82,11 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs }: {
           <MixerIcon />
         </button>
       </div>
-      {jumpOpen && song && <JumpSheet onClose={() => setJumpOpen(false)} />}
+      {jumpOpen && song && (
+        <PhonePanelContext.Provider value="jump">
+          <JumpSheet onClose={() => hide('jump')} />
+        </PhonePanelContext.Provider>
+      )}
     </Dock>
   );
 }

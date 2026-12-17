@@ -25,7 +25,7 @@ export function PhoneDrawer({ bandMenu, onHomeScreen, onClose }: { bandMenu?: Me
       onClose={onClose}
       top={(close) => <BandRows bandMenu={bandMenu} close={close} />}
       help={(close) => (
-        <button type="button" onClick={() => { close(); toggleLabels(); }} className={SHEET_ROW}>
+        <button type="button" onClick={() => { close(); toggleLabels(); }} data-tour="phone-help" className={SHEET_ROW}>
           <HelpCircleIcon />
           Help
         </button>

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Menu } from '../../admin/AdminRibbon';
 import { SyncStatus } from '../../offline/SyncStatus';
 import { NewSongPill } from '../../onboarding/NewSongSteps';
 import { SetupPill } from '../../onboarding/SetupPill';
+import { PhonePanelContext, usePhonePanelStore } from '../../store/phonePanelStore';
 import { SignInError } from '../account/AccountMenu';
 import { BandMarks } from '../BandHeader';
 import { HomeScreenGuide } from '../HomeScreen';
@@ -15,13 +16,16 @@ export function PhoneHeader({ bandMenu, onSongs }: {
   /** Opens the song list over the lyrics or chords. Left out while the list itself is showing. */
   onSongs?: () => void;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const menuOpen = usePhonePanelStore((s) => s.open.menu);
+  const { show, hide } = usePhonePanelStore.getState();
+  // Opened from here, so it goes with the header (an editor taking the page, say).
+  useEffect(() => () => usePhonePanelStore.getState().hide('menu'), []);
   const [homeScreenOpen, setHomeScreenOpen] = useState(false);
   return (
     <header className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-[max(0.875rem,env(safe-area-inset-top))]">
       <button
         type="button"
-        onClick={() => setMenuOpen(true)}
+        onClick={() => show('menu')}
         aria-label="Main menu"
         aria-haspopup="dialog"
         data-tour="phone-menu"
@@ -44,7 +48,11 @@ export function PhoneHeader({ bandMenu, onSongs }: {
         )}
       </div>
       <SignInError />
-      {menuOpen && <PhoneDrawer bandMenu={bandMenu} onHomeScreen={() => setHomeScreenOpen(true)} onClose={() => setMenuOpen(false)} />}
+      {menuOpen && (
+        <PhonePanelContext.Provider value="menu">
+          <PhoneDrawer bandMenu={bandMenu} onHomeScreen={() => setHomeScreenOpen(true)} onClose={() => hide('menu')} />
+        </PhonePanelContext.Provider>
+      )}
       {homeScreenOpen && <HomeScreenGuide onClose={() => setHomeScreenOpen(false)} />}
     </header>
   );

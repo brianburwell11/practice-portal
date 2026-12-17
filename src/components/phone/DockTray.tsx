@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useOnboardingStore } from '../../onboarding/onboardingStore';
 import { SheetHandle } from './SheetHandle';
 import { useLeaving } from './useLeaving';
 
@@ -21,6 +22,8 @@ function Tray({ open, onClose, label, children, onGone }: Props & { onGone: () =
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const { leaving, leave } = useLeaving(rootRef, onGone);
+  // Under the tour, which opens the tray to show it, a tap outside leaves it be.
+  const touring = useOnboardingStore((s) => s.tourOpen);
   useEffect(() => { if (!open) leave(); }, [open, leave]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -33,7 +36,7 @@ function Tray({ open, onClose, label, children, onGone }: Props & { onGone: () =
 
   return (
     <div ref={rootRef} className={`absolute inset-0 z-40 ${leaving ? 'pointer-events-none' : ''}`}>
-      <div className={`absolute inset-0 bg-black/55 ${leaving ? 'animate-backdrop-out' : 'animate-backdrop-in'}`} onClick={onClose} />
+      <div className={`absolute inset-0 bg-black/55 ${leaving ? 'animate-backdrop-out' : 'animate-backdrop-in'}`} onClick={touring ? undefined : onClose} />
       <section
         ref={panelRef}
         aria-label={label}
