@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { focusEdgeLeft } from '../../utils/focusEdge';
 import { useCan, useSessionStore } from '../../store/sessionStore';
 import { useNotePermissions } from '../../hooks/useNotePermissions';
@@ -16,6 +16,10 @@ import {
 import type { Note } from '../../audio/types';
 
 const FADE_IN_MS = 250;
+/** How long a chat-bubble note takes to arrive and to leave (keep in sync
+ *  with note-bubble-slot in index.css). */
+const BUBBLE_ENTER_MS = 380;
+const BUBBLE_EXIT_MS = 220;
 
 /** Pixels to nudge the first sticky right of the waveform's left edge so
  *  it lines up with the focused lyric. Keep in sync with the same
@@ -139,6 +143,8 @@ export function NotesLayer({ overlay = false, floating = false }: { overlay?: bo
     };
   }, [overlay, floating]);
 
+  const bubbles = usePresence(floating ? visible : [], BUBBLE_EXIT_MS);
+
   const selectedSong = useSongStore((s) => s.selectedSong);
   const minimized = usePanelMinimizeStore((s) =>
     s.items.some((x) => x.kind === 'panel' && x.id === 'notes'),
@@ -171,13 +177,19 @@ export function NotesLayer({ overlay = false, floating = false }: { overlay?: bo
 
   if (floating) {
     return (
-      // Taps between the notes go through to the page.
-      <div className="theme-default pointer-events-none absolute inset-x-4 bottom-4 z-20 flex items-end justify-end gap-3">
-        <div className="flex max-h-[50dvh] min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
-          {visible.map((entry) => (
-            <div key={entry.note.id} className="pointer-events-auto shrink-0">
-              <Sticky note={entry.note} isDirty={entry.isDirty} editable={entry.editable} theme={THEME} actions={actions} />
-            </div>
+      // Taps between the notes go through to the page. It hangs a little
+      // over the top of the player below, drawn over it (the dock is z-30)
+      // but under its speed tray (z-40) and the sheets (z-50).
+      <div className="theme-default pointer-events-none absolute inset-x-3 -bottom-2 z-[35] flex items-end justify-end gap-2.5">
+        {/* Room inside for the bubbles' shadows, given back outside, so
+            nothing pokes past the scroller and draws its scrollbars. */}
+        <div className="-mx-1 -mb-3 flex max-h-[50dvh] min-w-0 flex-1 flex-col overflow-y-auto px-1 pb-3">
+          {bubbles.map(({ entry, leaving }) => (
+            <BubbleSlot key={entry.note.id} leaving={leaving}>
+              <div className="pointer-events-auto w-fit">
+                <Sticky bubble note={entry.note} isDirty={entry.isDirty} editable={entry.editable} theme={THEME} actions={actions} />
+              </div>
+            </BubbleSlot>
           ))}
         </div>
         {canAdd && (
@@ -186,10 +198,10 @@ export function NotesLayer({ overlay = false, floating = false }: { overlay?: bo
             onClick={handleAdd}
             disabled={!loaded}
             aria-label="Add a note"
-            className="pointer-events-auto flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-gray-900 shadow-[0_4px_14px_rgb(0_0_0/0.3)] transition-transform active:scale-95 disabled:opacity-60"
+            className="pointer-events-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-gray-900 shadow-[0_4px_14px_rgb(0_0_0/0.3)] transition-transform active:scale-95 disabled:opacity-60"
             style={{ backgroundColor: THEME.bg }}
           >
-            <PencilNoteIcon className="h-6 w-6" />
+            <PencilNoteIcon className="h-5 w-5" />
           </button>
         )}
       </div>
@@ -327,15 +339,115 @@ function AddNoteButton({
   );
 }
 
+type Presence = 'enter' | 'exit' | undefined;
+
+/**
+ * The entries to draw, each marked as arriving, leaving or simply there.
+ * One that drops out of `entries` stays, marked to leave, for `exitMs`, so
+ * it can animate away; one that comes back meanwhile just returns. Kept in
+ * time order, so a leaving note holds its place among the rest.
+ */
+function usePresence(entries: VisibleEntry[], exitMs: number) {
+  const [leaving, setLeaving] = useState<Map<string, VisibleEntry>>(new Map());
+  const prev = useRef<Map<string, VisibleEntry>>(new Map());
+  const timers = useRef<Map<string, number>>(new Map());
+
+  // Before paint, so a note that just left is never missing for a frame.
+  useLayoutEffect(() => {
+    const now = new Map(entries.map((e) => [e.note.id, e]));
+    const gone = [...prev.current].filter(([id]) => !now.has(id));
+    const back = [...leaving.keys()].filter((id) => now.has(id));
+    prev.current = now;
+    if (gone.length === 0 && back.length === 0) return;
+    setLeaving((m) => {
+      const next = new Map(m);
+      for (const id of back) {
+        next.delete(id);
+        clearTimeout(timers.current.get(id));
+        timers.current.delete(id);
+      }
+      for (const [id, e] of gone) {
+        next.set(id, e);
+        timers.current.set(id, window.setTimeout(() => {
+          timers.current.delete(id);
+          setLeaving((cur) => { const n = new Map(cur); n.delete(id); return n; });
+        }, exitMs));
+      }
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries]);
+
+  useEffect(() => () => timers.current.forEach((t) => clearTimeout(t)), []);
+
+  const all: { entry: VisibleEntry; leaving: boolean }[] = [
+    ...entries.map((entry) => ({ entry, leaving: false })),
+    ...[...leaving.values()].filter((e) => !entries.some((x) => x.note.id === e.note.id)).map((entry) => ({ entry, leaving: true })),
+  ];
+  return all.sort((a, b) => a.entry.note.time - b.entry.note.time);
+}
+
+/**
+ * One bubble's place in the phone's stack. It arrives once, on mount or on
+ * coming back while leaving, and the arrival stays marked until it has
+ * played out: the playhead re-renders this many times a second, and
+ * dropping the mark early would cut the animation short.
+ */
+function BubbleSlot({ leaving, children }: { leaving: boolean; children: ReactNode }) {
+  // Called back while leaving (a loop wrapping, a seek), it's simply there
+  // again: replaying the arrival would first drop it to nothing.
+  const [arrived, setArrived] = useState(false);
+  const [wasLeaving, setWasLeaving] = useState(leaving);
+  if (leaving !== wasLeaving) {
+    setWasLeaving(leaving);
+    setArrived(!leaving);
+  }
+  const state: Presence = leaving ? 'exit' : arrived ? undefined : 'enter';
+
+  // The slot's height opens on arriving and closes on leaving, so the
+  // bubbles above glide instead of jumping. Measured, since a bubble is as
+  // tall as its words, and started from wherever an interrupted one had
+  // got to. Under Reduce Motion it just opens and closes.
+  const ref = useRef<HTMLDivElement>(null);
+  const anim = useRef<Animation | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const from = anim.current ? getComputedStyle(el).height : null;
+    anim.current?.cancel();
+    const open = `${el.offsetHeight}px`;
+    anim.current = leaving
+      ? el.animate({ height: [from ?? open, '0px'] }, { duration: BUBBLE_EXIT_MS, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' })
+      : el.animate({ height: [from ?? '0px', open] }, { duration: BUBBLE_ENTER_MS, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+  }, [leaving]);
+  useEffect(() => () => anim.current?.cancel(), []);
+
+  return (
+    <div
+      ref={ref}
+      data-state={state}
+      className="note-bubble-slot shrink-0"
+      onAnimationEnd={(e) => {
+        // The bubble's own animation (a fade alone under Reduce Motion), not its pulse.
+        if (!leaving && (e.animationName === 'note-bubble-in' || e.animationName === 'note-fade')) setArrived(true);
+      }}
+    >
+      <div>{children}</div>
+    </div>
+  );
+}
+
 interface StickyProps {
   note: Note;
   isDirty: boolean;
   editable: boolean;
   theme: StickyTheme;
   actions: NoteActions;
+  /** The phone's: a chat message, as wide as its words, instead of a sticky. */
+  bubble?: boolean;
 }
 
-function Sticky({ note, isDirty, editable, theme, actions }: StickyProps) {
+function Sticky({ note, isDirty, editable, theme, actions, bubble = false }: StickyProps) {
   // A draft is yours, so it shows your picture until the server says so.
   const me = useSessionStore((s) => s.user);
   const author = note.author ?? (isDraft(note.id) && me ? { id: me.id, name: me.name ?? me.email, avatarUrl: me.avatarUrl } : undefined);
@@ -345,6 +457,8 @@ function Sticky({ note, isDirty, editable, theme, actions }: StickyProps) {
   const [pulsing, setPulsing] = useState(false);
   const [editingTime, setEditingTime] = useState(false);
   const [timeInput, setTimeInput] = useState('');
+  // A bubble shows its words until you tap your own to change them.
+  const [editingText, setEditingText] = useState(false);
 
   const [entered, setEntered] = useState(false);
   useEffect(() => {
@@ -402,6 +516,7 @@ function Sticky({ note, isDirty, editable, theme, actions }: StickyProps) {
     setBusy('saving');
     try {
       await actions.saveNote(note.id);
+      setEditingText(false);
     } catch (err: any) {
       setError(err?.message ?? 'Save failed');
     } finally {
@@ -430,6 +545,114 @@ function Sticky({ note, isDirty, editable, theme, actions }: StickyProps) {
     const parsed = parseTimeInput(timeInput);
     if (parsed !== null && parsed !== note.time) actions.setTime(note.id, parsed);
   };
+
+  const timeLabel = editable && editingTime ? (
+    <input
+      type="text"
+      inputMode="numeric"
+      autoFocus
+      value={timeInput}
+      onChange={(e) => setTimeInput(e.target.value)}
+      onBlur={commitTimeEdit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commitTimeEdit(); }
+        if (e.key === 'Escape') { e.preventDefault(); setEditingTime(false); }
+      }}
+      className={`w-[6ch] border rounded px-1 outline-none font-mono text-[11px] ${theme.inputClass}`}
+    />
+  ) : editable ? (
+    <button type="button" onClick={startTimeEdit} title="Edit timestamp" className="cursor-text">
+      {formatTime(note.time)}
+    </button>
+  ) : (
+    <span>{formatTime(note.time)}</span>
+  );
+
+  if (bubble) {
+    const typing = editable && (isDirty || editingText);
+    return (
+      // Its slot in the stack animates it in and out (index.css, note-bubble-slot).
+      <div className="flex items-end gap-1.5">
+        {/* Who wrote it, beside the bubble as in a chat. */}
+        {author && (
+          <span title={author.name} aria-label={`Note by ${author.name}`} className="mb-0.5 shrink-0 rounded-full ring-1 ring-black/20">
+            <Avatar name={author.name} url={author.avatarUrl} size={24} />
+          </span>
+        )}
+        <div
+          className={`flex min-w-0 flex-col rounded-[20px] rounded-bl-md px-3.5 pb-1.5 pt-2 shadow-[0_2px_10px_rgb(0_0_0/0.25)] ${theme.textClass} ${
+            typing ? 'w-[16rem] max-w-[calc(100vw-6rem)]' : 'w-fit max-w-[16rem]'
+          }`}
+          style={{
+            backgroundColor: theme.bg,
+            animation: pulsing ? 'note-pulse 600ms ease-out' : undefined,
+            '--pulse-rgb': theme.pulseRgb,
+          } as CSSProperties}
+        >
+          {typing ? (
+            <textarea
+              ref={textareaRef}
+              autoFocus={editingText}
+              value={note.text}
+              onChange={(e) => actions.setText(note.id, e.target.value)}
+              onBlur={() => { if (!isDirty) setEditingText(false); }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  if (isDirty && !busy) handleSave();
+                }
+              }}
+              placeholder="Note…"
+              aria-label="Note"
+              rows={2}
+              maxLength={60}
+              className={`resize-none bg-transparent text-[15px] leading-snug outline-none ${theme.textClass} ${theme.placeholderClass}`}
+            />
+          ) : editable ? (
+            <button
+              type="button"
+              onClick={() => setEditingText(true)}
+              aria-label="Edit note"
+              className="whitespace-pre-wrap break-words text-left text-[15px] leading-snug"
+            >
+              {note.text}
+            </button>
+          ) : (
+            <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">{note.text}</p>
+          )}
+          <div className={`mt-0.5 flex items-center justify-end gap-2 font-mono text-[11px] ${theme.mutedTextClass}`}>
+            {editable && error ? (
+              <span className={`mr-auto truncate font-sans ${theme.errorTextClass}`}>{error}</span>
+            ) : typing && isDirty ? (
+              <span className="mr-auto font-sans">Unsaved</span>
+            ) : null}
+            {timeLabel}
+            {editable && (
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={!!busy}
+                aria-label="Delete note"
+                className={`-my-1 px-1 text-base leading-none disabled:opacity-40 ${theme.deleteButtonClass}`}
+              >
+                &times;
+              </button>
+            )}
+            {typing && isDirty && (
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={!!busy}
+                className={`rounded-full px-2.5 py-0.5 font-sans text-xs disabled:opacity-50 ${theme.saveButtonClass}`}
+              >
+                {busy === 'saving' ? 'Saving…' : 'Save'}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

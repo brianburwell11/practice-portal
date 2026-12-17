@@ -362,6 +362,33 @@ body {
   100% { transform: scale(1);     box-shadow: 0 0 0 0 rgba(var(--pulse-rgb, 255, 224, 102), 0); }
 }
 
+/* The phone's chat-bubble notes. Each sits on its slot's floor; the slot's
+   height opens and closes (BubbleSlot, in NotesLayer, measures and animates
+   it) so the bubbles above glide rather than jump, while the bubble grows
+   out of its tail corner, the bottom left by the writer's picture. Leaving
+   runs it back, quicker. The slot clips only while it moves. */
+.note-bubble-slot { display: flex; flex-direction: column; justify-content: flex-end; }
+.note-bubble-slot > div { flex-shrink: 0; padding-top: 8px; }
+.note-bubble-slot > div > * { transform-origin: 0 100%; }
+.note-bubble-slot[data-state] { overflow: clip; }
+.note-bubble-slot[data-state='enter'] > div > * { animation: note-bubble-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.note-bubble-slot[data-state='exit'] { pointer-events: none; }
+.note-bubble-slot[data-state='exit'] > div > * { animation: note-bubble-out 220ms cubic-bezier(0.4, 0, 1, 1) both; }
+@keyframes note-bubble-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.6); }
+  60%  { opacity: 1; }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes note-bubble-out {
+  to { opacity: 0; transform: scale(0.75); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No movement: the slot opens and closes at once, the bubble only fades. */
+  .note-bubble-slot[data-state='enter'] > div > * { animation: note-fade 200ms ease-out both; }
+  .note-bubble-slot[data-state='exit'] > div > * { animation: note-fade 220ms ease-in reverse both; }
+}
+@keyframes note-fade { from { opacity: 0; } to { opacity: 1; } }
+
 /* Band pages remap the gray scale (and a few accents) to the band's own
    colors, see utils/bandTheme.ts. Pop-ups and menus opt back into the stock
    dark look with this class: the portal's palette, with Tailwind v4's own
