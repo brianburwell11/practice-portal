@@ -42,9 +42,7 @@ export function PhoneLyricsEditor({ songTitle, modes, saving, error, importKey, 
     <PhoneEditor
       editor="lyrics"
       songTitle={songTitle}
-      modes={modes}
-      mode={mode}
-      onMode={setMode}
+      tabs={{ modes, mode, onMode: setMode }}
       menu={menu}
       saving={saving}
       error={error}

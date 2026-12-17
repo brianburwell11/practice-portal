@@ -1222,8 +1222,14 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
             markerSelectedIndex === i || (range !== null && entry.time >= range.start && entry.time <= range.end)
           );
 
-          // Beats and bars in the band's text color, faint, so they read on light and dark panels.
-          if (entry.type === 'beat') {
+          if (markerEditorOpen) {
+            // Editing: the same colors, stronger, so every beat is plain to see.
+            // The phone editor's tap buttons are in these colors too.
+            ctx.strokeStyle = entry.type === 'section' ? '#f59e0b' : ink;
+            ctx.globalAlpha = entry.type === 'beat' ? 0.45 : entry.type === 'measure' ? 0.8 : 1;
+            ctx.lineWidth = entry.type === 'section' ? 1.5 : entry.type === 'measure' ? 1.5 : 1;
+          } else if (entry.type === 'beat') {
+            // Beats and bars in the band's text color, faint, so they read on light and dark panels.
             ctx.strokeStyle = ink;
             ctx.globalAlpha = 0.15;
             ctx.lineWidth = 0.5;

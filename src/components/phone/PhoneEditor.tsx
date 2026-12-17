@@ -22,15 +22,18 @@ const ROUND = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full 
 /** A button in the dock, above the player's own. */
 export const TOOL = 'flex h-11 shrink-0 items-center justify-center rounded-xl bg-gray-700 text-[15px] font-semibold active:bg-gray-600 disabled:text-gray-500';
 
+/** What each one edits, in words. */
+const NAMES: Record<SetupEditor, string> = { lyrics: 'lyrics', chords: 'chords', tapmap: 'beat map' };
+
 interface Props<Mode extends string> {
-  /** What it edits: "lyrics" or "chords". */
-  editor: SetupEditor & ('lyrics' | 'chords');
+  editor: SetupEditor;
   songTitle: string;
-  modes: { id: Mode; label: string }[];
-  mode: Mode;
-  onMode: (mode: Mode) => void;
+  /** The ways of working it has, as tabs. Without them, its name is on top. */
+  tabs?: { modes: { id: Mode; label: string }[]; mode: Mode; onMode: (mode: Mode) => void };
   menu: Menu;
   saving: boolean;
+  /** Nothing to save yet. */
+  saveDisabled?: boolean;
   error: string | null;
   onSave: () => void;
   onClose: () => void;
@@ -40,6 +43,8 @@ interface Props<Mode extends string> {
   controls?: ReactNode;
   /** While the keyboard is up, fits in what's left, with only `status` and `controls` in the dock. */
   fitKeyboard?: boolean;
+  /** It's edited on the waveform, which stays full height, and stays on a phone on its side. */
+  onWaveform?: boolean;
   /** What's being edited. Fills the room above the dock and scrolls itself. */
   children: ReactNode;
 }
@@ -50,7 +55,7 @@ interface Props<Mode extends string> {
  * the editor's own controls in it.
  */
 export function PhoneEditor<Mode extends string>({
-  editor, songTitle, modes, mode, onMode, menu, saving, error, onSave, onClose, status, controls, fitKeyboard = false, children,
+  editor, songTitle, tabs, menu, saving, saveDisabled = false, error, onSave, onClose, status, controls, fitKeyboard = false, onWaveform = false, children,
 }: Props<Mode>) {
   useTransportKeys();
   const arrival = useSongArrival();
@@ -60,36 +65,42 @@ export function PhoneEditor<Mode extends string>({
   const closeSpeed = useCallback(() => setSpeedOpen(false), []);
   const area = useKeyboardArea(fitKeyboard);
   const fit: CSSProperties | undefined = area ? { position: 'fixed', insetInline: 0, top: area.top, height: area.height } : undefined;
-  const name = editor[0].toUpperCase() + editor.slice(1);
+  const what = NAMES[editor];
+  const name = what[0].toUpperCase() + what.slice(1);
+  // Elsewhere it's shorter than the player's, so more of the song's words or
+  // chords show. A phone on its side has no height to spare at all.
+  const waveform = onWaveform ? '[@media(max-height:480px)]:[--waveform-height:52px]' : '[--waveform-height:52px] [@media(max-height:480px)]:hidden';
 
   return (
     <main className="editor-slot flex min-h-0 flex-1 flex-col" style={fit}>
-      <h1 className="sr-only">Edit {editor}: {songTitle}</h1>
+      <h1 className="sr-only">Edit {what}: {songTitle}</h1>
       {/* Everything above the dock, which the speed tray sits on top of. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
         <header className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-[max(0.875rem,env(safe-area-inset-top))]">
-          <button type="button" onClick={onClose} aria-label={`Close the ${editor} editor`} className={ROUND}>
+          <button type="button" onClick={onClose} aria-label={`Close the ${what} editor`} className={ROUND}>
             <CloseIcon />
           </button>
-          <div role="tablist" aria-label="Editor mode" className="grid h-11 min-w-0 flex-1 grid-cols-2 gap-1 rounded-full bg-gray-800 p-1">
-            {modes.map((m) => (
+          {!tabs ? (
+            <span aria-hidden="true" className="min-w-0 flex-1 truncate text-center text-[17px] font-semibold">{name}</span>
+          ) : <div role="tablist" aria-label="Editor mode" className="grid h-11 min-w-0 flex-1 grid-cols-2 gap-1 rounded-full bg-gray-800 p-1">
+            {tabs.modes.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 role="tab"
-                aria-selected={mode === m.id}
-                onClick={() => onMode(m.id)}
-                className={`min-w-0 rounded-full text-[15px] font-semibold ${mode === m.id ? 'text-gray-50' : 'text-gray-400'}`}
-                style={mode === m.id ? { backgroundColor: 'var(--band-raised)' } : undefined}
+                aria-selected={tabs.mode === m.id}
+                onClick={() => tabs.onMode(m.id)}
+                className={`min-w-0 rounded-full text-[15px] font-semibold ${tabs.mode === m.id ? 'text-gray-50' : 'text-gray-400'}`}
+                style={tabs.mode === m.id ? { backgroundColor: 'var(--band-raised)' } : undefined}
               >
                 {m.label}
               </button>
             ))}
-          </div>
+          </div>}
           <button type="button" onClick={() => setMenuOpen(true)} aria-label={`${name} options`} aria-haspopup="dialog" className={ROUND}>
             <DotsIcon />
           </button>
-          <button type="button" onClick={onSave} disabled={saving} className="h-11 shrink-0 rounded-full bg-blue-600 px-4 text-[15px] font-semibold text-accent-ink active:brightness-90 disabled:opacity-40">
+          <button type="button" onClick={onSave} disabled={saving || saveDisabled} className="h-11 shrink-0 rounded-full bg-blue-600 px-4 text-[15px] font-semibold text-accent-ink active:brightness-90 disabled:opacity-40">
             {saving ? 'Saving…' : 'Save'}
           </button>
         </header>
@@ -101,9 +112,7 @@ export function PhoneEditor<Mode extends string>({
         <PhoneSpeed open={speedOpen} onClose={closeSpeed} />
       </div>
       <Dock label="Player" trayOpen={speedOpen}>
-        {/* Shorter than the player's, so more of the song's words or chords
-            show. A phone on its side has no height to spare at all. */}
-        <div className={`[--waveform-height:52px] [@media(max-height:480px)]:hidden ${area ? 'hidden' : ''}`}><SongWaveform {...arrival} /></div>
+        <div className={`${waveform} ${area ? 'hidden' : ''}`}><SongWaveform {...arrival} /></div>
         <div className={`flex h-8 items-center justify-between gap-3 text-[13px] text-gray-300 tabular-nums ${area ? '' : '[@media(max-height:480px)]:hidden'}`}>
           <span className="min-w-0 truncate">{status}</span>
           <span className="shrink-0"><SongTime /></span>

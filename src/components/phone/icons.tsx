@@ -24,6 +24,11 @@ export const RedoIcon = ({ className }: { className?: string }) => <Stroke class
 export const SpeakerIcon = ({ label }: { label: string }) => (
   <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={label}><path d="M11 5L6 9H3v6h3l5 4V5z" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /></svg>
 );
+/** The one chosen, in a sheet. */
+export const CheckIcon = () => (
+  <svg className="h-[22px] w-[22px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+);
+export const PencilIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13 7l4 4" /></Stroke>;
 export const CloseIcon = () => <Stroke><path d="M6 6l12 12M18 6L6 18" /></Stroke>;
 export const ImportIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></Stroke>;
 export const ExportIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M12 15V3M7 8l5-5 5 5M4 20h16" /></Stroke>;

@@ -20,12 +20,14 @@ export default function TimingAndLyrics() {
           <li>Open <Ui>Song</Ui> → <Ui>Edit beat map</Ui> and play the song.</li>
           <li>
             Tap along: <Key>S</Key> where a new section starts, <Key>M</Key> on the first beat of each measure, and{' '}
-            <Key>B</Key> on other beats if you want them. Sections are named A, B, C and so on.
+            <Key>B</Key> on other beats if you want them. Sections are named A, B, C and so on. On a phone, tap the{' '}
+            <Ui>Section</Ui>, <Ui>Measure</Ui> and <Ui>Beat</Ui> buttons instead.
           </li>
           <li>Give sections real names (Verse, Chorus…) in the section list.</li>
           <li>
             Fix mistakes as you go: click a mark to select it and drag it, press <Key>Delete</Key> to remove it, or{' '}
-            <Key>Z</Key> to undo.
+            <Key>Z</Key> to undo. On a phone, the row under the buttons moves or deletes the mark you just made, or
+            one you tap on the waveform.
           </li>
           <li>
             If the recording doesn’t follow the chart (an extra time round a vamp, a cut, a jump the score doesn’t

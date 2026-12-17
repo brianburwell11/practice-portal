@@ -60,6 +60,12 @@ const pushUndo = (stack: TapMapEntry[][], snapshot: TapMapEntry[]): TapMapEntry[
   return next;
 };
 
+/** Where the selected marker is in `next`, or null if it's gone. */
+const keepSelected = (state: TapMapEditorState, next: TapMapEntry[]): number | null => {
+  const at = state.selectedIndex === null ? -1 : next.indexOf(state.tapMap[state.selectedIndex]);
+  return at === -1 ? null : at;
+};
+
 export const useMarkerEditorStore = create<TapMapEditorState>((set, get) => ({
   ...initialState,
 
@@ -82,19 +88,26 @@ export const useMarkerEditorStore = create<TapMapEditorState>((set, get) => ({
   close: () => (get().isOpen ? editorSwap(() => set({ ...initialState })) : set({ ...initialState })),
 
   addEntry: (entry) =>
-    set((state) => ({
-      undoStack: pushUndo(state.undoStack, state.tapMap),
-      tapMap: sortByTime([...state.tapMap, entry]),
-      dirty: true,
-    })),
+    set((state) => {
+      const next = sortByTime([...state.tapMap, entry]);
+      return {
+        undoStack: pushUndo(state.undoStack, state.tapMap),
+        tapMap: next,
+        selectedIndex: keepSelected(state, next),
+        dirty: true,
+      };
+    }),
 
   deleteEntry: (index) =>
-    set((state) => ({
-      undoStack: pushUndo(state.undoStack, state.tapMap),
-      tapMap: state.tapMap.filter((_, i) => i !== index),
-      selectedIndex: state.selectedIndex === index ? null : state.selectedIndex,
-      dirty: true,
-    })),
+    set((state) => {
+      const next = state.tapMap.filter((_, i) => i !== index);
+      return {
+        undoStack: pushUndo(state.undoStack, state.tapMap),
+        tapMap: next,
+        selectedIndex: keepSelected(state, next),
+        dirty: true,
+      };
+    }),
 
   moveEntry: (index, newTime) =>
     set((state) => {
@@ -197,6 +210,7 @@ export const useMarkerEditorStore = create<TapMapEditorState>((set, get) => ({
       return {
         undoStack: stack,
         tapMap: previous,
+        selectedIndex: keepSelected(state, previous),
         rangeSelection: null,
         dirty: true,
       };
@@ -206,6 +220,8 @@ export const useMarkerEditorStore = create<TapMapEditorState>((set, get) => ({
     set((state) => ({
       undoStack: pushUndo(state.undoStack, state.tapMap),
       tapMap: sortByTime(entries),
+      selectedIndex: null,
+      rangeSelection: null,
       dirty: true,
     })),
 }));

@@ -81,3 +81,38 @@ export function findEnclosingSectionIndex(
   }
   return null;
 }
+
+export interface SectionRow {
+  /** Its place in the full tapMap. */
+  index: number;
+  entry: TapMapEntry;
+  /** Measures in it. The section's own marker starts the first. */
+  measures: number;
+  /** Beat markers in it. */
+  beats: number;
+  /** Score measures (1-based) its taps are linked to, in order. */
+  links: number[];
+}
+
+/** The tapMap's sections, with what's in each. */
+export function sectionRows(tapMap: TapMapEntry[]): SectionRow[] {
+  const rows: SectionRow[] = [];
+  tapMap.forEach((entry, index) => {
+    if (entry.type === 'section') rows.push({ index, entry, measures: 0, beats: 0, links: [] });
+    const row = rows.at(-1);
+    if (!row) return;
+    if (entry.type === 'beat') {
+      row.beats++;
+      return;
+    }
+    row.measures++;
+    if (entry.scoreMeasure !== undefined) row.links.push(entry.scoreMeasure + 1);
+  });
+  return rows;
+}
+
+/** Picks out the markers of these kinds inside the section at `sectionIndex`, never the section itself. */
+export function inSection(tapMap: TapMapEntry[], sectionIndex: number, kinds: ('beat' | 'measure')[]): (entry: TapMapEntry) => boolean {
+  const { start, end } = getSectionRange(tapMap, sectionIndex);
+  return (e) => e.type !== 'section' && kinds.includes(e.type) && e.time >= start && e.time < end;
+}

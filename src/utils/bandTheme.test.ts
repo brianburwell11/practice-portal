@@ -222,10 +222,19 @@ describe('dockTheme', () => {
         expect(contrastHex(vars['--band-ink'], vars['--color-gray-700'])).toBeGreaterThanOrEqual(4.5);
         expect(contrastHex(vars['--color-gray-400'], vars['--color-gray-800'])).toBeGreaterThanOrEqual(4);
         expect(contrastHex(vars['--color-blue-500'], under)).toBeGreaterThanOrEqual(2.99);
-        expect(contrastHex(vars['--color-red-400'] ?? '#ff6467', under)).toBeGreaterThanOrEqual(4.4);
+        const red = vars['--color-red-400'];
+        expect(contrastHex(red.startsWith('#') ? red : '#ff6467', under)).toBeGreaterThanOrEqual(4.4);
       });
     }
   }
+
+  it('sets every accent text color itself, so the darkened ones of a light page stay off it', () => {
+    const page = bandTheme({ background: '#f4efe6', accent: '#2b6cb0' })!.vars;
+    const dock = dockTheme({ background: '#f4efe6', accent: '#2b6cb0' });
+    for (const { name } of ACCENTS) expect(dock[`--color-${name}`]).toBeDefined();
+    expect(dock['--color-amber-500']).not.toBe(page['--color-amber-500']);
+    expect(dock['--color-red-400']).not.toBe(page['--color-red-400']);
+  });
 
   it('keeps the dock dark and apart from the page', () => {
     for (const [, bg] of CASES) {

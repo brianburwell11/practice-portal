@@ -618,5 +618,8 @@ export function dockTheme(colors: Pick<BandColors, 'background'> & Partial<Pick<
   const under = dockBackground(page, accent);
   const background = toHex(under);
   const theme = bandTheme({ background, accent: toHex(accentOn(accent, page, under)) })!;
-  return { ...theme.vars, '--band-bg': background };
+  // The page may have darkened its amber or red. Where the stock one already
+  // reads here, the theme leaves it out, so say it or the page's comes through.
+  const stock = Object.fromEntries(ACCENTS.map(({ name, value }) => [`--color-${name}`, value]));
+  return { ...stock, ...theme.vars, '--band-bg': background };
 }

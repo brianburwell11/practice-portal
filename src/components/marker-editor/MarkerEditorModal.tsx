@@ -3,6 +3,7 @@ import { useSongStore } from '../../store/songStore';
 import { useBandStore } from '../../store/bandStore';
 import { useMarkerEditorStore } from '../../store/markerEditorStore';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
+import { PhoneBeatMapEditor } from './PhoneBeatMapEditor';
 import { SectionList } from './SectionList';
 import { AudioLatencyDialog } from './AudioLatencyDialog';
 import { parseXscFile } from '../../audio/xscParser';
@@ -38,9 +39,7 @@ export function MarkerEditorModal() {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [latencyOpen, setLatencyOpen] = useState(false);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
   const coarse = useMediaQuery('(pointer: coarse)');
   const position = useTransportStore((s) => s.position);
   // Desktop: the song's sheet music can sit above the section list, its
@@ -68,8 +67,13 @@ export function MarkerEditorModal() {
   const listRef = useRef<HTMLDivElement>(null);
   const tap = useCallback((type: TapMapEntry['type']) => {
     const time = engine.clock.audibleTime;
-    if (type === 'section') addEntry({ time, type, label: autoLabelSection(tapMap) });
-    else addEntry({ time, type });
+    const entry: TapMapEntry = type === 'section' ? { time, type, label: autoLabelSection(tapMap) } : { time, type };
+    addEntry(entry);
+    // A phone's controls act on the one just placed, and its list follows that.
+    if (!wide) {
+      setSelectedIndex(useMarkerEditorStore.getState().tapMap.indexOf(entry));
+      return;
+    }
     // Bring the section row this tap landed in (or created) into view.
     requestAnimationFrame(() => {
       const list = listRef.current;
@@ -81,17 +85,7 @@ export function MarkerEditorModal() {
       }
       row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
-  }, [engine, tapMap, addEntry]);
-
-  // Close the More menu on outside tap/click
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onDown = (e: PointerEvent) => {
-      if (!moreMenuRef.current?.contains(e.target as Node)) setMoreOpen(false);
-    };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [moreOpen]);
+  }, [engine, tapMap, addEntry, setSelectedIndex, wide]);
 
   // Keyboard shortcuts \u2014 S/M/B add an entry at the current playhead,
   // Backspace/Delete removes the selected one, Z (or Cmd/Ctrl+Z) undoes.
@@ -101,6 +95,8 @@ export function MarkerEditorModal() {
     if (!isOpen) return;
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      // A sheet or dialog on top has the keyboard.
+      if (document.querySelector('[aria-modal="true"]')) return;
 
       if (e.key === 'z' && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
         e.preventDefault();
@@ -268,8 +264,31 @@ export function MarkerEditorModal() {
     }
   };
 
+  const fileInput = <input ref={fileInputRef} type="file" accept=".xsc" className="hidden" onChange={handleImportXsc} />;
+
+  if (!wide) {
+    return (
+      <>
+        <PhoneBeatMapEditor
+          songTitle={selectedSong?.title ?? ''}
+          saving={saving}
+          exporting={exporting}
+          error={error}
+          onTap={tap}
+          onSave={() => void handleSave()}
+          onClose={() => void handleClose()}
+          onImport={() => fileInputRef.current?.click()}
+          onExportXsc={() => void handleExportXsc()}
+          onExportMusicXml={handleExportMusicXml}
+          onLatency={() => setLatencyOpen(true)}
+        />
+        {fileInput}
+        {latencyOpen && <AudioLatencyDialog onClose={() => setLatencyOpen(false)} />}
+      </>
+    );
+  }
+
   const btn = 'px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed text-sm text-gray-300 transition-colors';
-  const menuItem = 'block w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-gray-700 disabled:opacity-40 transition-colors';
   const nextSectionLabel = autoLabelSection(tapMap);
   const selectedEntry = selectedIndex !== null ? tapMap[selectedIndex] : undefined;
   // What a tap at the playhead would become: the next measure number and
@@ -343,18 +362,17 @@ export function MarkerEditorModal() {
   return (
     <div className="editor-slot flex-1 flex flex-col min-h-0">
       {/* Toolbar \u2014 mirrors the LyricsEditor layout: actions left/right,
-          centered title, no song name (shown in the header above). On
-          phones the file actions collapse into a More menu. */}
-      <div className="relative flex items-center justify-between gap-2 px-3 md:px-5 py-2">
-        <h2 className="absolute inset-0 hidden md:flex items-center justify-center text-sm font-semibold text-gray-100 pointer-events-none">
+          centered title, no song name (shown in the header above). */}
+      <div className="relative flex items-center justify-between gap-2 px-5 py-2">
+        <h2 className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-gray-100 pointer-events-none">
           Edit beat map
         </h2>
         <div className="flex items-center gap-2 relative z-10 min-w-0">
-          <button className={`${btn} hidden md:inline-block`} onClick={() => fileInputRef.current?.click()}>
+          <button className={btn} onClick={() => fileInputRef.current?.click()}>
             Import .xsc
           </button>
           <button
-            className={`${btn} hidden md:inline-block`}
+            className={btn}
             onClick={() => setLatencyOpen(true)}
             title="Line up taps and the beat counter with what you hear on Bluetooth headphones"
           >
@@ -362,7 +380,7 @@ export function MarkerEditorModal() {
           </button>
           {canShowScore && (
             <button
-              className={`${btn} hidden md:inline-flex items-center gap-1.5 ${showScore ? 'ring-1 ring-white/50 text-white' : ''}`}
+              className={`${btn} inline-flex items-center gap-1.5 ${showScore ? 'ring-1 ring-white/50 text-white' : ''}`}
               onClick={() => setShowScorePref(!showScorePref)}
               aria-pressed={showScore}
               title={showScore ? 'Hide the sheet music' : 'Show the sheet music while you tap'}
@@ -371,34 +389,7 @@ export function MarkerEditorModal() {
               Sheet music
             </button>
           )}
-          <div ref={moreMenuRef} className="relative md:hidden">
-            <button className={btn} onClick={() => setMoreOpen((v) => !v)}>
-              More ▾
-            </button>
-            {moreOpen && (
-              <div className="theme-default absolute left-0 top-full mt-1 z-20 min-w-[12rem] rounded border border-gray-600 bg-gray-800 shadow-lg py-1">
-                <button className={menuItem} onClick={() => { setMoreOpen(false); fileInputRef.current?.click(); }}>
-                  Import .xsc
-                </button>
-                <button className={menuItem} disabled={tapMap.length === 0 || exporting} onClick={() => { setMoreOpen(false); handleExportXsc(); }}>
-                  {exporting ? 'Exporting…' : 'Export .xsc'}
-                </button>
-                <button className={menuItem} disabled={tapMap.length === 0 || exporting} onClick={() => { setMoreOpen(false); handleExportMusicXml(); }}>
-                  Export MusicXML
-                </button>
-                <button className={menuItem} onClick={() => { setMoreOpen(false); setLatencyOpen(true); }}>
-                  Calibrate audio latency
-                </button>
-              </div>
-            )}
-          </div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xsc"
-            className="hidden"
-            onChange={handleImportXsc}
-          />
+          {fileInput}
           {error && (
             <span className="text-xs text-red-400 ml-2 truncate">{error}</span>
           )}
@@ -412,7 +403,7 @@ export function MarkerEditorModal() {
             {saving ? 'Saving...' : 'Save'}
           </button>
           <button
-            className={`${btn} hidden md:inline-block`}
+            className={btn}
             onClick={handleExportXsc}
             disabled={tapMap.length === 0 || exporting}
             title="Download a Transcribe! .xsc plus a stereo downmix .wav of the current mixer state"
@@ -420,7 +411,7 @@ export function MarkerEditorModal() {
             {exporting ? 'Exporting…' : 'Export .xsc'}
           </button>
           <button
-            className={`${btn} hidden md:inline-block`}
+            className={btn}
             onClick={handleExportMusicXml}
             disabled={tapMap.length === 0 || exporting}
             title="Download a blank single-staff MusicXML file with rehearsal marks at each section"

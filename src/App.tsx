@@ -162,8 +162,8 @@ export default function App() {
   /** Phones have their own layout (the song list over a docked player), except
    *  over an editor, which fills the page under the header and transport. */
   const phoneHome = !isDesktop && !editorFocus && !showEditBandModal;
-  /** The lyrics and chords editors fill a phone, with their own top row and player. */
-  const phoneEditor = !isDesktop && (lyricsEditorOpen || chordsEditorOpen) && !!selectedSong;
+  /** The beat map, lyrics and chords editors fill a phone, with their own top row and player. */
+  const phoneEditor = !isDesktop && (markerEditorOpen || lyricsEditorOpen || chordsEditorOpen) && !!selectedSong;
   const [mixerOpen, setMixerOpen] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
   const closeSpeed = useCallback(() => setSpeedOpen(false), []);
@@ -389,7 +389,7 @@ export default function App() {
             <PhoneSpeed open={speedOpen} onClose={closeSpeed} />
           </>
         ) : phoneEditor ? (
-          lyricsEditorOpen ? <LyricsEditorModal /> : <ChordsEditorModal />
+          markerEditorOpen ? <MarkerEditorModal /> : lyricsEditorOpen ? <LyricsEditorModal /> : <ChordsEditorModal />
         ) : (
         <>
         {/* Transport controls */}

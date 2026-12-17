@@ -4,7 +4,7 @@ import { isOffGrid, lastAtOrBefore } from '../../audio/chordGrid';
 import { displayChord } from '../../audio/chordSymbols';
 import { useChordsEditorStore, type ChordsEditorMode } from '../../store/chordsEditorStore';
 import { useTransportStore } from '../../store/transportStore';
-import { ChevronDownIcon, ChevronRightIcon, ImportIcon, RedoIcon, SpeakerIcon, UndoIcon } from '../phone/icons';
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, ImportIcon, RedoIcon, SpeakerIcon, UndoIcon } from '../phone/icons';
 import { CueControls, PhoneEditor, TOOL } from '../phone/PhoneEditor';
 import { Sheet, SHEET_ROW } from '../phone/Sheet';
 import { ChordSheetImport } from './ChordSheetImport';
@@ -56,10 +56,8 @@ export function PhoneChordsEditor({ songTitle, modes, saving, error, offGrid, on
     <PhoneEditor
       editor="chords"
       songTitle={songTitle}
-      modes={modes}
-      mode={mode}
       // A chord still being typed goes in first.
-      onMode={(m) => { if (mode !== 'grid' || g.commit()) setMode(m); }}
+      tabs={{ modes, mode, onMode: (m) => { if (mode !== 'grid' || g.commit()) setMode(m); } }}
       menu={menu}
       saving={saving}
       error={error}
@@ -329,9 +327,7 @@ function StampList({ s }: { s: Stamping }) {
               {SNAP_OPTIONS.map((o) => (
                 <button key={o.value} type="button" aria-pressed={s.snap === o.value} onClick={() => { s.setSnap(o.value); close(); }} className={`${SHEET_ROW} ${s.snap === o.value ? 'bg-gray-800' : ''}`}>
                   <span className="flex-1">{SNAP_WORDS[o.value]}</span>
-                  {s.snap === o.value && (
-                    <svg className="h-[22px] w-[22px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
-                  )}
+                  {s.snap === o.value && <CheckIcon />}
                 </button>
               ))}
             </>
