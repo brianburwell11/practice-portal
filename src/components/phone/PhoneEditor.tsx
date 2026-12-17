@@ -18,7 +18,7 @@ import { MenuSheet } from './MenuSheet';
 import { PhoneMixer } from './PhoneMixer';
 import { PhoneSpeed } from './PhoneSpeed';
 
-const ROUND = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-800 active:bg-gray-700';
+export const ROUND = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-800 active:bg-gray-700';
 /** A button in the dock, above the player's own. */
 export const TOOL = 'flex h-11 shrink-0 items-center justify-center rounded-xl bg-gray-700 text-[15px] font-semibold active:bg-gray-600 disabled:text-gray-500';
 
@@ -118,7 +118,7 @@ export function PhoneEditor<Mode extends string>({
           <span className="shrink-0"><SongTime /></span>
         </div>
         {controls}
-        {!area && <Transport speedOpen={speedOpen} onSpeed={() => setSpeedOpen((v) => !v)} onMixer={() => { setSpeedOpen(false); setMixerOpen(true); }} />}
+        {!area && <PhoneTransport speedOpen={speedOpen} onSpeed={() => setSpeedOpen((v) => !v)} onMixer={() => { setSpeedOpen(false); setMixerOpen(true); }} />}
       </Dock>
       {menuOpen && <MenuSheet menu={menu} kind={name} name={songTitle} onClose={() => setMenuOpen(false)} />}
       {mixerOpen && <PhoneMixer onClose={() => setMixerOpen(false)} />}
@@ -127,7 +127,7 @@ export function PhoneEditor<Mode extends string>({
 }
 
 /** The player's own buttons, without the ones that change songs. */
-function Transport({ speedOpen, onSpeed, onMixer }: { speedOpen: boolean; onSpeed: () => void; onMixer: () => void }) {
+export function PhoneTransport({ speedOpen, onSpeed, onMixer }: { speedOpen: boolean; onSpeed: () => void; onMixer: () => void }) {
   const tempoRatio = useTransportStore((s) => s.tempoRatio);
   const [jumpOpen, setJumpOpen] = useState(false);
   const speed = speedOpen ? 'bg-blue-500 text-on-accent' : tempoRatio !== 1 ? 'bg-blue-500/20 text-blue-400' : 'active:bg-gray-700';

@@ -19,11 +19,14 @@ export function Dock({ label, trayOpen = false, children }: {
     const el = ref.current;
     if (!el) return;
     const root = document.documentElement;
+    // One opened over another (the sheet music's player over the page's) hands it back on closing.
+    const before = root.style.getPropertyValue('--phone-dock');
     const ro = new ResizeObserver(() => root.style.setProperty('--phone-dock', `${el.offsetHeight}px`));
     ro.observe(el);
     return () => {
       ro.disconnect();
-      root.style.removeProperty('--phone-dock');
+      if (before) root.style.setProperty('--phone-dock', before);
+      else root.style.removeProperty('--phone-dock');
     };
   }, []);
 

@@ -122,7 +122,8 @@ export default function PracticingASong() {
 
       <HelpSection title="Sheet music">
         <p>If a song has sheet music, it scrolls along with the song on a computer. On a phone, the notes button
-          in the player opens it full screen.</p>
+          in the player opens it full screen, with the player docked below. The <Ui>⋯</Ui> button at the top holds the
+          layout, zoom, transpose, dark pages and parts.</p>
         <Bullets>
           <li>Click a measure to jump there.</li>
           <li>

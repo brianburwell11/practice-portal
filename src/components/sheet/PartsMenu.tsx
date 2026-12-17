@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PartInfo } from './EngravedStripRenderer';
+import { usePartsDraft } from './usePartsDraft';
 
 interface PickerProps {
   parts: PartInfo[];
@@ -13,34 +14,7 @@ interface PickerProps {
  * visible. Parts the score file hides are listed too, unchecked to start with.
  */
 export function PartsPicker({ parts, hiddenPartIds, onApply }: PickerProps) {
-  const [draft, setDraft] = useState<Set<string>>(() => new Set(hiddenPartIds));
-
-  // A selection changed from elsewhere (another song's score) replaces the draft.
-  const [from, setFrom] = useState(hiddenPartIds);
-  if (from !== hiddenPartIds) {
-    setFrom(hiddenPartIds);
-    setDraft(new Set(hiddenPartIds));
-  }
-
-  const differs = useMemo(() => {
-    if (draft.size !== hiddenPartIds.size) return true;
-    for (const id of draft) if (!hiddenPartIds.has(id)) return true;
-    return false;
-  }, [draft, hiddenPartIds]);
-
-  const toggle = (id: string) => {
-    setDraft((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-        return next;
-      }
-      // Refuse to hide the last visible part rather than silently keeping it.
-      if (parts.length - next.size - 1 < 1) return prev;
-      next.add(id);
-      return next;
-    });
-  };
+  const { draft, differs, toggle } = usePartsDraft(parts, hiddenPartIds);
 
   return (
     <>

@@ -1,15 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import { useBandTheme } from '../../../hooks/useBandTheme';
+import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { useWakeLock } from '../../../hooks/useWakeLock';
 import { useSheetMusicStore } from '../../../store/sheetMusicStore';
 import { useTransportStore } from '../../../store/transportStore';
 import { NotesLayer } from '../../notes/NotesLayer';
+import { PhoneSpeed } from '../../phone/PhoneSpeed';
 import { CompactTransport } from '../../transport/CompactTransport';
 import type { PartInfo } from '../EngravedStripRenderer';
 import { PartsMenu } from '../PartsMenu';
 import { TransposeControl } from '../TransposeControl';
 import { PageScoreView, type PageLayoutMode } from './PageScoreView';
 import type { SongScoreFiles } from './museEncoreEngine';
+import { PhonePartsSheet, PhoneScoreHeader, PhoneScoreOptions, PhoneScorePlayer } from './PhoneScoreChrome';
 
 interface Props {
   title: string;
@@ -37,25 +41,34 @@ const isTouchScreen = () => typeof window !== 'undefined' && window.matchMedia('
 /**
  * Sheet music full screen: the page view, with a compact transport (play,
  * loop, a short waveform) docked at the bottom so playback stays in reach.
+ * On a phone it's laid out like the phone's other pages: the song on top,
+ * the options in a sheet, and the phone's player docked below.
  *
  * Key presses aren't swallowed, so the player's shortcuts (space, loop keys)
  * still work while it's open; Escape closes it.
  */
 export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPartIdsChange, transpose, onTransposeChange, onParts, repeatAfterDcDs, onClose }: Props) {
-  const [layout, setLayout] = useState<PageLayoutMode>('auto');
+  const [layout, setLayout] = useState<PageLayoutMode>('page');
   const [touch] = useState(isTouchScreen);
   const zoom = useSheetMusicStore((s) => s.pageZoom);
   const setZoom = useSheetMusicStore((s) => s.setPageZoom);
   const invert = useSheetMusicStore((s) => s.pageInvert);
   const setInvert = useSheetMusicStore((s) => s.setPageInvert);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const phone = !useMediaQuery('(min-width: 768px)');
+  // Opened outside the page, so on a phone it puts the band's colors on itself.
+  const theme = useBandTheme();
+  const [sheet, setSheet] = useState<'options' | 'parts' | null>(null);
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const closeSpeed = useCallback(() => setSpeedOpen(false), []);
   // Keep the screen on while playing (a phone on a music stand).
   useWakeLock(useTransportStore((s) => s.playing));
 
   // Escape closes (unless typing in a field).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      // A sheet over it took this Escape for itself.
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       onClose();
     };
@@ -69,7 +82,9 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
     if (!dialog) return;
     dialog.focus();
     const onFocusIn = (e: FocusEvent) => {
-      if (!dialog.contains(e.target as Node)) dialog.focus();
+      // Its own sheets and dialogs (a phone's options, mixer) open beside it.
+      const target = e.target as Element;
+      if (!dialog.contains(target) && !target.closest?.('[aria-modal="true"]')) dialog.focus();
     };
     document.addEventListener('focusin', onFocusIn);
     return () => document.removeEventListener('focusin', onFocusIn);
@@ -86,9 +101,11 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
       tabIndex={-1}
       // Covers the page: while it's open, the ? labels are for what's in here.
       data-help-scope
-      className="fixed inset-0 z-[90] flex flex-col bg-gray-950 text-sm text-gray-200 outline-none animate-screen-in"
+      // A phone's own sheets (z-50) open over it.
+      className={`fixed inset-0 flex flex-col outline-none animate-screen-in ${phone ? 'z-[45]' : 'z-[90] bg-gray-950 text-sm text-gray-200'}`}
+      style={phone ? { ...(theme?.vars as CSSProperties | undefined), backgroundColor: 'var(--band-bg, var(--color-page))', color: theme?.ink } : undefined}
     >
-      <div
+      {phone ? <PhoneScoreHeader title={title} onClose={onClose} onOptions={() => setSheet('options')} /> : <div
         className="flex flex-wrap items-center gap-2 border-b border-gray-800 px-3 py-1.5"
         style={{ paddingTop: 'max(0.375rem, env(safe-area-inset-top))' }}
       >
@@ -136,19 +153,40 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
             <line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" />
           </svg>
         </button>
-      </div>
+      </div>}
 
+      {/* The same element either way, so turning a phone (which can make it
+          wide) doesn't draw the score again. */}
       <div className="relative min-h-0 flex-1">
         <PageScoreView files={files} hiddenPartIds={hiddenPartIds} onParts={onParts} repeatAfterDcDs={repeatAfterDcDs} transpose={transpose} layoutMode={layout} />
         <NotesLayer overlay />
+        {phone && <PhoneSpeed open={speedOpen} onClose={closeSpeed} />}
       </div>
 
-      <div
+      {phone ? <PhoneScorePlayer speedOpen={speedOpen} onSpeed={() => setSpeedOpen((v) => !v)} /> : <div
         className="border-t border-gray-800 bg-gray-900"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
       >
         <CompactTransport touch={touch} />
-      </div>
+      </div>}
+      {phone && sheet === 'options' && (
+        <PhoneScoreOptions
+          layout={layout}
+          onLayout={setLayout}
+          zoom={zoom}
+          onZoom={setZoom}
+          transpose={transpose}
+          onTranspose={onTransposeChange}
+          invert={invert}
+          onInvert={setInvert}
+          parts={parts}
+          hiddenPartIds={hiddenPartIds}
+          onClose={(next) => setSheet(next ?? null)}
+        />
+      )}
+      {phone && sheet === 'parts' && (
+        <PhonePartsSheet parts={parts} hiddenPartIds={hiddenPartIds} onApply={onHiddenPartIdsChange} onClose={() => setSheet(null)} />
+      )}
     </div>,
     document.body,
   );
