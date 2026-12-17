@@ -99,7 +99,15 @@ const MENU_ICONS = {
   // Song
   lyrics: <LyricsIcon className={sm} />,
   chords: <ChordsIcon className={sm} />,
-  metronome: <Icon className={sm}><path d="M5.5 2.5h4l2.5 11.5H3zM7.5 11l6-9.5" /></Icon>,
+  // A count-in, loudest on one: each digit drawn, so it's the same everywhere.
+  countIn: (
+    <svg viewBox="-0.3 0.7 28.8 14.6" aria-hidden="true" className="h-3 w-[23.7px] -mx-[1.85px] shrink-0" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+      <path transform="translate(-0.60 2.00) scale(1.200)" strokeWidth="1.92" d="M1.4 2.2 3.6 0v10" />
+      <path transform="translate(6.86 3.44) scale(1.056)" strokeWidth="2.04" d="M.6 2.6C.8 1 1.9 0 3 0c1.5 0 2.5 1 2.5 2.5 0 1.9-1.6 3-4.9 7.5h5.1" />
+      <path transform="translate(15.18 4.76) scale(0.924)" strokeWidth="2.18" d="M.6 1.1C1.2.4 2 0 2.9 0c1.5 0 2.4.9 2.4 2.3 0 1.4-1 2.4-2.7 2.4 1.9 0 3 1.1 3 2.6C5.6 9 4.4 10 2.9 10c-1 0-1.9-.4-2.4-1.1" />
+      <path transform="translate(22.75 5.96) scale(0.804)" strokeWidth="2.34" d="M4.2 10V0L.3 7h5.4" />
+    </svg>
+  ),
   // The clef needs more room than the line icons to read.
   score: <SheetMusicIcon className="w-5 h-5" />,
   details: <Icon className={sm}><circle cx="8" cy="8" r="6" /><path d="M8 7.25v4M8 4.75h.01" strokeWidth="1.75" /></Icon>,
@@ -193,7 +201,7 @@ export function useMenus(props: AdminMenuProps, phone = false): Menu[] {
         links(songNavLinks),
         [
           { kind: 'action', label: 'Edit song details', icon: MENU_ICONS.details, show: can('song.content.write'), enabled: !!hasSong, onClick: onEditSong },
-          { kind: 'action', label: 'Edit beat map', icon: MENU_ICONS.metronome, show: can('song.timing.write'), enabled: !!hasSong, onClick: onTapMapEditor },
+          { kind: 'action', label: 'Edit beat map', icon: MENU_ICONS.countIn, show: can('song.timing.write'), enabled: !!hasSong, onClick: onTapMapEditor },
           { kind: 'action', label: 'Edit lyrics', icon: MENU_ICONS.lyrics, show: can('song.content.write'), enabled: !!hasSong, onClick: onLyricsEditor },
           { kind: 'action', label: 'Edit chords', icon: MENU_ICONS.chords, show: can('song.content.write'), enabled: !!hasSong, onClick: onChordsEditor },
           // Desktop only: the score editor is too much for a phone.
