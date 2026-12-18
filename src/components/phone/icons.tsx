@@ -49,7 +49,29 @@ export const BookmarkIcon = () => <Stroke><path d="M6 3h12v18l-6-4-6 4z" /></Str
 export const LoopIcon = () => <Stroke><path d="M17 2l3 3-3 3" /><path d="M4 11V9a4 4 0 0 1 4-4h12" /><path d="M7 22l-3-3 3-3" /><path d="M20 13v2a4 4 0 0 1-4 4H4" /></Stroke>;
 export const MixerIcon = () => <Stroke><path d="M6 4v16M12 4v16M18 4v16" /><path d="M4 14h4M10 8h4M16 16h4" /></Stroke>;
 export const SaveIcon = () => <Stroke><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /><path d="M7 3v5h8V3M7 21v-8h10v8" /></Stroke>;
-export const MetronomeIcon = () => <Stroke><path d="M9.5 3h5L19 21H5z" /><path d="M6.2 16h11.6M12 16l6.5-10" /></Stroke>;
+export const MetronomeIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M9.5 3h5L19 21H5z" /><path d="M6.2 16h11.6M12 16l6.5-10" /></Stroke>;
+/** Sound waves beside the speaker: none when silent, one up to 50%, two up to 100%, three above. */
+export function volumeWaves(volume: number): number {
+  if (volume <= 0) return 0;
+  return volume <= 0.5 ? 1 : volume <= 1 ? 2 : 3;
+}
+
+const VOLUME_WAVES = [
+  'M17.97 9.53A3.5 3.5 0 0 1 17.97 14.47',
+  'M21.07 6.98A7.5 7.5 0 0 1 21.07 17.02',
+  'M24.56 4.92A11.5 11.5 0 0 1 24.56 19.08',
+];
+/**
+ * Volume: a speaker centered in its box, with up to three sound waves for
+ * `waves`. The waves reach a little past the box on the right, so the
+ * speaker stays where it is however loud.
+ */
+export const VolumeIcon = ({ className = 'h-[22px] w-[22px]', waves = 0 }: { className?: string; waves?: number }) => (
+  <svg className={`shrink-0 overflow-visible ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M16 5l-5 4H8v6h3l5 4V5z" />
+    {VOLUME_WAVES.slice(0, waves).map((d) => <path key={d} d={d} />)}
+  </svg>
+);
 
 const Solid = ({ d }: { d: string }) => (
   <svg className="h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={d} /></svg>

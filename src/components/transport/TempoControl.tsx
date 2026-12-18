@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useTransportStore } from '../../store/transportStore';
 import { TouchSlider } from '../ui/TouchSlider';
+import { MetronomeIcon } from '../phone/icons';
 
 const MIN = 0.25;
 const MAX = 1.5;
@@ -33,7 +34,7 @@ export function TempoControl() {
 
   return (
     <>
-      <label className="text-xs tab:text-sm text-gray-400 text-right">Speed</label>
+      <span className="flex h-5 md:h-4 tab:h-8 items-center justify-center text-gray-400" aria-hidden="true"><MetronomeIcon className="h-5 w-5 tab:h-6 tab:w-6" /></span>
       <TouchSlider
         min={MIN}
         max={MAX}

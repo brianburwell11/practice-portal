@@ -67,9 +67,9 @@ export default function PracticingASong() {
 
       <HelpSection title="Slowing it down">
         <p>
-          The <Ui>Speed</Ui> slider goes from 25% to 150% in steps of 5%. The pitch stays the same, so a slowed-down
+          The speed slider, marked with a metronome, goes from 25% to 150% in steps of 5%. The pitch stays the same, so a slowed-down
           song is still in the right key. Double-click the slider to go back to 100%, or click the percentage to type
-          one. <Ui>Vol</Ui> beside it sets the overall volume the same way.
+          one. The slider marked with a speaker, just above it, sets the overall volume the same way.
         </p>
         <p>
           On a phone, tap the metronome button. The slider moves in steps of 5%, and <Ui>−</Ui> and <Ui>+</Ui> change it

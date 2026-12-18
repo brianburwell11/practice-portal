@@ -7,12 +7,14 @@ import { EditableReadout } from './EditableReadout';
 import { NameBlock, StripFrame } from './DesktopChannelStrip';
 import { textOn } from './textOn';
 import { PORTAL_ACCENT } from '../../utils/bandTheme';
+import { VolumeIcon, volumeWaves } from '../phone/icons';
 
 /**
  * The Master strip (desktop): name and volume only, in the band's accent
- * color. It drives the same master volume as the transport bar's Vol
- * slider, so the two stay in step. The empty slots keep its rows lined up
- * with the channel strips.
+ * color. It drives the same master volume as the transport bar's volume
+ * slider, so the two stay in step, and shows the same speaker in the pan
+ * knob's place. The empty slots keep its rows lined up with the channel
+ * strips.
  */
 export function DesktopMasterStrip() {
   const engine = useAudioEngine();
@@ -31,6 +33,11 @@ export function DesktopMasterStrip() {
       className="w-[76px] tab:w-[96px] bg-gray-800 rounded-md"
       name={<NameBlock label="Master" />}
       nameStyle={{ backgroundColor: accent, color: textOn(accent) }}
+      knob={(
+        <span className="flex text-gray-400" aria-hidden="true">
+          <VolumeIcon className="h-6 w-6 tab:h-8 tab:w-8" waves={volumeWaves(masterVolume)} />
+        </span>
+      )}
       fader={(
         <VerticalFader
           value={masterVolume}
