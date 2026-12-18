@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeTags } from '../utils/collections';
 
 /** A sheet-music file in a song's folder, as the app names them (`wiggle-sooza.mxl`).
  *  A bare filename: no slashes, no scheme, so it can only ever resolve inside
@@ -159,7 +160,8 @@ export const songConfigSchema = z.object({
   tapMap: z.array(tapMapEntrySchema).optional(),
   navLinks: z.array(navLinkConfigSchema).optional(),
   videos: z.array(videoSchema).optional(),
-  tags: z.array(z.string().min(1).max(40)).optional(),
+  /** Lowercased on load and save, so a collection never splits by case. */
+  tags: z.array(z.string().min(1).max(40)).transform(normalizeTags).optional(),
   /** Filename of the song's score in its R2 folder (`{bandId}/songs/{songId}/`).
    *  If absent, the score panel is hidden. Only bare score filenames are
    *  accepted: URLs and paths would let the player fetch from anywhere, so an
@@ -204,7 +206,7 @@ export const songManifestEntrySchema = z.object({
   artist: z.string(),
   audioBasePath: z.string().optional(),
   /** The song's tags, which the player offers as collections. */
-  tags: z.array(z.string()).optional(),
+  tags: z.array(z.string()).transform(normalizeTags).optional(),
   /** Key and length, from the song's config (server-built discography only). */
   key: z.string().optional(),
   durationSeconds: z.number().optional(),

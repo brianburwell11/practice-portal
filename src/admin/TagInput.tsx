@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { normalizeTag } from '../utils/collections';
 
 interface Props {
   tags: string[];
@@ -12,9 +13,9 @@ export function TagInput({ tags, onChange, disabled, placeholder = 'Add tags…'
   const inputRef = useRef<HTMLInputElement>(null);
 
   const commit = (raw: string) => {
-    const parts = raw.split(',').map((p) => p.trim().toLowerCase()).filter(Boolean);
+    const parts = raw.split(',').map(normalizeTag).filter(Boolean);
     if (parts.length === 0) return;
-    const existing = new Set(tags.map((t) => t.toLowerCase()));
+    const existing = new Set(tags.map(normalizeTag));
     const additions: string[] = [];
     for (const p of parts) {
       if (!existing.has(p)) {

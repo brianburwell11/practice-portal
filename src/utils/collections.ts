@@ -3,7 +3,17 @@
  * opened with `?tag=`. Shared by the player and the server's link previews.
  */
 
-/** Tags are stored lowercase: "horn features" shows as "Horn features". */
+/** Tags are lowercase, so "BBCF", "Bbcf" and "bbcf" are one collection. */
+export function normalizeTag(tag: string): string {
+  return tag.trim().toLowerCase();
+}
+
+/** Each tag lowercased, blanks and repeats dropped, in their first order. */
+export function normalizeTags(tags: string[]): string[] {
+  return [...new Set(tags.map(normalizeTag).filter(Boolean))];
+}
+
+/** A collection shows as its tag, lowercase like it is stored: "horn features". */
 export function collectionLabel(tag: string): string {
-  return tag.charAt(0).toUpperCase() + tag.slice(1);
+  return tag;
 }
