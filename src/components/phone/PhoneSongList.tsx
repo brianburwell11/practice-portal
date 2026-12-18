@@ -8,7 +8,7 @@ import { useSetlistStore } from '../../store/setlistStore';
 import { useSongStore } from '../../store/songStore';
 import { collectionLabel } from '../../utils/collections';
 import { formatTime } from '../../utils/formatTime';
-import { copyGuestLink } from '../../utils/guestLink';
+import { copyItemGuestLink } from '../../utils/guestLink';
 import { formatTotal, KeyBadge, LockedBadge, setlistRows, useRowTotals, type Row } from '../song-select/SetlistHome';
 import { useSongLoader } from '../song-select/SongList';
 import { LinkIcon } from '../ui/LinkIcon';
@@ -97,7 +97,7 @@ export function PhoneSongList({ setlistMenu, onAddSong, onEditSetlist, onAddSetl
             </p>
           </div>
           {activeSetlist && bandId && canShare && (
-            <button type="button" onClick={() => void copyGuestLink(bandId, activeSetlist.slug ?? activeSetlist.id)} aria-label="Copy guest link" className={`${ROUND} active:bg-gray-800`}>
+            <button type="button" onClick={() => void copyItemGuestLink(bandId, 'setlist', activeSetlist.id)} aria-label="Copy guest link" className={`${ROUND} active:bg-gray-800`}>
               <LinkIcon className="h-[22px] w-[22px]" />
             </button>
           )}

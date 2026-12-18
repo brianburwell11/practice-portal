@@ -29,7 +29,7 @@ import { BandHeader } from './components/BandHeader';
 import { MembersModal } from './components/account/MembersModal';
 import { HomeScreenOffer } from './components/HomeScreen';
 import { useSessionStore } from './store/sessionStore';
-import { copyGuestLink } from './utils/guestLink';
+import { copyItemGuestLink } from './utils/guestLink';
 import { confirmDiscard } from './store/dialogStore';
 import { useMarkerEditorStore } from './store/markerEditorStore';
 import { useLyricsEditorStore } from './store/lyricsEditorStore';
@@ -289,7 +289,6 @@ export default function App() {
     onCopySetlist: () => { if (activeSetlist) { setEditSetlistId(undefined); setCopySetlistId(activeSetlist.id); setShowSetlistModal(true); } },
     onDeleteSetlist: () => setShowDeleteSetlistModal(true),
     onViewAllSetlists: () => setShowViewAllSetlistsModal(true),
-    onCopyGuestLink: () => { if (currentBand && activeSetlist) copyGuestLink(currentBand.id, activeSetlist.slug ?? activeSetlist.id); },
   };
   const phoneMenus = useMenus(adminProps, true);
   const phoneMenu = (id: MenuId) => phoneMenus.find((m) => m.id === id);
@@ -510,7 +509,7 @@ export default function App() {
               setShowSetlistModal(true);
             }}
             onShare={currentBand && canInvite
-              ? (s) => copyGuestLink(currentBand.id, s.slug ?? s.id)
+              ? (s) => copyItemGuestLink(currentBand.id, 'setlist', s.id)
               : undefined}
           />
         </Suspense>

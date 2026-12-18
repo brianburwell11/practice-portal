@@ -38,12 +38,18 @@ export interface SessionBand {
   plan?: { tierId: number; name: string; state: 'paid' | 'grace' | 'comp' | 'free' | 'unpaid' };
 }
 
-/** A band's guest link opened on this device (Phase 10): read access to that band. */
+/**
+ * A guest link opened on this device (Phase 10): read access to a band, or
+ * to one song or setlist in it (docs: song-setlist-guest-links-plan).
+ */
 export interface GuestAccess {
   /** `id` is the legacy band id, as in `SessionBand`. */
   band: { id: string; slug: string; name: string };
   /** Null: no expiry. */
   expiresAt: string | null;
+  scope: 'band' | 'song' | 'setlist';
+  /** What a song or setlist link opens: its `config.id`, slug and title. */
+  target?: { id: string; slug: string | null; name: string };
 }
 
 interface SessionState {
@@ -78,7 +84,10 @@ interface SessionState {
   leaveBand: (bandId: string) => Promise<void>;
   /** Delete the signed-in account. Throws the server's message (an Owner must hand on their bands first). */
   deleteAccount: () => Promise<void>;
+  /** The first guest link this device holds to the band; a band link if there is one. */
   guestIn: (bandId: string | undefined) => GuestAccess | null;
+  /** Every guest link this device holds to the band. */
+  guestsIn: (bandId: string | undefined) => GuestAccess[];
   roleIn: (bandId: string | undefined) => BandRole | null;
   /** What the signed-in user may do in the band: their role's capabilities, or a site admin's support access. */
   capabilitiesIn: (bandId: string | undefined) => string[] | undefined;
@@ -176,7 +185,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     window.location.assign('/');
   },
 
-  guestIn: (bandId) => get().guest.find((g) => g.band.id === bandId) ?? null,
+  guestIn: (bandId) => {
+    const mine = get().guestsIn(bandId);
+    return mine.find((g) => g.scope === 'band') ?? mine[0] ?? null;
+  },
+  guestsIn: (bandId) => get().guest.filter((g) => g.band.id === bandId),
 
   setViewAs: (bandId, role) => {
     // A session cookie: viewing as someone else ends with the browser.

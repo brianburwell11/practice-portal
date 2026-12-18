@@ -72,9 +72,13 @@ export const cacheForTests = {
 
 /**
  * The part of a cache key that says who is asking: the user, whether they
- * read as a site admin, and the bands their guest links open.
+ * read as a site admin, the bands their guest links open, and the songs and
+ * setlists their song and setlist links open.
  */
-export function viewerKey(viewer: { userId?: string; siteAdmin?: boolean; guestBandIds?: string[] }): string {
+export function viewerKey(viewer: {
+  userId?: string; siteAdmin?: boolean; guestBandIds?: string[]; guestItems?: { scope: string; targetId: string }[];
+}): string {
   const guests = viewer.guestBandIds?.length ? [...viewer.guestBandIds].sort().join(',') : '';
-  return `${viewer.userId ?? '-'}|${viewer.siteAdmin ? 'admin' : ''}|${guests}`;
+  const items = viewer.guestItems?.length ? viewer.guestItems.map((i) => `${i.scope}:${i.targetId}`).sort().join(',') : '';
+  return `${viewer.userId ?? '-'}|${viewer.siteAdmin ? 'admin' : ''}|${guests}${items ? `|${items}` : ''}`;
 }

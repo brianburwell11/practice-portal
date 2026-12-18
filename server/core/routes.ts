@@ -29,12 +29,15 @@ import { deleteAccount, exportAccount } from './handlers/account';
 import { readData } from './handlers/data';
 import { readMedia } from './handlers/media';
 import {
+  ensureItemGuestLink,
   getGuestLink,
   leaveGuest,
+  listItemGuestLinks,
   openGuestLink,
   resetGuestLink,
   setGuestLinkExpiry,
   turnOffGuestLink,
+  turnOffItemGuestLink,
 } from './handlers/guests';
 import {
   acceptInvite,
@@ -321,6 +324,31 @@ export const routes: RouteDef[] = [
     method: 'DELETE',
     pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/guest-link$/,
     handler: turnOffGuestLink,
+  },
+  // Song and setlist links (docs: song-setlist-guest-links-plan): one each, managed the same way.
+  {
+    name: 'guest_link.items',
+    access: 'member.invite',
+    method: 'GET',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/guest-links$/,
+    handler: listItemGuestLinks,
+  },
+  {
+    name: 'guest_link.item.ensure',
+    writes: 'self',
+    access: 'member.invite',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/guest-links\/(?<scope>song|setlist)\/(?<itemId>[^/]+)$/,
+    body: 'json',
+    handler: ensureItemGuestLink,
+  },
+  {
+    name: 'guest_link.item.revoke',
+    writes: 'self',
+    access: 'member.invite',
+    method: 'DELETE',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/guest-links\/(?<scope>song|setlist)\/(?<itemId>[^/]+)$/,
+    handler: turnOffItemGuestLink,
   },
   {
     // Public: whoever holds the link may open it. Sets a cookie, nothing else.

@@ -408,7 +408,8 @@ export const accessRequest = pgTable('access_request', {
  *
  * Phase 10 uses `scope = 'band'`: one "anyone with the link" link per band,
  * read-only, optionally expiring, replaced by Reset and ended by turning it
- * off (`revoked_at`). Owners and Managers can copy it again at any time, so
+ * off (`revoked_at`). `scope = 'song'` and `'setlist'` are the same for one
+ * song or setlist (`target_id` is its row id): one live link each, no expiry. Owners and Managers can copy it again at any time, so
  * the token is stored as well as its hash; lookups go by the hash.
  *
  * `targetId` is polymorphic on `scope`, so it carries no foreign key.
@@ -433,6 +434,8 @@ export const grantLink = pgTable('grant_link', {
   index('grant_link_band_idx').on(t.bandId),
   // At most one live band link: Reset revokes the old one in the same transaction.
   uniqueIndex('grant_link_one_live_band_link').on(t.bandId).where(sql`${t.scope} = 'band' and ${t.revokedAt} is null`),
+  // And at most one live link per song or setlist: Reset swaps it the same way.
+  uniqueIndex('grant_link_one_live_item_link').on(t.scope, t.targetId).where(sql`${t.scope} <> 'band' and ${t.revokedAt} is null`),
 ]);
 
 export const auditLog = pgTable('audit_log', {

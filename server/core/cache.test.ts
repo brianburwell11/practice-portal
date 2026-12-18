@@ -69,4 +69,13 @@ describe('viewerKey', () => {
     expect(viewerKey({ guestBandIds: ['b', 'a'] })).toBe(viewerKey({ guestBandIds: ['a', 'b'] }));
     expect(viewerKey({ guestBandIds: ['a'] })).not.toBe(viewerKey({}));
   });
+
+  it('tells song and setlist links apart from each other and from none', () => {
+    const song = { scope: 'song', targetId: 'x' };
+    const setlist = { scope: 'setlist', targetId: 'x' };
+    expect(viewerKey({ guestItems: [song] })).not.toBe(viewerKey({}));
+    expect(viewerKey({ guestItems: [song] })).not.toBe(viewerKey({ guestItems: [setlist] }));
+    expect(viewerKey({ guestItems: [song, setlist] })).toBe(viewerKey({ guestItems: [setlist, song] }));
+    expect(viewerKey({ guestItems: [] })).toBe(viewerKey({}));
+  });
 });

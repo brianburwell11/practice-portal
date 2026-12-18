@@ -7,6 +7,11 @@ import { ChordsIcon } from '../components/chords/ChordsIcon';
 import { LyricsIcon } from '../components/lyrics/LyricsIcon';
 import { SheetMusicIcon } from '../components/sheet/SheetMusicIcon';
 import { LinkIcon } from '../components/ui/LinkIcon';
+import { useSongStore } from '../store/songStore';
+import { useSetlistStore } from '../store/setlistStore';
+import {
+  copyItemGuestLink, resetItemGuestLink, turnOffItemGuestLink, useItemGuestLinks, useLoadItemGuestLinks, type GuestItemScope,
+} from '../utils/guestLink';
 
 /**
  * The admin ribbon: what you can do here, in three scopes, each named for
@@ -50,8 +55,6 @@ export interface AdminMenuProps {
   onCopySetlist?: () => void;
   onDeleteSetlist?: () => void;
   onViewAllSetlists?: () => void;
-  /** Copy the band's guest link, opening on the current setlist. */
-  onCopyGuestLink?: () => void;
 }
 
 export type Entry =
@@ -149,7 +152,7 @@ export function useMenus(props: AdminMenuProps, phone = false): Menu[] {
     setlistNavLinks, songNavLinks, hasBand, hasSong, hasSetlist, songTitle, setlistName,
     onManageMembers, onEditBand, onDeleteBand, onAddSong, onEditSong, onTapMapEditor, onLyricsEditor,
     onChordsEditor, onSheetMusicEditor, onDeleteSong, onAddSetlist, onEditSetlist, onCopySetlist,
-    onDeleteSetlist, onViewAllSetlists, onCopyGuestLink,
+    onDeleteSetlist, onViewAllSetlists,
   } = props;
 
   // What you can do here, from the session. Hiding a control is UX only:
@@ -160,6 +163,23 @@ export function useMenus(props: AdminMenuProps, phone = false): Menu[] {
   const billingEnabled = useSessionStore((st) => st.billingEnabled);
   const bandRoute = useBandStore((st) => st.currentBand?.route);
   const navigate = useNavigate();
+
+  // Song and setlist guest links (docs: song-setlist-guest-links-plan): Copy
+  // makes one the first time; Reset and Turn off show once there is one.
+  const songId = useSongStore((st) => st.selectedSong?.id);
+  const setlistId = useSetlistStore((st) => st.activeSetlist?.id);
+  useLoadItemGuestLinks(bandId, can('member.invite'));
+  const hasSongLink = useItemGuestLinks((st) => st.bandId === bandId && st.has('song', songId));
+  const hasSetlistLink = useItemGuestLinks((st) => st.bandId === bandId && st.has('setlist', setlistId));
+  const share = (scope: GuestItemScope, id: string | undefined, loaded: boolean, hasLink: boolean): Entry[] => {
+    const ready = loaded && !!bandId && !!id;
+    const run = (fn: (bandId: string, scope: GuestItemScope, id: string) => Promise<unknown>) => () => { if (bandId && id) void fn(bandId, scope, id); };
+    return [
+      { kind: 'action', label: 'Copy guest link', icon: MENU_ICONS.link, show: can('member.invite'), enabled: ready, onClick: run(copyItemGuestLink) },
+      { kind: 'action', label: 'Reset guest link…', show: can('member.invite') && hasLink, enabled: ready, onClick: run(resetItemGuestLink) },
+      { kind: 'action', label: 'Turn off guest link…', show: can('member.invite') && hasLink, enabled: ready, onClick: run(turnOffItemGuestLink) },
+    ];
+  };
 
   const links = (list?: { title: string; url: string }[]): Entry[] =>
     (list ?? []).map((l) => ({ kind: 'link', label: l.title, url: l.url }));
@@ -181,9 +201,8 @@ export function useMenus(props: AdminMenuProps, phone = false): Menu[] {
         [
           { kind: 'action', label: 'Edit setlist', icon: MENU_ICONS.list, show: can('setlist.write'), enabled: !!hasSetlist, onClick: onEditSetlist },
           { kind: 'action', label: 'Duplicate setlist', icon: MENU_ICONS.duplicate, show: can('setlist.write'), enabled: !!hasSetlist, onClick: onCopySetlist },
-          // The guest link opens on a setlist, so this is its one home.
-          { kind: 'action', label: 'Copy guest link', icon: MENU_ICONS.link, show: can('member.invite'), enabled: !!hasSetlist, onClick: onCopyGuestLink },
         ],
+        share('setlist', setlistId, !!hasSetlist, hasSetlistLink),
         [{ kind: 'action', label: 'Delete setlist…', show: can('setlist.write'), enabled: !!hasSetlist, danger: true, onClick: onDeleteSetlist }],
       ],
     },
@@ -214,6 +233,7 @@ export function useMenus(props: AdminMenuProps, phone = false): Menu[] {
             onClick: onSheetMusicEditor,
           },
         ],
+        share('song', songId, !!hasSong, hasSongLink),
         [{ kind: 'action', label: 'Delete song…', show: can('song.delete'), enabled: !!hasSong, danger: true, onClick: onDeleteSong }],
       ],
     },
