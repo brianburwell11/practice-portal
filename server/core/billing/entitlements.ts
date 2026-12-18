@@ -6,7 +6,8 @@
  *   grace   a failed renewal (`past_due`): the paid tier's limits for 14 days
  *           past the period end, while Stripe retries the card
  *   comp    a plan a site admin granted (`band_comp`), until its end date.
- *           With a subscription too, the better of the two by rank wins
+ *           With a subscription too, the better of the two by rank wins;
+ *           both on the Paid plan, the one giving more hours (the comp on a tie)
  *   free    the Owner's Free Band Portal, or no Free Band Portal yet (the
  *           band claims the slot on its first write)
  *   unpaid  anything else: everyone can still play everything, nothing new
@@ -107,12 +108,23 @@ export async function freeBandOf(ownerUserId: string, now = Date.now()): Promise
   return id;
 }
 
+/**
+ * A Paid-plan comp beside a Paid-plan subscription (a paying band comped, its
+ * subscription set to end): the comp wins if it gives at least the hours the
+ * band pays for, so it's never cut short by the plan it's replacing.
+ */
+async function compBeatsPaidHours(comp: ActiveComp, paidTierId: TierId, row: typeof schema.bandSubscription.$inferSelect, bandId: string): Promise<boolean> {
+  if (comp.tierId !== USAGE_TIER || paidTierId !== USAGE_TIER) return false;
+  if (comp.hours === null) return true;
+  return comp.hours >= planHours(row, await audioSeconds(bandId)).limit;
+}
+
 export async function entitlementFor(band: BandLike, now = Date.now()): Promise<Entitlement> {
   const [row] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, band.id));
   const paid = paidTier(row, now);
   const comp = await activeComp(band.id, now);
   const freeBandId = await freeBandOf(band.ownerUserId, now);
-  if (comp && (!paid || TIERS[comp.tierId].rank > TIERS[paid.tierId].rank)) {
+  if (comp && (!paid || TIERS[comp.tierId].rank > TIERS[paid.tierId].rank || await compBeatsPaidHours(comp, paid.tierId, row!, band.id))) {
     return { state: 'comp', tierId: comp.tierId, graceEndsAt: null, comp, freeBandId };
   }
   if (paid) return { ...paid, comp, freeBandId };

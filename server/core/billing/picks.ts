@@ -40,12 +40,19 @@ type BandRow = typeof schema.band.$inferSelect;
 /**
  * What the band will be allowed once any lock happens. A usage plan that
  * renews is held to its limit from the next renewal; one that's ending drops
- * to Free. Anything else is its allowance now.
+ * to Free, or to a comp that outlasts it. Anything else is its allowance now.
  */
 export function targetAllowance(f: BandFacts): Allowance {
   const { allowance } = allowanceAndDrop(f);
   if ((f.ent.state === 'paid' || f.ent.state === 'grace') && f.ent.tierId === USAGE_TIER && f.sub) {
-    if (f.sub.cancelAtPeriodEnd) return { hours: null, songs: TIERS[FREE_TIER].songs, bytes: TIERS[FREE_TIER].storageBytes, source: 'free' };
+    if (f.sub.cancelAtPeriodEnd) {
+      // A comp that outlasts the plan takes over from it (a paying band comped).
+      const comp = f.ent.comp;
+      if (comp && comp.tierId === USAGE_TIER && (!f.sub.currentPeriodEnd || comp.endsAt > f.sub.currentPeriodEnd)) {
+        return { hours: comp.hours, songs: null, bytes: null, source: 'comp' };
+      }
+      return { hours: null, songs: TIERS[FREE_TIER].songs, bytes: TIERS[FREE_TIER].storageBytes, source: 'free' };
+    }
     return { hours: planHours(f.sub, f.holdings.seconds).limit, songs: null, bytes: null, source: 'paid' };
   }
   return allowance;

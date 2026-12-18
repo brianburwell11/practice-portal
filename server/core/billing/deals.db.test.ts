@@ -59,9 +59,23 @@ const stub = {
     delete coupon.applies_to;
     return { data: [{ ...p, promotion: { ...p.promotion, coupon } }] };
   }) },
-  customers: { create: vi.fn(async () => ({ id: `cus_new_${++seq}` })) },
-  subscriptions: { list: vi.fn(async () => ({ data: [] })) },
+  customers: { create: vi.fn(async () => ({ id: `cus_new_${++seq}` })), update: vi.fn(async () => ({})) },
+  subscriptions: {
+    list: vi.fn<(p?: unknown) => Promise<{ data: unknown[] }>>(async () => ({ data: [] })),
+    update: vi.fn(async (id: string) => ({ id })),
+  },
   checkout: { sessions: { create: vi.fn<(p: Stripe.Checkout.SessionCreateParams) => Promise<{ url: string }>>(async () => ({ url: 'https://checkout.stripe.com/x' })) } },
+};
+
+/** A Paid-plan subscription as Stripe returns it, for the sync after a comp. */
+const usageSub = (id: string, customer: string, extra: Partial<Stripe.Subscription> = {}) => {
+  const end = Math.floor(Date.now() / 1000) + 20 * 24 * 3600;
+  return {
+    id, customer, status: 'active', created: 1, cancel_at_period_end: false, cancel_at: null, discounts: [], metadata: {},
+    items: { data: [{ quantity: 2, current_period_start: end - 30 * 24 * 3600, current_period_end: end,
+      price: { id: 'price_band_m', lookup_key: 'band_hours_monthly', unit_amount: null, recurring: { interval: 'month' } } }] },
+    ...extra,
+  };
 };
 
 const people: Record<string, Actor> = {};
@@ -228,16 +242,56 @@ describe('comps', () => {
     expect((await call('POST', '/api/admin/comps', people.admin, { bandId: b.id, hours: 2, months: 1, reason: 'x' })).status).toBe(409);
   });
 
-  it('a band paying for the Paid plan can’t be comped; an older paid tier can', async () => {
+  it('comping a band paying for the Paid plan sets its subscription to end; an ending one is left alone', async () => {
     const b = await newBand();
-    await testDb.insert(schema.bandSubscription).values({ bandId: b.id, stripeCustomerId: `cus_d${seq}`, status: 'active', tierId: 4, planHours: 2 });
+    const customer = `cus_d${seq}`;
+    await testDb.insert(schema.bandSubscription).values({
+      bandId: b.id, stripeCustomerId: customer, stripeSubscriptionId: `sub_d${seq}`, status: 'active', tierId: 4, planHours: 2,
+    });
+    stub.subscriptions.update.mockClear();
+    stub.subscriptions.list.mockImplementationOnce(async () => ({ data: [usageSub(`sub_d${seq}`, customer, { cancel_at_period_end: true })] }));
     const res = await call('POST', '/api/admin/comps', people.admin, { bandId: b.id, hours: 5, months: 2, reason: 'x' });
-    expect(res.status).toBe(409);
-    expect((res.body as { error: string }).error).toMatch(/promotion code/);
+    expect(res.status).toBe(200);
+    expect(stub.subscriptions.update).toHaveBeenCalledWith(`sub_d${seq}`, { cancel_at_period_end: true });
+    const [row] = await testDb.select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, b.id));
+    expect(row.cancelAtPeriodEnd).toBe(true);
+    // The comp gives more hours than the plan, so it wins at once.
+    expect(await entitlementFor({ id: b.id, ownerUserId: b.ownerUserId })).toMatchObject({ state: 'comp', tierId: 4, comp: { hours: 5 } });
+    const audits = await testDb.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'billing.comp.grant'));
+    expect(audits.find((a) => a.bandId === b.id)?.diff).toMatchObject({ endedSubscription: `sub_d${seq}` });
+
+    // Already set to end: comped without touching Stripe. Fewer hours than it paid for: the plan wins until it ends.
+    const ending = await newBand();
+    await testDb.insert(schema.bandSubscription).values({
+      bandId: ending.id, stripeCustomerId: `cus_e${seq}`, stripeSubscriptionId: `sub_e${seq}`, status: 'active', tierId: 4, planHours: 6, cancelAtPeriodEnd: true,
+    });
+    stub.subscriptions.update.mockClear();
+    expect((await call('POST', '/api/admin/comps', people.admin, { bandId: ending.id, hours: 3, months: 2, reason: 'x' })).status).toBe(200);
+    expect(stub.subscriptions.update).not.toHaveBeenCalled();
+    expect(await entitlementFor({ id: ending.id, ownerUserId: ending.ownerUserId })).toMatchObject({ state: 'paid', comp: { hours: 3 } });
+
+    // An older paid tier: comped, Stripe untouched.
     const old = await newBand();
     await testDb.insert(schema.bandSubscription).values({ bandId: old.id, stripeCustomerId: `cus_o${seq}`, status: 'active', tierId: 3 });
     expect((await call('POST', '/api/admin/comps', people.admin, { bandId: old.id, hours: 5, months: 2, reason: 'x' })).status).toBe(200);
+    expect(stub.subscriptions.update).not.toHaveBeenCalled();
     expect(await entitlementFor({ id: old.id, ownerUserId: old.ownerUserId })).toMatchObject({ state: 'comp', tierId: 4 });
+  });
+
+  it('with billing off, a paying band can’t be comped until its subscription is canceled in Stripe', async () => {
+    const b = await newBand();
+    await testDb.insert(schema.bandSubscription).values({
+      bandId: b.id, stripeCustomerId: `cus_f${seq}`, stripeSubscriptionId: `sub_f${seq}`, status: 'active', tierId: 4, planHours: 2,
+    });
+    process.env.BILLING = 'off';
+    try {
+      const res = await call('POST', '/api/admin/comps', people.admin, { bandId: b.id, hours: 5, months: 2, reason: 'x' });
+      expect(res.status).toBe(409);
+      expect((res.body as { error: string }).error).toMatch(/Cancel it in Stripe/);
+    } finally {
+      process.env.BILLING = 'on';
+    }
+    expect(await testDb.select().from(schema.bandComp).where(eq(schema.bandComp.bandId, b.id))).toHaveLength(0);
   });
 
   it('changing a comp’s hours is audited, and moves an older tier comp onto hours', async () => {

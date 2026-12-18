@@ -147,8 +147,9 @@ export function AdminBillingSection({ bands, onChanged }: {
     }
   };
 
-  // A band already comped, or paying for the Paid plan, can't be granted one.
-  const taken = new Set([...(data?.comps ?? []).map((c) => c.bandId), ...(data?.paid ?? []).map((p) => p.bandId)]);
+  // A band already comped can't be granted another; extend that one instead.
+  const taken = new Set((data?.comps ?? []).map((c) => c.bandId));
+  const renewing = new Map((data?.paid ?? []).filter((p) => !p.cancelAtPeriodEnd).map((p) => [p.bandId, p]));
   const grantable = (bands ?? []).filter((b) => !taken.has(b.id)).sort((a, b) => a.name.localeCompare(b.name));
   const setCompHours = (c: Comp, to: number) => run(() => send('POST', `/api/admin/comps/${c.id}/hours`, { hours: to }));
 
@@ -296,6 +297,8 @@ export function AdminBillingSection({ bands, onChanged }: {
               className="flex flex-wrap items-end gap-2 rounded-lg border border-gray-800 p-3"
               onSubmit={(e) => {
                 e.preventDefault();
+                const paying = renewing.get(bandId);
+                if (paying && !window.confirm(`${paying.band} pays for the Paid plan. Granting the comp sets its subscription to end on ${paying.renewsAt ? date(paying.renewsAt) : 'its renewal date'}, so it isn’t charged again. Grant it?`)) return;
                 void run(async () => {
                   await send('POST', '/api/admin/comps', { bandId, hours, months, reason: reason.trim() });
                   setBandId('');
@@ -328,7 +331,7 @@ export function AdminBillingSection({ bands, onChanged }: {
             </form>
             <p className="text-xs text-gray-500">
               A comp is the Paid plan, free, with the hours you set. The band can keep up to that much music, and the Owner can choose the Paid plan
-              for more. Bands already paying for the Paid plan aren’t listed; give them a promotion code in Stripe instead.
+              for more. Comping a band that pays for the Paid plan sets its subscription to end with the period it’s paid for; until then it has whichever gives more hours.
             </p>
           </div>
 
