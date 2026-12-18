@@ -53,11 +53,13 @@ export async function roleHas(role: string, capability: Capability): Promise<boo
 }
 
 /**
- * The role the actor acts with in the band: their own, or, for a site admin
- * who isn't in it, the Owner's (support access). Permission checks use this;
- * `roleIn` stays the real membership, which is what rosters show.
+ * The role the actor acts with in the band: the one a site admin chose to
+ * view it as (viewAs.ts), else their own, else, for a site admin who isn't
+ * in it, the Owner's (support access). Permission checks use this; `roleIn`
+ * stays the real membership, which is what rosters show.
  */
 export async function effectiveRole(actor: Actor, band: BandRef): Promise<string | null> {
+  if (actor.viewAs && actor.viewAs.bandId === band.legacyId) return actor.viewAs.role;
   return (await roleIn(actor.userId, band)) ?? (isSiteAdminEmail(actor.email) ? 'owner' : null);
 }
 

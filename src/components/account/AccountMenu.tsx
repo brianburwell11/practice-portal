@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ROLE_LABELS, signInHref, useSessionStore } from '../../store/sessionStore';
+import { ROLE_LABELS, signInHref, useSessionStore, type ViewAsRole } from '../../store/sessionStore';
+import { useBandStore } from '../../store/bandStore';
 import { HomeScreenGuide } from '../HomeScreen';
 import { OfflineSongs } from '../../offline/OfflineSongs';
 import { guestUntil } from '../../utils/guestLink';
@@ -131,15 +132,62 @@ export function SignInError() {
     window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
   }, []);
 
-  return signInError && (
-    <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] max-w-md w-[calc(100%-2rem)] bg-red-900/90 border border-red-700 rounded-lg px-4 py-3 text-sm text-red-100 shadow-xl flex items-start gap-3">
-      <span className="flex-1">{signInError}</span>
-      <button onClick={() => setSignInError(null)} className="text-red-300 hover:text-white" aria-label="Dismiss">
-        ✕
+  return (
+    <>
+      <ViewAsBanner />
+      {signInError && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] max-w-md w-[calc(100%-2rem)] bg-red-900/90 border border-red-700 rounded-lg px-4 py-3 text-sm text-red-100 shadow-xl flex items-start gap-3">
+          <span className="flex-1">{signInError}</span>
+          <button onClick={() => setSignInError(null)} className="text-red-300 hover:text-white" aria-label="Dismiss">
+            ✕
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+const VIEW_AS_LABELS: Record<ViewAsRole, string> = { ...ROLE_LABELS, guest: 'Guest' };
+
+/**
+ * While a site admin views the band on screen as another role: which one,
+ * and the way back. Always on the page, so it's never forgotten.
+ */
+function ViewAsBanner() {
+  const viewAs = useSessionStore((s) => s.viewAs);
+  const setViewAs = useSessionStore((s) => s.setViewAs);
+  const bandId = useBandStore((s) => s.currentBand?.id);
+  if (!viewAs || viewAs.bandId !== bandId) return null;
+  return (
+    <div role="status" className="theme-default fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 pl-4 pr-1.5 py-1.5 rounded-full bg-blue-950/95 border border-blue-700 text-sm text-blue-100 shadow-xl whitespace-nowrap">
+      <span>Viewing as {VIEW_AS_LABELS[viewAs.role]}</span>
+      <button onClick={() => setViewAs(viewAs.bandId, null)} className="px-3 py-1 rounded-full bg-blue-800 hover:bg-blue-700 text-white">
+        View as yourself
       </button>
     </div>
   );
+}
 
+/** A site admin's choice of role to view the band as. */
+function ViewAsPicker({ bandId }: { bandId: string }) {
+  const { viewAs, setViewAs, bands } = useSessionStore();
+  const own = bands.find((b) => b.id === bandId)?.role;
+  const current = viewAs?.bandId === bandId ? viewAs.role : '';
+  return (
+    <label className="block px-4 py-2 border-b border-gray-800">
+      <span className="block text-xs text-gray-400 mb-1">View this band as</span>
+      <select
+        value={current}
+        onChange={(e) => setViewAs(bandId, (e.target.value || null) as ViewAsRole | null)}
+        className="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-sm text-gray-200"
+      >
+        <option value="">Yourself ({own ? ROLE_LABELS[own] : 'Owner access'})</option>
+        {(Object.keys(VIEW_AS_LABELS) as ViewAsRole[]).map((r) => (
+          <option key={r} value={r}>{VIEW_AS_LABELS[r]}</option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 /** What's in the account menu: who you are, leaving the band, your settings, signing out. */
@@ -159,6 +207,7 @@ export function AccountItems({ bandId, onClose, onHomeScreen, inDrawer = false }
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const install = useInstallPrompt();
+  const viewingAs = useSessionStore((s) => (s.viewAs && s.viewAs.bandId === bandId ? s.viewAs.role : null));
   if (!user) return null;
   const guest = guestIn(bandId);
   const until = guestUntil(guest);
@@ -175,18 +224,20 @@ export function AccountItems({ bandId, onClose, onHomeScreen, inDrawer = false }
             <div className="text-gray-400 truncate">{user.email}</div>
           </div>
         </div>
-        {role && <div className="mt-1 text-xs text-gray-500">{ROLE_LABELS[role]} of this band</div>}
-        {!role && guest && <div className="mt-1 text-xs text-gray-500">Guest of this band{until && ` until ${until}`}</div>}
-        {!role && !guest && platformAdmin && bandId && (
+        {viewingAs && <div className="mt-1 text-xs text-blue-300">Site admin: viewing as {VIEW_AS_LABELS[viewingAs]}</div>}
+        {!viewingAs && role && <div className="mt-1 text-xs text-gray-500">{ROLE_LABELS[role]} of this band</div>}
+        {!viewingAs && !role && guest && <div className="mt-1 text-xs text-gray-500">Guest of this band{until && ` until ${until}`}</div>}
+        {!viewingAs && !role && !guest && platformAdmin && bandId && (
           <div className="mt-1 text-xs text-blue-300">Site admin: Owner access to this band</div>
         )}
       </div>
+      {platformAdmin && bandId && <ViewAsPicker bandId={bandId} />}
       {!role && guest && (
         <button onClick={() => leaveGuest()} className="w-full text-left px-4 py-2 hover:bg-gray-800">
           Leave guest access
         </button>
       )}
-      {bandId && role && role !== 'owner' && !confirming && (
+      {bandId && role && role !== 'owner' && !viewingAs && !confirming && (
         <button onClick={() => setConfirming(true)} className="w-full text-left px-4 py-2 hover:bg-gray-800">
           Leave this band
         </button>

@@ -7,6 +7,18 @@ import { clearScoreEditorScores } from '../utils/scoreEditorStorage';
 
 export type BandRole = 'owner' | 'manager' | 'editor' | 'member';
 
+/** The roles a site admin can view a band as: a member's, or a guest link's. */
+export type ViewAsRole = BandRole | 'guest';
+
+/** A site admin previewing a band (legacy id) as another role. */
+export interface ViewAs {
+  bandId: string;
+  role: ViewAsRole;
+}
+
+/** Read by the server too (server/core/auth/viewAs.ts), which enforces the role. */
+const VIEW_AS_COOKIE = 'pp_view_as';
+
 export interface SessionUser {
   id: string;
   email: string;
@@ -48,6 +60,12 @@ interface SessionState {
   platformAdmin: boolean;
   /** A site admin's capabilities in bands they aren't in (the Owner's). Empty for everyone else. */
   supportCapabilities: string[];
+  /** Site admins only: each role's capabilities, for viewing a band as that role. */
+  roleCapabilities: Partial<Record<ViewAsRole, string[]>>;
+  /** Site admins only: the band they're viewing as another role, if any. */
+  viewAs: ViewAs | null;
+  /** View the band as `role`, or as yourself with null. Reloads the page. */
+  setViewAs: (bandId: string, role: ViewAsRole | null) => void;
   /** Paid plans exist on this server. Off: no plan or billing links anywhere. */
   billingEnabled: boolean;
   /** Guest links opened on this device, signed in or not. */
@@ -80,6 +98,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   bands: [],
   platformAdmin: false,
   supportCapabilities: [],
+  roleCapabilities: {},
+  viewAs: null,
   billingEnabled: false,
   guest: [],
 
@@ -89,6 +109,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       .then((data: {
         signInEnabled?: boolean; user: SessionUser | null; bands: SessionBand[]; platformAdmin?: boolean;
         supportCapabilities?: string[]; guest?: GuestAccess[]; billingEnabled?: boolean;
+        roleCapabilities?: Partial<Record<ViewAsRole, string[]>>; viewAs?: ViewAs | null;
       } | null) => {
         set({
           available: !!data?.signInEnabled,
@@ -96,6 +117,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
           bands: data?.bands ?? [],
           platformAdmin: !!data?.platformAdmin,
           supportCapabilities: data?.supportCapabilities ?? [],
+          roleCapabilities: data?.roleCapabilities ?? {},
+          viewAs: data?.viewAs ?? null,
           billingEnabled: !!data?.billingEnabled,
           guest: data?.guest ?? [],
           loaded: true,
@@ -155,10 +178,24 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   guestIn: (bandId) => get().guest.find((g) => g.band.id === bandId) ?? null,
 
-  roleIn: (bandId) => get().bands.find((b) => b.id === bandId)?.role ?? null,
+  setViewAs: (bandId, role) => {
+    // A session cookie: viewing as someone else ends with the browser.
+    document.cookie = role
+      ? `${VIEW_AS_COOKIE}=${encodeURIComponent(`${bandId}:${role}`)}; path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`
+      : `${VIEW_AS_COOKIE}=; path=/; max-age=0`;
+    // Everything on screen was fetched as the old role: start again.
+    window.location.reload();
+  },
+
+  roleIn: (bandId) => {
+    const { viewAs, bands } = get();
+    if (viewAs && viewAs.bandId === bandId) return viewAs.role === 'guest' ? null : viewAs.role;
+    return bands.find((b) => b.id === bandId)?.role ?? null;
+  },
 
   capabilitiesIn: (bandId) => {
-    const { bands, platformAdmin, supportCapabilities } = get();
+    const { bands, platformAdmin, supportCapabilities, viewAs, roleCapabilities } = get();
+    if (viewAs && viewAs.bandId === bandId) return roleCapabilities[viewAs.role] ?? [];
     const mine = bands.find((b) => b.id === bandId)?.capabilities;
     return mine ?? (platformAdmin && bandId ? supportCapabilities : undefined);
   },

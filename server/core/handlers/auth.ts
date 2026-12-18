@@ -6,6 +6,7 @@ import { clearCookie, setCookie } from '../auth/cookies';
 import { beginSignIn, finishSignIn, type GoogleIdentity, type PendingSignIn } from '../auth/google';
 import { approveHandoff, claimHandoff, createHandoff, handoffCode } from '../auth/handoff';
 import { guestView } from '../auth/guests';
+import { VIEW_AS_ROLES } from '../auth/viewAs';
 import { createSession, deleteSession, SESSION_COOKIE, SESSION_TTL_SECONDS } from '../auth/sessions';
 import { HttpError, json, ok } from '../http';
 import type { CoreRequest, CoreResponse } from '../types';
@@ -236,11 +237,18 @@ export async function me(req: CoreRequest): Promise<CoreResponse> {
 
   // A site admin acts as the Owner in bands they aren't in (support access):
   // the Owner's capabilities, for the app to show the same controls.
+  // A site admin can also view a band as any role (viewAs.ts), so they get
+  // every such role's capabilities, for the app to show that role's controls.
   const platformAdmin = isPlatformAdmin(req.actor);
-  const supportCapabilities = platformAdmin
-    ? (await db().select({ cap: schema.roleCapability.capabilityKey }).from(schema.roleCapability)
-      .where(eq(schema.roleCapability.roleKey, 'owner'))).map((r) => r.cap).sort()
-    : [];
+  const roleCapabilities: Record<string, string[]> = {};
+  if (platformAdmin) {
+    const rows = await db().select({ role: schema.roleCapability.roleKey, cap: schema.roleCapability.capabilityKey })
+      .from(schema.roleCapability).where(inArray(schema.roleCapability.roleKey, [...VIEW_AS_ROLES]));
+    for (const role of VIEW_AS_ROLES) roleCapabilities[role] = [];
+    for (const r of rows) roleCapabilities[r.role].push(r.cap);
+    for (const caps of Object.values(roleCapabilities)) caps.sort();
+  }
+  const supportCapabilities = roleCapabilities.owner ?? [];
 
   return json({
     signInEnabled,
@@ -248,6 +256,7 @@ export async function me(req: CoreRequest): Promise<CoreResponse> {
     user,
     platformAdmin,
     supportCapabilities,
+    ...(platformAdmin ? { roleCapabilities, viewAs: req.actor.viewAs ?? null } : {}),
     bands: await Promise.all(bands.map(async ({ uuid, ownerUserId, ...b }) => ({
       ...b,
       capabilities: (capsByRole.get(b.role) ?? []).sort(),

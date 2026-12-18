@@ -24,6 +24,18 @@ export interface Actor {
   email: string;
   /** Hash of the session token, so sign-out can end exactly this session. */
   sessionHash: string;
+  /**
+   * A site admin previewing a band as another role (`pp_view_as`). Every
+   * permission check in that band uses this role instead of their own.
+   * Only ever set for site admins; see `viewAsFromCookie`.
+   */
+  viewAs?: ViewAs;
+}
+
+/** A band (legacy id) and the role a site admin is viewing it as. */
+export interface ViewAs {
+  bandId: string;
+  role: string;
 }
 
 export interface CoreRequest {
