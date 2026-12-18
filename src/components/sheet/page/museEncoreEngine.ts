@@ -289,6 +289,13 @@ export class ScoreEngine {
 
   /** Lays out a freshly read score: transposed, then with the hidden parts hidden. */
   private static layOut(me: MuseEncore, score: MasterScore, layout: ScoreLayout, semitones: number, hidden: ReadonlySet<number>): void {
+    // Empty stretches always collapse to multi-measure rests, as in a
+    // MuseScore part. MuseScore only checks the parts that are shown, so
+    // hiding parts collapses whatever they leave empty. A file can't switch
+    // this off (MuseScore doesn't save the default off), but its own breaks
+    // still hold: "Break multimeasure rest", rehearsal marks, repeats, key
+    // and time changes and the like.
+    score.style().set(me.Sid.createMultiMeasureRests, true);
     ScoreEngine.applyLayoutMode(me, score, layout);
     if (semitones !== 0) {
       // Transposed with every part shown: hiding first changes how hidden parts are spelled.

@@ -15,7 +15,17 @@ declare module 'muse-encore' {
     parts(): MuseEncorePart[];
     /** First measure in written order; walk on with `nextMeasure()`. */
     firstMeasure(): MuseEncoreMeasure | null;
+    style(): MuseEncoreStyle;
   }
+
+  /** A score's style settings, by `Sid`. */
+  export interface MuseEncoreStyle {
+    set(id: Sid, value: boolean | number | string): void;
+  }
+
+  /** Style setting ids (a numeric enum); only those used here. */
+  export const Sid: { readonly createMultiMeasureRests: Sid };
+  export type Sid = number & { readonly __sid: unique symbol };
 
   export interface MuseEncoreMeasure {
     nextMeasure(): MuseEncoreMeasure | null;
