@@ -15,6 +15,7 @@ import { LinkIcon } from '../ui/LinkIcon';
 import { MenuSheet } from './MenuSheet';
 import { DotsIcon, SpeakerIcon } from './icons';
 import { SetlistSheet } from './SetlistSheet';
+import { fuzzySearch } from '../../utils/fuzzySearch';
 
 const ROUND = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full';
 
@@ -67,9 +68,13 @@ export function PhoneSongList({ setlistMenu, onAddSong, onEditSetlist, onAddSetl
     activeRef.current?.scrollIntoView({ block: 'nearest' });
   }, [selectedId, activeIndex, rows]);
 
-  const words = query.trim().toLowerCase();
-  const shown = rows.map((row, i) => ({ row, i })).filter(({ row }) => !words
-    || (row.type === 'song' && `${row.song.title} ${row.song.artist}`.toLowerCase().includes(words)));
+  const words = query.trim();
+  const numbered = rows.map((row, i) => ({ row, i }));
+  const shown = !words ? numbered : fuzzySearch(
+    numbered.filter(({ row }) => row.type === 'song'),
+    words,
+    ({ row }) => (row.type === 'song' ? `${row.song.title} ${row.song.artist ?? ''}` : ''),
+  );
 
   const title = activeSetlist?.name ?? (activeTag ? collectionLabel(activeTag) : 'All songs');
 

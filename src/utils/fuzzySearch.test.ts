@@ -34,6 +34,37 @@ describe('fuzzySearch', () => {
     expect(find('dsb')).toEqual(['Don’t Stop Believin’']);
   });
 
+  it('forgives missing, extra and misplaced spaces', () => {
+    expect(find('stopbelievin')).toEqual(['Don’t Stop Believin’']);
+    expect(find('onup')).toEqual(['Move On Up']);
+    expect(find('super stition')).toEqual(['Superstition']);
+    expect(find('sir  duke')).toEqual(['Sir Duke']);
+    expect(find('uptownfunk')).toEqual(['Uptown Funk']);
+  });
+
+  it('forgives a typo with a missing space, or mid-word', () => {
+    expect(find('stopbeleivin')).toEqual(['Don’t Stop Believin’']);
+    expect(find('perstiton')).toEqual(['Superstition']);
+  });
+
+  it('ignores extra and missing punctuation', () => {
+    expect(find('dont-stop!')).toEqual(['Don’t Stop Believin’']);
+    expect(find('sir.duke')).toEqual(['Sir Duke']);
+    expect(find('déjà-vu')).toEqual(['Déjà Vu']);
+  });
+
+  it('searches any text, keeping the given order between equals', () => {
+    const people = [
+      { id: 2, text: 'Sam Rivers sam@example.com The Funk Unit' },
+      { id: 1, text: 'Ana Ortiz ana.ortiz@example.com The Funk Unit' },
+    ];
+    const search = (q: string) => fuzzySearch(people, q, (p) => p.text).map((p) => p.id);
+    expect(search('funkunit')).toEqual([2, 1]);
+    expect(search('anaortiz')).toEqual([1]);
+    expect(search('ortz')).toEqual([1]);
+    expect(search('rivres')).toEqual([2]);
+  });
+
   it('finds nothing for nonsense or only punctuation', () => {
     expect(find('zzxq')).toEqual([]);
     expect(find('stop zzxq')).toEqual([]);

@@ -1,9 +1,10 @@
 /**
- * Forgiving title search, for picking a song by typing a bit of its name.
- * Every word typed has to match something in the title, in any order, but it
+ * Forgiving search, for finding something by typing a bit of its name.
+ * Every word typed has to match something in the text, in any order, but it
  * can be the start or middle of a word, skip letters ("sprstn") or have a
  * typo ("supersition"). Initials work too ("dsb" for Don't Stop Believin').
- * Case, accents and punctuation don't matter.
+ * Case, accents, punctuation and spacing don't matter: "stopbelievin",
+ * "super stition" and "ac dc" all find what they look like.
  */
 import { compareTitles } from './titleSort';
 
@@ -16,19 +17,23 @@ function words(text: string): string[] {
     .filter(Boolean);
 }
 
-/** Typos (a wrong, missing, extra or swapped letter) between `typed` and the closest start of `word`. */
-function typosToPrefix(typed: string, word: string): number {
+/**
+ * Typos (a wrong, missing, extra or swapped letter) between `typed` and the
+ * closest stretch of `text`: its start when `anywhere` is false, any part of
+ * it when true.
+ */
+function typos(typed: string, text: string, anywhere: boolean): number {
   let before: number[] = [];
-  let prev = Array.from({ length: word.length + 1 }, (_, j) => j);
+  let prev = Array.from({ length: text.length + 1 }, (_, j) => (anywhere ? 0 : j));
   for (let i = 1; i <= typed.length; i++) {
     const row = [i];
-    for (let j = 1; j <= word.length; j++) {
+    for (let j = 1; j <= text.length; j++) {
       row[j] = Math.min(
         prev[j] + 1,
         row[j - 1] + 1,
-        prev[j - 1] + (typed[i - 1] === word[j - 1] ? 0 : 1),
+        prev[j - 1] + (typed[i - 1] === text[j - 1] ? 0 : 1),
       );
-      if (i > 1 && j > 1 && typed[i - 1] === word[j - 2] && typed[i - 2] === word[j - 1]) {
+      if (i > 1 && j > 1 && typed[i - 1] === text[j - 2] && typed[i - 2] === text[j - 1]) {
         row[j] = Math.min(row[j], before[j - 2] + 1);
       }
     }
@@ -46,43 +51,68 @@ function skipsLetters(typed: string, word: string): boolean {
   return i === typed.length;
 }
 
+/** Typos forgiven in a typed word this long: short words would match nearly anything. */
+function allowedTypos(typed: string): number {
+  return typed.length >= 8 ? 2 : typed.length >= 4 ? 1 : 0;
+}
+
 function wordScore(typed: string, word: string): number {
   if (word === typed) return 10;
   if (word.startsWith(typed)) return 8;
   if (word.includes(typed)) return 5;
   if (skipsLetters(typed, word)) return 3;
-  // Short words would match nearly anything with a typo allowed.
-  const allowed = typed.length >= 8 ? 2 : typed.length >= 4 ? 1 : 0;
-  return allowed > 0 && typosToPrefix(typed, word) <= allowed ? 2 : 0;
+  const allowed = allowedTypos(typed);
+  return allowed > 0 && typos(typed, word, false) <= allowed ? 2 : 0;
 }
 
-/** How well `query` matches `title`: 0 for no match, higher is better. */
-export function fuzzyScore(query: string, title: string): number {
+/** How well one typed word matches the text's words, or its letters run together. */
+function typedScore(typed: string, inText: string[], joined: string): number {
+  const best = Math.max(...inText.map((w) => wordScore(typed, w)));
+  if (best > 0) return best;
+  // Typed across a space ("stopbelievin", "onup").
+  if (joined.includes(typed)) return 4;
+  // A typo inside a word, or across a space, once there's enough typed to be sure.
+  if (typed.length >= 5 && typos(typed, joined, true) <= allowedTypos(typed)) return 1;
+  return 0;
+}
+
+/** How well `query` matches `text`: 0 for no match, higher is better. */
+export function fuzzyScore(query: string, text: string): number {
   const typed = words(query);
-  const inTitle = words(title);
-  if (typed.length === 0 || inTitle.length === 0) return 0;
+  const inText = words(text);
+  if (typed.length === 0 || inText.length === 0) return 0;
   const run = typed.join('');
-  // The title typed from its start, spaces or not.
-  if (inTitle.join('').startsWith(run)) return 20;
+  const joined = inText.join('');
+  // The text typed from its start, spaces or not.
+  if (joined.startsWith(run)) return 20;
   let total = 0;
   for (const t of typed) {
-    const best = Math.max(...inTitle.map((w) => wordScore(t, w)));
-    if (best === 0) {
+    const score = typedScore(t, inText, joined);
+    if (score === 0) {
       total = 0;
       break;
     }
-    total += best;
+    total += score;
   }
   const average = total / typed.length;
-  const initials = run.length >= 2 && inTitle.map((w) => w[0]).join('').startsWith(run) ? 6 : 0;
-  return Math.max(average, initials);
+  const initials = run.length >= 2 && inText.map((w) => w[0]).join('').startsWith(run) ? 6 : 0;
+  // Spaces typed in the wrong places ("sto pbel ievin"): the letters alone, run together.
+  const together = typed.length > 1 && run.length >= 4 ? typedScore(run, inText, joined) / 2 : 0;
+  return Math.max(average, initials, together);
 }
 
-/** The items whose title matches, best first (A–Z between equals). */
-export function fuzzySearch<T extends { title: string }>(items: readonly T[], query: string): T[] {
+/**
+ * The items that match, best first. Searching by title by default, A–Z
+ * between equals; given `text`, searching that and keeping the items' order
+ * between equals.
+ */
+export function fuzzySearch<T extends { title: string }>(items: readonly T[], query: string): T[];
+export function fuzzySearch<T>(items: readonly T[], query: string, text: (item: T) => string): T[];
+export function fuzzySearch<T>(items: readonly T[], query: string, text?: (item: T) => string): T[] {
+  const textOf = text ?? ((item: T) => (item as { title: string }).title);
   return items
-    .map((item) => ({ item, score: fuzzyScore(query, item.title) }))
+    .map((item) => ({ item, text: textOf(item), score: fuzzyScore(query, textOf(item)) }))
     .filter((r) => r.score > 0)
-    .sort((a, b) => b.score - a.score || compareTitles(a.item.title, b.item.title))
+    .sort((a, b) => b.score - a.score || (text ? 0 : compareTitles(a.text, b.text)))
     .map((r) => r.item);
 }
