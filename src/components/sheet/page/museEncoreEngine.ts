@@ -91,6 +91,9 @@ interface InternalScore {
   /** While locked, a command skips its own layout. */
   lockUpdates(locked: boolean): void;
   style(): { spatium(): number };
+  /** Every measure and frame, in order; walk on with `next()`. */
+  first(): InternalMeasureBase | null;
+  systemLocks(): { allLocks(): unknown[]; clear(): void; add(lock: unknown): void };
   firstMeasure(): {
     /** A Fraction; only passed back to the staff. */
     tick(): unknown;
@@ -102,6 +105,58 @@ interface InternalScore {
     } | null;
   } | null;
 }
+interface InternalMeasureBase {
+  next(): InternalMeasureBase | null;
+  lineBreak(): boolean;
+  pageBreak(): boolean;
+  setLineBreak(v: boolean): void;
+  setPageBreak(v: boolean): void;
+}
+
+/** A score's own line and page breaks and system locks, while they're set aside. */
+interface SetAsideBreaks {
+  breaks: { mb: InternalMeasureBase; line: boolean; page: boolean }[];
+  locks: unknown[];
+}
+const setAside = new WeakMap<MasterScore, SetAsideBreaks>();
+
+/**
+ * Sets aside (or puts back) the score's line and page breaks and its system
+ * locks, so the page view flows measures onto full pages. Section breaks
+ * stay. The break elements themselves stay in the score; only the flags
+ * layout reads are switched, so putting them back is exact.
+ */
+function keepScoreBreaks(score: MasterScore, keep: boolean): boolean {
+  const s = score as unknown as InternalScore;
+  const aside = setAside.get(score);
+  if (keep) {
+    if (!aside) return false;
+    for (const b of aside.breaks) { b.mb.setLineBreak(b.line); b.mb.setPageBreak(b.page); }
+    const locks = s.systemLocks();
+    locks.clear();
+    aside.locks.forEach((l) => locks.add(l));
+    setAside.delete(score);
+    return true;
+  }
+  if (aside) return false;
+  const breaks: SetAsideBreaks['breaks'] = [];
+  for (let mb = s.first(); mb; mb = mb.next()) {
+    if (!mb.lineBreak() && !mb.pageBreak()) continue;
+    breaks.push({ mb, line: mb.lineBreak(), page: mb.pageBreak() });
+    mb.setLineBreak(false);
+    mb.setPageBreak(false);
+  }
+  const locks = s.systemLocks().allLocks();
+  s.systemLocks().clear();
+  setAside.set(score, { breaks, locks });
+  return true;
+}
+
+/** The score's breaks were placed for the parts its file shows; any other set of parts flows freely. */
+function sameParts(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean {
+  return a.size === b.size && [...a].every((i) => b.has(i));
+}
+
 /** muse-encore's layout units per inch. */
 const UNITS_PER_INCH = 1200;
 /** MuseScore's interval table index of a perfect octave. */
@@ -278,7 +333,7 @@ export class ScoreEngine {
     const sourceHidden = takeSourceHidden(score);
     const t1 = performance.now();
     const n = clampTranspose(semitones);
-    ScoreEngine.layOut(me, score, layout, n, sourceHidden);
+    ScoreEngine.layOut(me, score, layout, n, sourceHidden, sourceHidden);
     const t2 = performance.now();
     const engine = new ScoreEngine(me, input, score, layout, sourceHidden, { fontsMs, importMs: t1 - t0, layoutMs: t2 - t1 });
     engine.layoutKey = ScoreEngine.keyOf(layout);
@@ -288,7 +343,10 @@ export class ScoreEngine {
   }
 
   /** Lays out a freshly read score: transposed, then with the hidden parts hidden. */
-  private static layOut(me: MuseEncore, score: MasterScore, layout: ScoreLayout, semitones: number, hidden: ReadonlySet<number>): void {
+  private static layOut(
+    me: MuseEncore, score: MasterScore, layout: ScoreLayout, semitones: number,
+    hidden: ReadonlySet<number>, sourceHidden: ReadonlySet<number>,
+  ): void {
     // Empty stretches always collapse to multi-measure rests, as in a
     // MuseScore part. MuseScore only checks the parts that are shown, so
     // hiding parts collapses whatever they leave empty. A file can't switch
@@ -303,6 +361,7 @@ export class ScoreEngine {
       transposeScore(me, score, semitones);
     }
     score.parts().forEach((p, i) => p.setShow(!hidden.has(i)));
+    keepScoreBreaks(score, sameParts(hidden, sourceHidden));
     me.layoutScore(score);
   }
 
@@ -333,7 +392,7 @@ export class ScoreEngine {
     const score = await readScore(this.me, this.input);
     if (this.wantedSemitones !== n) return false;
     takeSourceHidden(score);
-    ScoreEngine.layOut(this.me, score, this.layout, n, this.hidden);
+    ScoreEngine.layOut(this.me, score, this.layout, n, this.hidden, this.sourceHidden);
     this.score = score;
     this.semitones = n;
     this.timings.layoutMs = performance.now() - t0;
@@ -565,6 +624,7 @@ export class ScoreEngine {
       const show = !hiddenIndices.has(i);
       if (p.show() !== show) { p.setShow(show); changed = true; }
     });
+    if (keepScoreBreaks(this.score, sameParts(this.hidden, this.sourceHidden))) changed = true;
     if (!changed) return false;
     this.me.layoutScore(this.score);
     this.invalidate();
