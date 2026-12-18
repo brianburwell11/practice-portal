@@ -4,22 +4,7 @@ import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
 import { formatTime } from '../../utils/formatTime';
-
-function parseTimeDigits(digits: string): number | null {
-  if (!digits) return null;
-  const padded = digits.padStart(3, '0');
-  const s = parseInt(padded.slice(-2), 10);
-  const m = parseInt(padded.slice(0, -2) || '0', 10);
-  return m * 60 + s;
-}
-
-function formatTimeInput(digits: string): string {
-  if (!digits) return '0:00';
-  const padded = digits.slice(0, 4).padStart(3, '0');
-  const s = padded.slice(-2);
-  const m = padded.slice(0, -2) || '0';
-  return `${parseInt(m, 10)}:${s}`;
-}
+import { formatTimeInput, parseTimeDigits } from '../../utils/timeInput';
 
 const INPUT = 'text-sm bg-gray-700 border border-gray-500 rounded px-0.5 outline-none focus:border-blue-500 text-gray-300 font-mono';
 
@@ -125,5 +110,31 @@ export function MeasureBeatJump({ className = '', inputClassName = INPUT }: { cl
         <button onClick={() => start('beat')} aria-label={`Beat ${beat}. Type a beat to jump there`} title="Type a beat to jump there" className="inline-block min-w-[1.5ch] text-left hover:text-gray-300 cursor-text">{beat}</button>
       )}
     </div>
+  );
+}
+
+/** Jump to a section of the song by name. Nothing when it has none. */
+export function SectionJump({ className }: { className: string }) {
+  const engine = useAudioEngine();
+  const tapMap = useSongStore((s) => s.selectedSong?.tapMap);
+  const sections = tapMap?.filter((e) => e.type === 'section');
+  if (!sections || sections.length === 0) return null;
+  return (
+    <select
+      className={`bg-gray-700 border border-gray-600 rounded text-gray-400 cursor-pointer outline-none focus:border-blue-500 font-sans ${className}`}
+      value=""
+      aria-label="Jump to section"
+      onChange={(e) => {
+        const time = parseFloat(e.target.value);
+        // Jump with the music still going: musicians jump to the chorus mid-take.
+        if (!isNaN(time)) engine.seek(time);
+        e.target.value = '';
+      }}
+    >
+      <option value="" disabled>Jump to section</option>
+      {sections.map((s, i) => (
+        <option key={i} value={s.time}>{s.label || `Section ${i + 1}`}</option>
+      ))}
+    </select>
   );
 }

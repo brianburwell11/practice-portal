@@ -170,7 +170,7 @@ describe('limits', () => {
     const err = await requireRoom(b, people.owner, 'song', NOW).catch((e) => e);
     expect(err.status).toBe(402);
     expect(err.extra).toMatchObject({ code: 'songs', limit: 5, used: 5 });
-    expect(err.message).toMatch(/Plan & Billing/);
+    expect(err.message).toMatch(/Plan & billing/);
     expect(err.message).not.toMatch(/—/);
     const [one] = await testDb.select().from(schema.song).where(eq(schema.song.bandId, b.id)).limit(1);
     await testDb.update(schema.song).set({ deletedAt: new Date() }).where(eq(schema.song.id, one.id));

@@ -112,11 +112,11 @@ export function ViewAllSetlistsModal({ onClose, onEdit, onShare }: Props) {
     <>
       <Modal
         onClose={onClose}
-        ariaLabel="All Setlists"
+        ariaLabel="All setlists"
         className="bg-gray-900 border border-gray-700 rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[80vh] flex flex-col"
       >
         <div className="px-6 py-4 border-b border-gray-700 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-gray-100">All Setlists</h2>
+          <h2 className="text-lg font-semibold text-gray-100">All setlists</h2>
           <button
             onClick={onClose}
             className="text-gray-400 hover:text-gray-200 text-xl leading-none"

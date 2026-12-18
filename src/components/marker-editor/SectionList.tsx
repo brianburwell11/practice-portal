@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMarkerEditorStore } from '../../store/markerEditorStore';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
-import { getSections, getSectionRange } from '../../audio/tapMapUtils';
+import { inSection, sectionRows } from '../../audio/tapMapUtils';
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -25,35 +25,7 @@ export function SectionList() {
   const [editValue, setEditValue] = useState('');
   const [menuOpenIdx, setMenuOpenIdx] = useState<number | null>(null);
 
-  const sections = getSections(tapMap);
-
-  // Map each section back to its index in the full tapMap
-  const sectionIndices: number[] = [];
-  for (let i = 0; i < tapMap.length; i++) {
-    if (tapMap[i].type === 'section') {
-      sectionIndices.push(i);
-    }
-  }
-
-  // Count measures per section: entries of type 'section' or 'measure' from
-  // this section (inclusive) up to the next section (exclusive). The section
-  // marker itself counts as a measure, so the minimum is 1.
-  const measureCountByIndex = new Map<number, number>();
-  // Score measures the section's taps are linked to (1-based), in order.
-  const linksByIndex = new Map<number, number[]>();
-  for (let s = 0; s < sectionIndices.length; s++) {
-    const start = sectionIndices[s];
-    const end = s + 1 < sectionIndices.length ? sectionIndices[s + 1] : tapMap.length;
-    let count = 0;
-    for (let i = start; i < end; i++) {
-      if (tapMap[i].type === 'section' || tapMap[i].type === 'measure') {
-        count++;
-        const link = tapMap[i].scoreMeasure;
-        if (link !== undefined) linksByIndex.set(start, [...(linksByIndex.get(start) ?? []), link + 1]);
-      }
-    }
-    measureCountByIndex.set(start, count);
-  }
+  const rows = sectionRows(tapMap);
 
   const handleClickRow = (tapMapIndex: number) => {
     setSelectedIndex(tapMapIndex);
@@ -94,28 +66,12 @@ export function SectionList() {
     };
   }, [menuOpenIdx]);
 
-  const countInSection = (sectionIdx: number, kinds: ('beat' | 'measure')[]) => {
-    const { start, end } = getSectionRange(tapMap, sectionIdx);
-    let n = 0;
-    for (const e of tapMap) {
-      if (e.time < start || e.time >= end) continue;
-      if (e.type === 'section') continue;
-      if (kinds.includes(e.type as 'beat' | 'measure')) n++;
-    }
-    return n;
-  };
-
   const bulkDelete = (sectionIdx: number, kinds: ('beat' | 'measure')[]) => {
-    const { start, end } = getSectionRange(tapMap, sectionIdx);
-    deleteEntriesWhere((e) => {
-      if (e.time < start || e.time >= end) return false;
-      if (e.type === 'section') return false;
-      return kinds.includes(e.type as 'beat' | 'measure');
-    });
+    deleteEntriesWhere(inSection(tapMap, sectionIdx, kinds));
     setMenuOpenIdx(null);
   };
 
-  if (sections.length === 0) {
+  if (rows.length === 0) {
     return (
       <div className="text-sm text-gray-500 italic px-3 py-4">
         No sections yet. Add section entries to the beat map.
@@ -126,7 +82,7 @@ export function SectionList() {
   return (
     <div>
       <div className="text-xs text-gray-400 uppercase tracking-wide px-3 py-1">
-        Sections ({sections.length})
+        Sections ({rows.length})
       </div>
       <div>
         <table className="w-full text-sm">
@@ -139,8 +95,7 @@ export function SectionList() {
             </tr>
           </thead>
           <tbody>
-            {sectionIndices.map((tapMapIdx) => {
-              const entry = tapMap[tapMapIdx];
+            {rows.map(({ index: tapMapIdx, entry, measures, beats, links }) => {
               const isSelected = selectedIndex === tapMapIdx;
               const isEditing = editingIdx === tapMapIdx;
 
@@ -184,17 +139,17 @@ export function SectionList() {
                         {entry.label || '(unnamed)'}
                       </span>
                     )}
-                    {linksByIndex.has(tapMapIdx) && (
+                    {links.length > 0 && (
                       <span
                         className="ml-2 font-mono text-xs text-red-300"
                         title="Taps in this section that jump to these score measures"
                       >
-                        {'\u2192'} m. {linksByIndex.get(tapMapIdx)!.join(', ')}
+                        {'\u2192'} m. {links.join(', ')}
                       </span>
                     )}
                   </td>
                   <td className="py-1.5 px-3 text-right font-mono text-gray-400 tabular-nums">
-                    {measureCountByIndex.get(tapMapIdx) ?? 1}
+                    {measures}
                   </td>
                   <td className="py-1.5 px-3 text-right">
                     <div className="relative inline-flex items-center gap-1 justify-end">
@@ -223,10 +178,10 @@ export function SectionList() {
                         ⋯
                       </button>
                       {menuOpenIdx === tapMapIdx && (() => {
-                        const beatCount = countInSection(tapMapIdx, ['beat']);
-                        const measureCount = countInSection(tapMapIdx, ['measure']);
+                        const beatCount = beats;
+                        const measureCount = measures - 1;
                         const subCount = beatCount + measureCount;
-                        const rows: Array<{
+                        const actions: Array<{
                           label: string;
                           count: number;
                           kinds: ('beat' | 'measure')[];
@@ -246,7 +201,7 @@ export function SectionList() {
                             <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-gray-400 border-b border-gray-700">
                               In section {entry.label || '(unnamed)'}
                             </div>
-                            {rows.map((r) => {
+                            {actions.map((r) => {
                               const disabled = r.count === 0;
                               return (
                                 <button

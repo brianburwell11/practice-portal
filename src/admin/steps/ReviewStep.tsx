@@ -278,7 +278,7 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
             onClick={() => navigate(songPath)}
             className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-accent-ink rounded text-sm font-medium"
           >
-            {stepCount > 0 ? 'Continue' : 'Open Song'}
+            {stepCount > 0 ? 'Continue' : 'Open song'}
           </button>
           <button onClick={onAddAnother} className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">
             Add another song
@@ -290,7 +290,7 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-xl font-semibold">Review & Save</h2>
+      <h2 className="text-xl font-semibold">Review & save</h2>
 
       {/* Summary */}
       <div className="grid grid-cols-2 gap-4 text-sm">
@@ -405,7 +405,7 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
         >
           {state.saving
             ? stemStates?.some((s) => s.phase !== 'done') ? 'Preparing stems...' : 'Saving...'
-            : 'Save Song'}
+            : 'Save song'}
         </button>
       </div>
     </div>

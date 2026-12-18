@@ -1,26 +1,15 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { useAudioEngine } from '../../hooks/useAudioEngine';
+import { useEffect, useRef } from 'react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { useFlash } from '../../hooks/useFlash';
 import { useTransportStore } from '../../store/transportStore';
-import { useLyricsEditorStore, nextNonBlankIndex } from '../../store/lyricsEditorStore';
+import { nextNonBlankIndex } from '../../store/lyricsEditorStore';
 import { isSectionMarker, isInstrumentalAnnotation, isEndMarker } from '../../audio/lyricSections';
 import { TapPadButton } from '../ui/TapPadButton';
-
-const NUDGE = 0.1;
-/** Replay starts this many seconds before the line. */
-const REPLAY_LEAD = 1;
+import { formatPrecise, NUDGE, timedCount, useLyricTiming } from './useLyricTiming';
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m}:${s.toString().padStart(2, '0')}`;
-}
-
-function formatPrecise(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = (seconds % 60).toFixed(2).padStart(5, '0');
-  return `${m}:${s}`;
 }
 
 /**
@@ -29,66 +18,14 @@ function formatPrecise(seconds: number): string {
  * with nudges and a replay. The karaoke track above previews the result.
  */
 export function LyricsTimingPane() {
-  const engine = useAudioEngine();
   const position = useTransportStore((s) => s.position);
-  const playing = useTransportStore((s) => s.playing);
   const coarse = useMediaQuery('(pointer: coarse)');
   const {
-    lines, currentSyncIndex, reviewIndex,
-    syncLine, cueEnd, stepBack, nudgeLine, selectLine, undo, redo,
-  } = useLyricsEditorStore();
-
+    lines, currentSyncIndex, reviewIndex, reviewTime,
+    stampNext, stepBack, nudge, replay, pick,
+    done, cueLabel, nextLabel, pressed,
+  } = useLyricTiming();
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
-  // Lights up the desktop button whose shortcut was just pressed.
-  const { active: pressed, flash } = useFlash();
-
-  // Read the engine clock directly so the stamp matches the keypress or
-  // finger-down, not the last UI tick.
-  // Past the last line with no end marker yet, the same control adds one.
-  const hasEnd = lines.some((l) => isEndMarker(l.text));
-  const stampNext = useCallback(() => {
-    if (currentSyncIndex < lines.length) syncLine(currentSyncIndex, engine.clock.audibleTime);
-    else if (!hasEnd && lines.length > 0) cueEnd(engine.clock.audibleTime);
-  }, [currentSyncIndex, lines.length, hasEnd, syncLine, cueEnd, engine]);
-
-  const reviewLine = reviewIndex !== null ? lines[reviewIndex] : undefined;
-  const reviewTime = reviewLine?.time ?? null;
-
-  const nudge = useCallback((delta: number) => {
-    if (reviewIndex !== null) nudgeLine(reviewIndex, delta);
-  }, [reviewIndex, nudgeLine]);
-
-  const replay = useCallback(() => {
-    if (reviewTime === null) return;
-    engine.seek(Math.max(0, reviewTime - REPLAY_LEAD));
-    if (!playing) engine.play();
-  }, [reviewTime, engine, playing]);
-
-  // Keys. Space (play/pause) is handled by the transport bar.
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      const mod = e.metaKey || e.ctrlKey;
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        if (e.shiftKey) { stepBack(); flash('back'); } else { stampNext(); flash('cue'); }
-      } else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-        e.preventDefault();
-        const left = e.key === 'ArrowLeft';
-        nudge(left ? -NUDGE : NUDGE);
-        flash(left ? 'nudge-' : 'nudge+');
-      } else if (!mod && !e.altKey && (e.key === 'r' || e.key === 'R')) {
-        e.preventDefault();
-        replay();
-        flash('replay');
-      } else if (mod && (e.key === 'z' || e.key === 'Z')) {
-        e.preventDefault();
-        if (e.shiftKey) redo(); else undo();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [stampNext, stepBack, nudge, replay, undo, redo, flash]);
 
   // Keep the next line to stamp in view.
   useEffect(() => {
@@ -96,24 +33,7 @@ export function LyricsTimingPane() {
   }, [currentSyncIndex]);
 
   const stampableIdx = lines.map((_, i) => nextNonBlankIndex(lines, i) === i);
-  const counted = lines.filter((l, i) => stampableIdx[i] && !isEndMarker(l.text));
-  const total = counted.length;
-  const synced = counted.filter((l) => l.time !== null).length;
-  const pastLast = currentSyncIndex >= lines.length;
-  const canCueEnd = pastLast && !hasEnd && lines.length > 0;
-  const done = pastLast && !canCueEnd;
-  const next = lines[currentSyncIndex];
-  const cueingEnd = canCueEnd || (!!next && isEndMarker(next.text));
-  const nextLabel = canCueEnd
-    ? 'Optional: clears the lyrics after the last line'
-    : !next
-      ? undefined
-      : isEndMarker(next.text)
-        ? 'Clears the lyrics after the last line'
-        : next.instrumental || isInstrumentalAnnotation(next.text)
-          ? '🎶 Instrumental'
-          : next.text.trim();
-  const cueLabel = done ? 'All lines synced' : cueingEnd ? 'Cue end of lyrics' : 'Cue next line';
+  const { timed: synced, total } = timedCount(lines);
 
   const lit = (id: string) => (pressed === id ? 'brightness-150 scale-[0.97]' : '');
   const kbd = (k: string) => <span className="ml-1 font-mono text-xs opacity-60">({k})</span>;
@@ -141,11 +61,7 @@ export function LyricsTimingPane() {
             <div
               key={i}
               ref={(el) => { rowRefs.current[i] = el; }}
-              onClick={() => {
-                if (!stampableIdx[i]) return;
-                selectLine(i);
-                if (line.time !== null) engine.seek(line.time);
-              }}
+              onClick={() => pick(i)}
               className={`flex items-center gap-2 px-3 ${isBlank ? 'h-3' : 'py-2 md:py-1.5'} border-l-2 transition-colors ${
                 stampableIdx[i] ? 'cursor-pointer' : ''
               } ${

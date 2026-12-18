@@ -162,7 +162,7 @@ export function StemsStep({ state, dispatch }: Props) {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-xl font-semibold">Stems & Groups</h2>
+      <h2 className="text-xl font-semibold">Stems & groups</h2>
 
       {ableton && (
         <AbletonImportPanel
@@ -293,8 +293,8 @@ export function StemsStep({ state, dispatch }: Props) {
                         dispatch({ type: 'UPDATE_STEM', index: i, updates: { stereo: !stem.stereo } })
                       }
                       className="-ml-2"
-                      title={stem.stereo ? 'Stereo — click for mono' : 'Mono — click for stereo'}
-                      aria-label={stem.stereo ? 'Stereo — click for mono' : 'Mono — click for stereo'}
+                      title={stem.stereo ? 'Stereo. Click for mono.' : 'Mono. Click for stereo.'}
+                      aria-label={stem.stereo ? 'Stereo. Click for mono.' : 'Mono. Click for stereo.'}
                     >
                       <div
                         className="w-6 h-6 rounded-full border-2 border-gray-600"
@@ -434,7 +434,7 @@ export function StemsStep({ state, dispatch }: Props) {
       {shouldShowMixerOrderEditor({ stems: state.stems, groups: state.groups, mixerOrder: state.mixerOrder }) && (
         <div className="space-y-3 border-t border-gray-700 pt-6">
           <div>
-            <h3 className="text-lg font-medium">Mixer Order</h3>
+            <h3 className="text-lg font-medium">Mixer order</h3>
             <p className="text-sm text-gray-400">
               Drag to reorder how groups and stems appear in the mixer.
             </p>

@@ -21,8 +21,8 @@ export default function Faq() {
             <Ui>Try again</Ui> or reload the page.
           </p>
         </Question>
-        <Question q="Why can’t I see the sheet music on my phone?">
-          <p>Sheet music only shows on a computer or a larger tablet for now. Lyrics, notes and the mixer all work on a phone.</p>
+        <Question q="Where’s the sheet music on my phone?">
+          <p>Tap the notes button beside the song’s title in the player, and it opens full screen. No button means the song has no sheet music.</p>
         </Question>
         <Question q="My mix didn’t come with me to my other device.">
           <p>
@@ -75,7 +75,7 @@ export default function Faq() {
         <Question q="How do I leave a band, or hand it to someone else?">
           <p>
             To leave, open the band, click your picture at the top right and choose <Ui>Leave this band</Ui>. An Owner
-            can’t leave, but can hand the band to another member in <Ui>Members &amp; Sharing</Ui> and stays on as a
+            can’t leave, but can hand the band to another member in <Ui>Members &amp; sharing</Ui> and stays on as a
             Manager. To delete your account, or download what we hold about you, choose <Ui>Account settings</Ui> in the
             same menu. If you own a band, hand it on or delete it first.
           </p>

@@ -100,7 +100,7 @@ export function noticeEmail({ to, name, bands, launch, site }: NoticeInput): Ema
       `After that, ${it} moves to the Free plan, unless you choose a paid one. The Free plan has room for 6 members, counting you, and 5 songs. <strong>Nothing is deleted.</strong> If ${aBand} has more than that, everyone can still play everything, but adding more songs or members needs a paid plan.`],
   ];
   if (many) {
-    const p = 'Each account can have one band on the Free plan, called its Free Band Portal. When the free months end, choose which of your bands that is, on its Plan & Billing page. The others will need a paid plan to add anything new. They keep everything, and everyone can still play it.';
+    const p = 'Each account can have one band on the Free plan, called its Free Band Portal. When the free months end, choose which of your bands that is, on its Plan & billing page. The others will need a paid plan to add anything new. They keep everything, and everyone can still play it.';
     paras.push([p, escapeHtml(p)]);
   }
   const rest = [

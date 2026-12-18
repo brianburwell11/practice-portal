@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSongStore } from '../../store/songStore';
 import { useMixerStore } from '../../store/mixerStore';
 import { useBandStore } from '../../store/bandStore';
@@ -226,6 +226,9 @@ export function SongList() {
   // raw slug ends up as the filename and 404s.
   const hasPreloadedSetlist = useRef(false);
   const setlistPending = useRef(false);
+  // Runs the auto-load below once the setlist has settled: it may have arrived
+  // while that was still waiting, with nothing else left to run it again.
+  const [setlistSettled, setSetlistSettled] = useState(false);
   const setlistIndexFromStore = useSetlistStore((s) => s.index);
   useEffect(() => {
     if (hasPreloadedSetlist.current || !currentBand) return;
@@ -273,7 +276,10 @@ export function SongList() {
         }
       }
     };
-    tryLoad().finally(() => { setlistPending.current = false; });
+    tryLoad().finally(() => {
+      setlistPending.current = false;
+      setSetlistSettled(true);
+    });
   }, [currentBand, setActiveSetlist, setlistIndexFromStore]);
 
   const hasAutoLoaded = useRef(false);
@@ -307,7 +313,7 @@ export function SongList() {
         handleSelect(entry);
       }
     }
-  }, [filteredSongs, handleSelect, setActiveIndex]);
+  }, [filteredSongs, handleSelect, setActiveIndex, setlistSettled]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -379,22 +385,12 @@ export function SongSelectDropdown() {
 
   if (!manifest) return null;
 
-  // Phones: the closed control shows just the title, centered, with the
-  // native picker laid invisibly over it, so a tap still opens the phone's
-  // own list of "title by artist". Desktop: the select as it is.
-  const shown = loading ? 'Loading…' : selectedSong?.title ?? 'Select a song';
   return (
-    <div className="relative flex-1 min-w-0 h-10 md:contents">
-    <span aria-hidden="true" className="md:hidden h-full px-1 flex items-center justify-center gap-1 text-sm text-gray-100 font-medium pointer-events-none">
-      <span className="truncate">{shown}</span>
-      <svg className="w-3 h-3 shrink-0 text-gray-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="m4 6 4 4 4-4" /></svg>
-    </span>
     <select
       data-help="Load a song"
       data-tour="pick"
       aria-label="Song"
-      // Phones: invisible over the title above, inside SetlistNav's joined control.
-      className="bg-gray-800 text-gray-200 rounded px-3 py-1.5 text-sm tab:text-base tab:min-h-11 border border-gray-600 focus:outline-none focus:border-blue-500 flex-1 min-w-0 text-center md:flex-initial md:text-left md:w-auto md:max-w-[26rem] max-md:absolute max-md:inset-0 max-md:w-full max-md:h-full max-md:opacity-0"
+      className="bg-gray-800 text-gray-200 rounded px-3 py-1.5 text-sm tab:text-base tab:min-h-11 border border-gray-600 focus:outline-none focus:border-blue-500 min-w-0 w-auto max-w-[26rem]"
       value={inSetlist ? (selectedSong ? String(activeIndex) : '-1') : (selectedSong?.id ?? '')}
       onChange={(e) => {
         if (inSetlist) {
@@ -430,12 +426,11 @@ export function SongSelectDropdown() {
           ))
       }
     </select>
-    </div>
   );
 }
 
 /** A collection's value in the dropdown: `tag:<name>`, so it can't clash with a setlist id. */
-const TAG_PREFIX = 'tag:';
+export const TAG_PREFIX = 'tag:';
 
 /** The band's collections: each tag on its songs, with how many songs have it. */
 function collectionsOf(songs: SongManifestEntry[]): { tag: string; count: number }[] {
@@ -444,8 +439,12 @@ function collectionsOf(songs: SongManifestEntry[]): { tag: string; count: number
   return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => a.tag.localeCompare(b.tag));
 }
 
-/** Setlist picker dropdown — rendered inside AudioEngineContext.Provider */
-export function SetlistDropdown({ className = 'ml-auto' }: { className?: string } = {}) {
+/**
+ * What the song list can show, and switching between them: every song, a
+ * setlist, or a collection. `value` and `pick` use the setlist's id, `tag:`
+ * and a collection's name, or '' for every song.
+ */
+export function useSetlistPicker() {
   const currentBand = useBandStore((s) => s.currentBand);
   const setlistIndex = useSetlistStore((s) => s.index);
   const activeSetlist = useSetlistStore((s) => s.activeSetlist);
@@ -456,7 +455,7 @@ export function SetlistDropdown({ className = 'ml-auto' }: { className?: string 
   const engine = useAudioEngine();
   const collections = useMemo(() => collectionsOf(manifest?.songs ?? []), [manifest]);
 
-  const handleSetlistChange = async (setlistId: string) => {
+  const pick = async (setlistId: string) => {
     if (!currentBand) return;
     if (setlistId.startsWith(TAG_PREFIX)) {
       // A collection: filter the song list; the song playing stays put.
@@ -507,27 +506,28 @@ export function SetlistDropdown({ className = 'ml-auto' }: { className?: string 
     }
   };
 
-  const setlists = setlistIndex ?? [];
+  return {
+    value: activeSetlist?.id ?? (activeTag ? TAG_PREFIX + activeTag : ''),
+    setlists: setlistIndex ?? [],
+    collections,
+    pick,
+  };
+}
+
+/** Setlist picker dropdown in the desktop header, rendered inside AudioEngineContext.Provider. */
+export function SetlistDropdown({ className = 'ml-auto' }: { className?: string } = {}) {
+  const { value, setlists, collections, pick } = useSetlistPicker();
   if (setlists.length === 0 && collections.length === 0) return null;
 
-  // Phones: the box shows the name, shortened with an ellipsis, with the
-  // native picker laid invisibly over it, like the song picker beside it.
-  // Desktop: the wrapper drops out of the layout and the select is as it was.
-  const shown = activeSetlist?.name ?? (activeTag ? collectionLabel(activeTag) : 'All Songs');
   return (
-    <div className={`relative min-w-0 ${className} max-md:h-10 max-md:rounded max-md:border max-md:border-gray-600 max-md:bg-gray-800 max-md:focus-within:border-blue-500 md:contents`}>
-    <span aria-hidden="true" className="md:hidden h-full flex items-center gap-1 text-sm text-gray-200 pointer-events-none">
-      <span className="truncate">{shown}</span>
-      <svg className="w-3 h-3 shrink-0 text-gray-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="m4 6 4 4 4-4" /></svg>
-    </span>
     <select
-      className={`bg-gray-800 text-gray-200 rounded px-3 py-1.5 text-sm tab:text-base tab:min-h-11 border border-gray-600 focus:outline-none focus:border-blue-500 ${className} max-md:absolute max-md:inset-0 max-md:w-full max-md:max-w-none max-md:h-full max-md:opacity-0`}
-      value={activeSetlist?.id ?? (activeTag ? TAG_PREFIX + activeTag : '')}
-      onChange={(e) => handleSetlistChange(e.target.value)}
+      className={`bg-gray-800 text-gray-200 rounded px-3 py-1.5 text-sm tab:text-base tab:min-h-11 border border-gray-600 focus:outline-none focus:border-blue-500 ${className}`}
+      value={value}
+      onChange={(e) => void pick(e.target.value)}
       aria-label="Setlist or collection"
       data-help="Load a setlist or filter by collection"
     >
-      <option value="">All Songs</option>
+      <option value="">All songs</option>
       {setlists.length > 0 && (
         <optgroup label="Setlists">
           {setlists.map((s) => (
@@ -543,50 +543,62 @@ export function SetlistDropdown({ className = 'ml-auto' }: { className?: string 
         </optgroup>
       )}
     </select>
-    </div>
   );
 }
 
-/** Song dropdown with prev/next when a setlist is active, plain dropdown otherwise */
-export function SetlistNav() {
+/**
+ * The songs either side of the one that's open, in the list being shown, and
+ * stepping to them. With no song open, next is the first. Locked songs are
+ * skipped both ways.
+ */
+export function useSongStepper() {
   const activeSetlist = useSetlistStore((s) => s.activeSetlist);
   const activeIndex = useSetlistStore((s) => s.activeIndex);
   const setActiveIndex = useSetlistStore((s) => s.setActiveIndex);
-  const loading = useSongStore((s) => s.loading);
   const { filteredSongs, handleSelect } = useSongLoader();
-  const hasSong = useSongStore((s) => !!s.selectedSong);
+  const selectedId = useSongStore((s) => s.selectedSong?.id);
 
-  // On the setlist's song list (no song open), next is its first song.
-  // Locked songs are skipped both ways.
-  const playable = (i: number) => i >= 0 && i < filteredSongs.length && !filteredSongs[i].locked;
-  let nextIndex = hasSong ? activeIndex + 1 : 0;
-  while (nextIndex < filteredSongs.length && !playable(nextIndex)) nextIndex++;
-  let prevIndex = activeIndex - 1;
-  while (prevIndex >= 0 && !playable(prevIndex)) prevIndex--;
-  const prevSong = activeSetlist && hasSong && prevIndex >= 0 ? filteredSongs[prevIndex] : null;
-  const nextSong = activeSetlist && nextIndex < filteredSongs.length ? filteredSongs[nextIndex] : null;
-
-  const navigate = (idx: number) => {
-    setActiveIndex(idx);
-    const entry = filteredSongs[idx];
-    if (entry) handleSelect(entry);
+  // A setlist can hold a song twice, so there its place is what counts. -1
+  // (nothing open, or a song from outside this list) makes next the first.
+  const at = !selectedId ? -1 : activeSetlist ? activeIndex : filteredSongs.findIndex((s) => s.id === selectedId);
+  const find = (from: number, step: 1 | -1) => {
+    for (let i = from + step; i >= 0 && i < filteredSongs.length; i += step) if (!filteredSongs[i].locked) return i;
+    return -1;
   };
+  const prevIndex = find(at, -1);
+  const nextIndex = find(at, 1);
+  const go = (idx: number) => {
+    const song = filteredSongs[idx];
+    if (!song) return;
+    if (activeSetlist) setActiveIndex(idx);
+    void handleSelect(song);
+  };
+  return {
+    prevSong: filteredSongs[prevIndex] ?? null,
+    nextSong: filteredSongs[nextIndex] ?? null,
+    goPrev: () => go(prevIndex),
+    goNext: () => go(nextIndex),
+  };
+}
 
-  // Phones: previous, the song and next are one joined control, so the
-  // arrows plainly step through this list. They stay put (dimmed) at its
-  // ends, so the picker doesn't shift. Desktop: arrows either side, with
-  // the neighbors' titles where there's room.
-  const arrow = 'shrink-0 flex items-center justify-center text-sm md:text-xs text-gray-400 hover:text-gray-200 disabled:text-gray-700 disabled:cursor-default max-md:w-10 max-md:h-10 max-md:text-gray-300 max-md:active:bg-gray-700/60';
+/** Desktop: the song dropdown, with previous and next either side when a setlist is open. */
+export function SetlistNav() {
+  const activeSetlist = useSetlistStore((s) => s.activeSetlist);
+  const loading = useSongStore((s) => s.loading);
+  const { prevSong, nextSong, goPrev, goNext } = useSongStepper();
+
+  // The neighbors' titles show where there's room.
+  const arrow = 'shrink-0 flex items-center justify-center py-2 text-xs text-gray-400 hover:text-gray-200 disabled:text-gray-700 disabled:cursor-default';
   return (
-    <div className="flex items-center flex-1 min-w-0 md:flex-initial md:gap-3 max-md:h-10 max-md:rounded max-md:border max-md:border-gray-600 max-md:bg-gray-800 max-md:overflow-hidden max-md:focus-within:border-blue-500">
+    <div className="flex items-center min-w-0 gap-3">
       {activeSetlist && (
         <button
           disabled={!prevSong || loading}
-          onClick={() => navigate(prevIndex)}
+          onClick={goPrev}
           data-help="Previous song"
           aria-label={prevSong ? `Previous song: ${prevSong.title}` : 'No previous song'}
           title={prevSong?.title}
-          className={`${arrow} md:py-2 ${!prevSong ? 'md:invisible' : ''}`}
+          className={`${arrow} ${!prevSong ? 'invisible' : ''}`}
         >
           <Chevron dir="left" />
           {/* Titles only where the header has room for them. */}
@@ -597,11 +609,11 @@ export function SetlistNav() {
       {activeSetlist && (
         <button
           disabled={!nextSong || loading}
-          onClick={() => navigate(nextIndex)}
+          onClick={goNext}
           data-help="Next song"
           aria-label={nextSong ? `Next song: ${nextSong.title}` : 'No next song'}
           title={nextSong?.title}
-          className={`${arrow} md:py-2 ${!nextSong ? 'md:invisible' : ''}`}
+          className={`${arrow} ${!nextSong ? 'invisible' : ''}`}
         >
           {nextSong && <span className="hidden xl:inline-block max-w-[10rem] truncate">{nextSong.title}&nbsp;</span>}
           <Chevron dir="right" />
@@ -613,7 +625,7 @@ export function SetlistNav() {
 
 function Chevron({ dir }: { dir: 'left' | 'right' }) {
   return (
-    <svg className="w-4 h-4 md:w-3.5 md:h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={dir === 'left' ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'} />
     </svg>
   );

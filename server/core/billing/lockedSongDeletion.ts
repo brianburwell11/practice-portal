@@ -68,15 +68,15 @@ export function warningEmail(band: Pick<BandRow, 'name' | 'slug'>, songs: { titl
     ? `“${songs[0].title}” has been locked for almost a year, so it will be deleted on ${dates[0]}, with its recordings.`
     : `These songs in ${band.name} have been locked for almost a year, so they will be deleted with their recordings:`;
   const list = songs.map((s) => `${s.title}, on ${longDate(s.deleteAt)}`);
-  const keep = 'To keep them, add hours to the band’s plan, or choose them as songs that stay playable, before then. You can also download any locked song from the Plan & Billing page, one song at a time.';
+  const keep = 'To keep them, add hours to the band’s plan, or choose them as songs that stay playable, before then. You can also download any locked song from the Plan & billing page, one song at a time.';
   return {
     subject,
-    text: [lead, ...(one ? [] : list.map((l) => `- ${l}`)), keep, `Plan & Billing: ${link}`].join('\n\n'),
+    text: [lead, ...(one ? [] : list.map((l) => `- ${l}`)), keep, `Plan & billing: ${link}`].join('\n\n'),
     html: htmlEmail([
       escapeHtml(lead),
       ...(one ? [] : [list.map((l) => escapeHtml(l)).join('<br>')]),
       escapeHtml(keep),
-    ], { label: 'Plan & Billing', url: link }),
+    ], { label: 'Plan & billing', url: link }),
   };
 }
 

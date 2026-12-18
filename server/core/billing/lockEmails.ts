@@ -42,7 +42,7 @@ export function lockEmail(notice: LockNotice, band: Pick<BandRow, 'name' | 'slug
   const when = longDate(s.lockAt!);
   const keeps = s.allowance.source === 'free' ? `${s.holdings.songs} songs` : `${musicLength(s.holdings.seconds)} of music`;
   const why = `${band.name} keeps ${keeps}, more than its plan covers (${allowanceWords(s)}).`;
-  const choose = 'Choose which songs stay playable on the Plan & Billing page. If you don’t choose, the most recently edited songs that fit stay playable.';
+  const choose = 'Choose which songs stay playable on the Plan & billing page. If you don’t choose, the most recently edited songs that fit stay playable.';
   const fix = 'Adding hours back or deleting songs before then means nothing locks.';
   const until = 'Until then, everyone can still play everything.';
 
@@ -50,12 +50,12 @@ export function lockEmail(notice: LockNotice, band: Pick<BandRow, 'name' | 'slug
     const what = lockedCount === 1
       ? `One of ${band.name}’s songs is now locked because it goes past ${allowanceWords(s)}. Nobody can play or change it, but nothing is deleted yet.`
       : `${lockedCount > 1 ? lockedCount : 'Some'} of ${band.name}’s songs are now locked because they go past ${allowanceWords(s)}. Nobody can play or change them, but nothing is deleted yet.`;
-    const back = 'Paying for them again unlocks them right away. You can also download any locked song from the Plan & Billing page, one song at a time, or change which songs stay playable once every 30 days.';
+    const back = 'Paying for them again unlocks them right away. You can also download any locked song from the Plan & billing page, one song at a time, or change which songs stay playable once every 30 days.';
     const later = 'Songs that stay locked for 12 months are deleted.';
     return {
       subject: `Some of ${band.name}’s songs are locked`,
-      text: `${what} ${back} ${later} Plan & Billing: ${link}`,
-      html: htmlEmail([escapeHtml(what), escapeHtml(back), escapeHtml(later)], { label: 'Plan & Billing', url: link }),
+      text: `${what} ${back} ${later} Plan & billing: ${link}`,
+      html: htmlEmail([escapeHtml(what), escapeHtml(back), escapeHtml(later)], { label: 'Plan & billing', url: link }),
     };
   }
 
@@ -65,7 +65,7 @@ export function lockEmail(notice: LockNotice, band: Pick<BandRow, 'name' | 'slug
   const locks = 'Nobody can play or change a locked song until the band pays for it again.';
   return {
     subject: notice === 'week' ? `${band.name}’s songs lock in 7 days` : `Some of ${band.name}’s songs lock on ${when}`,
-    text: `${lead} ${why} ${locks} ${choose} ${fix} ${until} Plan & Billing: ${link}`,
+    text: `${lead} ${why} ${locks} ${choose} ${fix} ${until} Plan & billing: ${link}`,
     html: htmlEmail([
       `<strong>${escapeHtml(lead)}</strong>`,
       escapeHtml(`${why} ${locks}`),

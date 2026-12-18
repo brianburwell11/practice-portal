@@ -247,7 +247,7 @@ export function PairChecker() {
 export function PaletteInUse() {
   return (
     <div className="rounded-xl border border-gray-700 bg-gray-900 p-5 text-sm leading-normal">
-      <div className="text-lg font-semibold text-gray-100">Share this set list</div>
+      <div className="text-lg font-semibold text-gray-100">Share this setlist</div>
       <div className="mt-1 text-gray-300">Anyone in the band can open it and practice in order.</div>
       <div className="mt-4 rounded-lg border border-gray-700 bg-gray-800 p-3">
         <div className="text-gray-100">Friday at the Maple Leaf</div>

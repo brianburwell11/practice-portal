@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import type { ChordEvent } from '../audio/chordsTypes';
-import { phonePanelOpen, rememberPhonePanel } from '../utils/phonePanels';
 
 /** How many seconds ahead the chord lane shows. A listener setting: the
  *  button steps through these, Cmd + scroll or a pinch sets anything between
@@ -71,7 +70,7 @@ interface ChordsState {
    *  apart from "loaded, no chords", like the lyrics store. */
   loaded: boolean;
   lookAhead: number;
-  /** Phones: the lane shows when its button is on (open unless this device turned it off). */
+  /** Phones: the lane shows when its button is on. On again with each new song. */
   mobileVisible: boolean;
   /** The full-screen chart (opened from the lane's expand button). */
   fullViewOpen: boolean;
@@ -97,7 +96,8 @@ export const useChordsStore = create<ChordsState>((set) => ({
   chords: [],
   loaded: false,
   lookAhead: typeof window === 'undefined' ? 10 : loadLookAhead(),
-  mobileVisible: phonePanelOpen('chords'),
+  // Phones: every song opens with its chords showing, if it has any.
+  mobileVisible: true,
   fullViewOpen: false,
   setFullViewOpen: (fullViewOpen) => set({ fullViewOpen }),
   layout: typeof window === 'undefined' ? 'chart' : loadLayout(),
@@ -127,7 +127,7 @@ export const useChordsStore = create<ChordsState>((set) => ({
       chords: raw.filter((c) => c.symbol.trim() !== '').sort((a, b) => a.time - b.time),
       loaded: true,
     }),
-  clear: () => set({ chords: [], loaded: false, fullViewOpen: false }),
+  clear: () => set({ chords: [], loaded: false, fullViewOpen: false, mobileVisible: true }),
   setLookAhead: (s) => {
     const lookAhead = clampLookAhead(s);
     try {
@@ -135,9 +135,5 @@ export const useChordsStore = create<ChordsState>((set) => ({
     } catch { /* private mode */ }
     set({ lookAhead });
   },
-  toggleMobileVisible: () =>
-    set((s) => {
-      rememberPhonePanel('chords', !s.mobileVisible);
-      return { mobileVisible: !s.mobileVisible };
-    }),
+  toggleMobileVisible: () => set((s) => ({ mobileVisible: !s.mobileVisible })),
 }));

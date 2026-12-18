@@ -513,7 +513,7 @@ export default function EditSongPage() {
     return (
       <div className="min-h-screen bg-page text-gray-100 p-8">
         <div className="max-w-2xl mx-auto space-y-4">
-          <h1 className="text-2xl font-bold">Edit Song</h1>
+          <h1 className="text-2xl font-bold">Edit song</h1>
           <div className="bg-red-900/30 border border-red-700 rounded p-3 text-sm text-red-300">{loadError}</div>
           <button onClick={handleBack} className="text-sm text-gray-400 hover:text-gray-200">&larr; Back to app</button>
         </div>
@@ -532,7 +532,7 @@ export default function EditSongPage() {
         <button onClick={handleBack} className="text-sm text-gray-400 hover:text-gray-200">
           &larr; Back to app
         </button>
-        <h1 className="text-lg font-semibold">Edit Song</h1>
+        <h1 className="text-lg font-semibold">Edit song</h1>
         <span className="text-sm text-gray-500 font-mono">{config.id}</span>
         <button
           onClick={async () => {
@@ -606,7 +606,7 @@ export default function EditSongPage() {
                 value={config.slug ?? ''}
                 onChange={(e) => dispatch({ type: 'SET_SLUG', slug: e.target.value })}
                 className="flex-1 min-w-0 bg-transparent border-0 rounded-r px-1 py-2 text-gray-100 font-mono text-sm focus:outline-none"
-                placeholder={dedupeSlug(slugify(config.title || 'Song Title'), takenSlugs)}
+                placeholder={dedupeSlug(slugify(config.title || 'Song title'), takenSlugs)}
               />
             </div>
             {slugCollides && (
@@ -681,8 +681,8 @@ export default function EditSongPage() {
                         <button
                           onClick={() => dispatch({ type: 'UPDATE_STEM', index: i, updates: { stereo: !stem.stereo } })}
                           className="-ml-2"
-                          title={stem.stereo ? 'Stereo — click for mono' : 'Mono — click for stereo'}
-                          aria-label={stem.stereo ? 'Stereo — click for mono' : 'Mono — click for stereo'}
+                          title={stem.stereo ? 'Stereo. Click for mono.' : 'Mono. Click for stereo.'}
+                          aria-label={stem.stereo ? 'Stereo. Click for mono.' : 'Mono. Click for stereo.'}
                         >
                           <div
                             className="w-6 h-6 rounded-full border-2 border-gray-600"
@@ -731,7 +731,7 @@ export default function EditSongPage() {
               onClick={() => fileInputRef.current?.click()}
               className="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded text-sm"
             >
-              + Add Stem
+              + Add stem
             </button>
             <input
               ref={fileInputRef}
@@ -824,7 +824,7 @@ export default function EditSongPage() {
         {shouldShowMixerOrderEditor(config) && (
           <section className="space-y-4 border-t border-gray-700 pt-6">
             <div>
-              <h2 className="text-xl font-semibold">Mixer Order</h2>
+              <h2 className="text-xl font-semibold">Mixer order</h2>
               <p className="text-sm text-gray-400">Drag to reorder how groups and stems appear in the mixer.</p>
             </div>
             <MixerOrderEditor
@@ -837,7 +837,7 @@ export default function EditSongPage() {
         {/* Nav Links */}
         <section className="space-y-4 border-t border-gray-700 pt-6">
           <div>
-            <h2 className="text-xl font-semibold">Nav Links</h2>
+            <h2 className="text-xl font-semibold">Nav links</h2>
             <p className="text-sm text-gray-400">Links shown in the production navigation bar. Opens in a new tab.</p>
           </div>
 
@@ -1046,7 +1046,7 @@ export default function EditSongPage() {
                 disabled={state.saving}
                 className="px-4 py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-50 rounded text-sm font-medium"
               >
-                Open Song
+                Open song
               </button>
               <button
                 disabled={!canSave}

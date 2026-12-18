@@ -146,7 +146,7 @@ async function main(): Promise<void> {
       check('…naming the band in the subject', String(b.subject).includes(`Band ${BAND}`), String(b.subject));
       check('…the message escaped in the HTML', String(b.html).includes('&lt;script&gt;') && !String(b.html).includes('<script>'));
       check('…and as typed in the text', String(b.text).includes(message));
-      check('…linking to Members & Sharing', String(b.html).includes(`/${BAND}?requests=1`));
+      check('…linking to Members & sharing', String(b.html).includes(`/${BAND}?requests=1`));
       check('the server says it was emailed', asked.json.emailed === true);
     } else {
       console.log('skip  email checks (no --mock-resend)');

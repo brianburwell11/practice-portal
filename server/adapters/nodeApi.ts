@@ -16,6 +16,7 @@ import { maybeFlushUptime } from '../core/costs/uptime';
 import { matchRoute, runRoute } from '../core/router';
 import { clientIp, hit, limitFor } from '../core/rateLimit';
 import { HttpError } from '../core/http';
+import { withViewAs } from '../core/auth/viewAs';
 import { HSTS } from './staticFiles';
 import type { Actor, CoreResponse, RequestBody, RouteDef } from '../core/types';
 import {
@@ -218,7 +219,8 @@ export function createApiHandler() {
     let actor: Actor | undefined;
     let guests: GuestGrant[];
     try {
-      actor = await resolveActor(cookies);
+      // Attached outside the session cache: it changes without signing in again.
+      actor = withViewAs(await resolveActor(cookies), cookies);
       guests = await resolveGuestCookie(cookies);
     } catch (err) {
       if (!(err instanceof IdentityUnavailable)) throw err;

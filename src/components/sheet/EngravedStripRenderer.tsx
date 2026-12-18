@@ -14,10 +14,12 @@ const FIRST_BEAT_LEAD_IN = 0.08;
 export interface PartInfo {
   /** MusicXML part id (e.g. "P1"); saved hidden parts use it. */
   id: string;
-  /** Instrument name. */
+  /** The part's name, as on its staff ("Trumpet 1"), else its instrument's. */
   name: string;
   /** 0-based index in the score's instrument list. */
   index: number;
+  /** Hidden in the score file itself, so hidden here until it's checked. */
+  hiddenInSource: boolean;
 }
 
 /**
@@ -182,6 +184,7 @@ export function EngravedStripRenderer({
           id: ids.length === e.parts().length && ids[i] ? ids[i] : `P${i + 1}`,
           name: p.name,
           index: i,
+          hiddenInSource: p.hiddenInSource,
         }));
         partsRef.current = parts;
         cb.current.onParts?.(parts);

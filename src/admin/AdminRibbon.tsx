@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useId, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useState, useRef, useEffect, useId, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBandStore } from '../store/bandStore';
 import { useSessionStore } from '../store/sessionStore';
@@ -11,19 +11,20 @@ import { LinkIcon } from '../components/ui/LinkIcon';
 /**
  * The admin ribbon: what you can do here, in three scopes, each named for
  * what it acts on. The setlist and song menus carry the loaded setlist's and
- * song's names (and their links, for everyone); the Band menu holds whatever
- * reaches past them: new songs and setlists, settings, members, billing.
+ * song's names (and their links, for everyone), and start with adding a new
+ * one, so they're there with nothing loaded too; the Band menu holds the
+ * band's own settings, members and billing.
  * Each action appears once. Destructive ones come last, after a divider,
  * with a trash icon and an ellipsis (a confirmation follows), so they read
  * as dangerous on any band's accent, red ones included.
  *
- * Desktop: a strip under the header, in the band's accent. Phones: a
- * labeled button in the header that opens the same menus as one sheet.
+ * Desktop: a strip under the header, in the band's accent. Phones: the same
+ * menus (`useMenus`) as sheets, each opened from the thing it acts on.
  */
 
-type MenuId = 'setlist' | 'song' | 'band';
+export type MenuId = 'setlist' | 'song' | 'band';
 
-interface Props {
+export interface AdminMenuProps {
   setlistNavLinks?: { title: string; url: string }[];
   songNavLinks?: { title: string; url: string }[];
   hasBand?: boolean;
@@ -51,16 +52,13 @@ interface Props {
   onViewAllSetlists?: () => void;
   /** Copy the band's guest link, opening on the current setlist. */
   onCopyGuestLink?: () => void;
-  /** `ribbon`: the strip under the header (desktop). `menu`: a button for
-   *  the header that opens everything in one sheet (phones). */
-  variant?: 'ribbon' | 'menu';
 }
 
-type Entry =
+export type Entry =
   | { kind: 'action'; label: string; show: boolean; enabled: boolean; danger?: boolean; icon?: ReactNode; onClick?: () => void }
   | { kind: 'link'; label: string; url: string };
 
-interface Menu {
+export interface Menu {
   id: MenuId;
   /** What kind of thing it acts on: Setlist, Song, Band. */
   kind: string;
@@ -68,7 +66,7 @@ interface Menu {
   name?: string;
   /** Groups of entries, shown with dividers between them. */
   groups: Entry[][];
-  /** Shown instead of the entries when nothing is loaded for it to act on. */
+  /** Shown under the entries (then only its `always` ones) when nothing is loaded for it to act on. */
   empty?: string;
 }
 
@@ -81,20 +79,14 @@ function Icon({ children, className = 'w-4 h-4' }: { children: ReactNode; classN
     </svg>
   );
 }
-const ExternalIcon = () => (
-  <Icon className="w-3.5 h-3.5"><path d="M9.5 2.5h4v4M13.5 2.5 8 8M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" /></Icon>
+export const ExternalIcon = ({ className = 'w-3.5 h-3.5' }: { className?: string }) => (
+  <Icon className={className}><path d="M9.5 2.5h4v4M13.5 2.5 8 8M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" /></Icon>
 );
-const TrashIcon = () => (
-  <Icon className="w-3.5 h-3.5"><path d="M2.5 4.5h11M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4 4.5l.6 8.6a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8.6M6.75 7v4.5M9.25 7v4.5" /></Icon>
+export const TrashIcon = ({ className = 'w-3.5 h-3.5' }: { className?: string }) => (
+  <Icon className={className}><path d="M2.5 4.5h11M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4 4.5l.6 8.6a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8.6M6.75 7v4.5M9.25 7v4.5" /></Icon>
 );
 const Chevron = ({ open }: { open: boolean }) => (
   <Icon className={`w-3 h-3 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}><path d="m4 6 4 4 4-4" /></Icon>
-);
-const MenuIcon = () => (
-  <Icon className="w-[18px] h-[18px]"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" strokeWidth="1.6" /></Icon>
-);
-const CloseIcon = () => (
-  <Icon className="w-5 h-5"><path d="m4 4 8 8M12 4l-8 8" /></Icon>
 );
 
 /** One icon per menu action, drawn at the trailing edge like the link and trash icons. */
@@ -107,7 +99,15 @@ const MENU_ICONS = {
   // Song
   lyrics: <LyricsIcon className={sm} />,
   chords: <ChordsIcon className={sm} />,
-  metronome: <Icon className={sm}><path d="M5.5 2.5h4l2.5 11.5H3zM7.5 11l6-9.5" /></Icon>,
+  // A count-in, loudest on one: each digit drawn, so it's the same everywhere.
+  countIn: (
+    <svg viewBox="-0.3 0.7 28.8 14.6" aria-hidden="true" className="h-3 w-[23.7px] -mx-[1.85px] shrink-0" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+      <path transform="translate(-0.60 2.00) scale(1.200)" strokeWidth="1.92" d="M1.4 2.2 3.6 0v10" />
+      <path transform="translate(6.86 3.44) scale(1.056)" strokeWidth="2.04" d="M.6 2.6C.8 1 1.9 0 3 0c1.5 0 2.5 1 2.5 2.5 0 1.9-1.6 3-4.9 7.5h5.1" />
+      <path transform="translate(15.18 4.76) scale(0.924)" strokeWidth="2.18" d="M.6 1.1C1.2.4 2 0 2.9 0c1.5 0 2.4.9 2.4 2.3 0 1.4-1 2.4-2.7 2.4 1.9 0 3 1.1 3 2.6C5.6 9 4.4 10 2.9 10c-1 0-1.9-.4-2.4-1.1" />
+      <path transform="translate(22.75 5.96) scale(0.804)" strokeWidth="2.34" d="M4.2 10V0L.3 7h5.4" />
+    </svg>
+  ),
   // The clef needs more room than the line icons to read.
   score: <SheetMusicIcon className="w-5 h-5" />,
   details: <Icon className={sm}><circle cx="8" cy="8" r="6" /><path d="M8 7.25v4M8 4.75h.01" strokeWidth="1.75" /></Icon>,
@@ -139,12 +139,17 @@ const MENU_ICONS = {
 
 // ---------- menus ----------
 
-function useMenus(props: Props): Menu[] {
+/**
+ * The three menus with only what you may use in them. On a `phone` (its song
+ * and setlist sheets, and the band's part of the main menu), adding a song or
+ * setlist is on the page itself and the score editor is left out.
+ */
+export function useMenus(props: AdminMenuProps, phone = false): Menu[] {
   const {
     setlistNavLinks, songNavLinks, hasBand, hasSong, hasSetlist, songTitle, setlistName,
     onManageMembers, onEditBand, onDeleteBand, onAddSong, onEditSong, onTapMapEditor, onLyricsEditor,
     onChordsEditor, onSheetMusicEditor, onDeleteSong, onAddSetlist, onEditSetlist, onCopySetlist,
-    onDeleteSetlist, onViewAllSetlists, onCopyGuestLink, variant = 'ribbon',
+    onDeleteSetlist, onViewAllSetlists, onCopyGuestLink,
   } = props;
 
   // What you can do here, from the session. Hiding a control is UX only:
@@ -155,12 +160,11 @@ function useMenus(props: Props): Menu[] {
   const billingEnabled = useSessionStore((st) => st.billingEnabled);
   const bandRoute = useBandStore((st) => st.currentBand?.route);
   const navigate = useNavigate();
-  const phone = variant === 'menu';
 
   const links = (list?: { title: string; url: string }[]): Entry[] =>
     (list ?? []).map((l) => ({ kind: 'link', label: l.title, url: l.url }));
 
-  const all: (Menu & { scoped: boolean; loaded: boolean })[] = [
+  const all: (Menu & { scoped: boolean; loaded: boolean; always?: Entry[] })[] = [
     {
       id: 'setlist',
       kind: 'Setlist',
@@ -168,6 +172,10 @@ function useMenus(props: Props): Menu[] {
       scoped: true,
       loaded: !!hasSetlist,
       empty: 'Pick a setlist to edit or share it.',
+      always: [
+        { kind: 'action', label: 'New setlist', icon: MENU_ICONS.newSetlist, show: can('setlist.write'), enabled: true, onClick: onAddSetlist },
+        { kind: 'action', label: 'Manage setlists', icon: MENU_ICONS.setlists, show: can('setlist.write'), enabled: true, onClick: onViewAllSetlists },
+      ],
       groups: [
         links(setlistNavLinks),
         [
@@ -186,12 +194,16 @@ function useMenus(props: Props): Menu[] {
       scoped: true,
       loaded: !!hasSong,
       empty: 'Pick a song to edit its lyrics, chords and more.',
+      always: [
+        { kind: 'action', label: 'Add song', icon: MENU_ICONS.addSong, show: can('song.create'), enabled: true, onClick: onAddSong },
+      ],
       groups: [
         links(songNavLinks),
         [
+          { kind: 'action', label: 'Edit song details', icon: MENU_ICONS.details, show: can('song.content.write'), enabled: !!hasSong, onClick: onEditSong },
+          { kind: 'action', label: 'Edit beat map', icon: MENU_ICONS.countIn, show: can('song.timing.write'), enabled: !!hasSong, onClick: onTapMapEditor },
           { kind: 'action', label: 'Edit lyrics', icon: MENU_ICONS.lyrics, show: can('song.content.write'), enabled: !!hasSong, onClick: onLyricsEditor },
           { kind: 'action', label: 'Edit chords', icon: MENU_ICONS.chords, show: can('song.content.write'), enabled: !!hasSong, onClick: onChordsEditor },
-          { kind: 'action', label: 'Edit beat map', icon: MENU_ICONS.metronome, show: can('song.timing.write'), enabled: !!hasSong, onClick: onTapMapEditor },
           // Desktop only: the score editor is too much for a phone.
           {
             kind: 'action',
@@ -201,7 +213,6 @@ function useMenus(props: Props): Menu[] {
             enabled: !!hasSong,
             onClick: onSheetMusicEditor,
           },
-          { kind: 'action', label: 'Edit song details', icon: MENU_ICONS.details, show: can('song.content.write'), enabled: !!hasSong, onClick: onEditSong },
         ],
         [{ kind: 'action', label: 'Delete song…', show: can('song.delete'), enabled: !!hasSong, danger: true, onClick: onDeleteSong }],
       ],
@@ -213,18 +224,13 @@ function useMenus(props: Props): Menu[] {
       loaded: true,
       groups: [
         [
-          { kind: 'action', label: 'Add song', icon: MENU_ICONS.addSong, show: can('song.create'), enabled: true, onClick: onAddSong },
-          { kind: 'action', label: 'New setlist', icon: MENU_ICONS.newSetlist, show: can('setlist.write'), enabled: true, onClick: onAddSetlist },
-          { kind: 'action', label: 'Manage setlists', icon: MENU_ICONS.setlists, show: can('setlist.write'), enabled: true, onClick: onViewAllSetlists },
-        ],
-        [
           { kind: 'action', label: 'Edit band', icon: MENU_ICONS.settings, show: can('band.settings'), enabled: !!hasBand, onClick: onEditBand },
           // These two keep their capitals: they're the names of the places
           // they open, as the rest of the app and the help call them.
-          { kind: 'action', label: 'Members & Sharing', icon: MENU_ICONS.members, show: can('member.invite'), enabled: !!hasBand, onClick: onManageMembers },
+          { kind: 'action', label: 'Members & sharing', icon: MENU_ICONS.members, show: can('member.invite'), enabled: !!hasBand, onClick: onManageMembers },
           {
             kind: 'action',
-            label: 'Plan & Billing',
+            label: 'Plan & billing',
             icon: MENU_ICONS.billing,
             show: billingEnabled && can('band.billing'),
             enabled: !!hasBand && !!bandRoute,
@@ -237,11 +243,21 @@ function useMenus(props: Props): Menu[] {
   ];
 
   // Controls you can't use are hidden, not greyed out; a menu with nothing
-  // in it goes too. A scoped menu with nothing loaded says what to pick.
+  // in it goes too. `always` comes first, loaded or not. A scoped menu with
+  // nothing loaded then says what to pick, if there's something you could do with it.
+  const usable = (groups: Entry[][]) =>
+    groups.map((g) => g.filter((e) => e.kind === 'link' || e.show)).filter((g) => g.length > 0);
   return all
-    .map((m) => ({ ...m, groups: m.groups.map((g) => g.filter((e) => e.kind === 'link' || e.show)).filter((g) => g.length > 0) }))
-    .filter((m) => m.groups.length > 0)
-    .map(({ scoped, loaded, ...m }) => ({ ...m, empty: scoped && !loaded ? m.empty : undefined }));
+    .map(({ scoped, loaded, always = [], groups, empty, ...m }) => {
+      const own = usable(groups);
+      const waiting = scoped && !loaded;
+      return {
+        ...m,
+        groups: [...(phone ? [] : usable([always])), ...(waiting ? [] : own)],
+        empty: waiting && own.length > 0 ? empty : undefined,
+      };
+    })
+    .filter((m) => m.groups.length > 0 || m.empty);
 }
 
 // ---------- desktop ribbon ----------
@@ -370,19 +386,21 @@ function DesktopRibbon({ menus }: { menus: Menu[] }) {
             className={`absolute top-full mt-1.5 min-w-[13rem] rounded-lg py-1 z-50 shadow-[0_8px_24px_rgb(0_0_0/0.35)] ${menu.id === 'band' ? 'right-0' : 'left-0'}`}
             style={{ backgroundColor: 'var(--color-accent-surface)', border: `1px solid ${RULE}`, color: 'var(--color-on-accent)' }}
           >
-            {menu.empty ? (
-              <div role="menuitem" aria-disabled="true" tabIndex={-1} className="w-[17rem] px-3 py-2 text-[13px] leading-snug whitespace-normal focus:outline-none" style={{ color: MUTED }}>
-                {menu.empty}
+            {menu.groups.map((group, gi) => (
+              <div key={gi} role="group">
+                {gi > 0 && <div role="separator" className="my-1 h-px" style={{ backgroundColor: RULE }} />}
+                {group.map((entry) => (
+                  <DesktopItem key={entry.label} entry={entry} onDone={() => setOpen(null)} />
+                ))}
               </div>
-            ) : (
-              menu.groups.map((group, gi) => (
-                <div key={gi} role="group">
-                  {gi > 0 && <div role="separator" className="my-1 h-px" style={{ backgroundColor: RULE }} />}
-                  {group.map((entry) => (
-                    <DesktopItem key={entry.label} entry={entry} onDone={() => setOpen(null)} />
-                  ))}
+            ))}
+            {menu.empty && (
+              <>
+                {menu.groups.length > 0 && <div role="separator" className="my-1 h-px" style={{ backgroundColor: RULE }} />}
+                <div role="menuitem" aria-disabled="true" tabIndex={-1} className="w-0 min-w-full px-3 py-2 text-[13px] leading-snug whitespace-normal focus:outline-none" style={{ color: MUTED }}>
+                  {menu.empty}
                 </div>
-              ))
+              </>
             )}
           </div>
         )}
@@ -396,6 +414,7 @@ function DesktopRibbon({ menus }: { menus: Menu[] }) {
     <nav
       ref={ribbonRef}
       aria-label="Setlist, song and band actions"
+      aria-hidden={menus.length === 0 || undefined}
       className="relative px-3 h-9 flex items-center gap-1"
       style={{
         color: 'var(--color-on-accent)',
@@ -410,14 +429,14 @@ function DesktopRibbon({ menus }: { menus: Menu[] }) {
 }
 
 function DesktopItem({ entry, onDone }: { entry: Entry; onDone: () => void }) {
-  const row = 'w-full h-8 px-3 flex items-center justify-between gap-6 text-left text-[13px] whitespace-nowrap focus:outline-none';
+  const row = 'w-full h-8 px-3 flex items-center gap-2.5 text-left text-[13px] whitespace-nowrap focus:outline-none';
   const active = 'hover:[background-color:var(--pressed)] focus:[background-color:var(--pressed)]';
   const style = { '--pressed': PRESSED } as CSSProperties;
   if (entry.kind === 'link') {
     return (
       <a role="menuitem" tabIndex={-1} href={safeHref(entry.url)} target="_blank" rel="noopener noreferrer" onClick={onDone} className={`${row} ${active}`} style={style}>
+        <span className="w-5 flex shrink-0 justify-center"><ExternalIcon /></span>
         <span className="truncate max-w-[18rem]">{entry.label}</span>
-        <span className="w-5 flex justify-center"><ExternalIcon /></span>
         <span className="sr-only">(opens in a new tab)</span>
       </a>
     );
@@ -431,207 +450,14 @@ function DesktopItem({ entry, onDone }: { entry: Entry; onDone: () => void }) {
       className={`${row} ${entry.enabled ? active : 'cursor-default'} ${entry.danger ? 'font-medium' : ''}`}
       style={entry.enabled ? style : { color: MUTED }}
     >
+      <span className="w-5 -my-1 flex shrink-0 justify-center">{entry.danger ? <TrashIcon /> : entry.icon}</span>
       <span>{entry.label}</span>
-      <span className="w-5 -my-1 flex justify-center">{entry.danger ? <TrashIcon /> : entry.icon}</span>
     </button>
   );
 }
 
-// ---------- phone sheet ----------
-
-function PhoneMenu({ menus }: { menus: Menu[] }) {
-  const [sheetOpen, setSheetOpen] = useState(false);
-  // Closing: the sheet slides back down before it goes.
-  const [closing, setClosing] = useState(false);
-  const refocusTrigger = useRef(true);
-  // Each section folds to its heading; all start folded every time the sheet opens.
-  const [openIds, setOpenIds] = useState<Set<MenuId>>(new Set());
-  const toggleSection = (id: MenuId) =>
-    setOpenIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const backdropRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
-
-  // The sheet is the band's menu, so it carries the band's name.
-  const title = useBandStore((st) => st.currentBand?.name) ?? 'Menu';
-
-  // Song first on a phone: it's what you came to change. Then the setlist, then the band.
-  const order: MenuId[] = ['song', 'setlist', 'band'];
-  const sections = [...menus].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  // A lone section is shown open: folding it would only add a tap.
-  const foldable = sections.length > 1;
-
-  // `refocus` is false when an item was chosen: focus goes wherever its action takes it.
-  const close = (refocus = true) => {
-    refocusTrigger.current = refocus;
-    setClosing(true);
-  };
-  const finishClose = useCallback(() => {
-    setSheetOpen(false);
-    setClosing(false);
-    if (refocusTrigger.current) triggerRef.current?.focus();
-  }, []);
-  // Gone once everything inside has finished leaving (the sheet and its
-  // backdrop, whichever is longer), or at once if nothing is animating.
-  useEffect(() => {
-    if (!closing) return;
-    const leaving = (backdropRef.current?.getAnimations({ subtree: true }) ?? [])
-      .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime));
-    let live = true;
-    // allSettled: a cancelled animation still lets the sheet go.
-    Promise.allSettled(leaving.map((a) => a.finished)).then(() => { if (live) finishClose(); });
-    return () => { live = false; };
-  }, [closing, finishClose]);
-
-  // Focus moves into the sheet, stays there, and Escape closes it.
-  useEffect(() => {
-    if (!sheetOpen) return;
-    closeRef.current?.focus();
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        close();
-      } else if (e.key === 'Tab' && sheetRef.current) {
-        const focusable = [...sheetRef.current.querySelectorAll<HTMLElement>('button, a[href]')];
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-      }
-    }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [sheetOpen]);
-
-  const row = 'w-full min-h-12 px-4 py-3 flex items-center justify-between gap-4 text-left text-base';
-  // Entries sit in from their section heading, so each reads as part of it.
-  const entryRow = 'w-full min-h-12 pl-8 pr-4 py-3 flex items-center justify-between gap-4 text-left text-base';
-
-  const renderEntry = (entry: Entry) => {
-    if (entry.kind === 'link') {
-      return (
-        <a key={entry.label} href={safeHref(entry.url)} target="_blank" rel="noopener noreferrer" className={`${entryRow} text-gray-200 active:bg-gray-800`}>
-          <span className="truncate">{entry.label}</span>
-          <span className="w-5 flex justify-center text-gray-400"><ExternalIcon /></span>
-          <span className="sr-only">(opens in a new tab)</span>
-        </a>
-      );
-    }
-    return (
-      <button
-        key={entry.label}
-        aria-disabled={!entry.enabled}
-        onClick={entry.enabled ? () => { close(false); entry.onClick?.(); } : undefined}
-        className={`${entryRow} ${
-          entry.enabled
-            ? entry.danger ? 'text-red-300 active:bg-gray-800' : 'text-gray-200 active:bg-gray-800'
-            : 'text-gray-500 cursor-default'
-        }`}
-      >
-        <span>{entry.label}</span>
-        <span className="flex items-center gap-3">
-          <span className={`w-5 -my-1 flex justify-center ${entry.danger || !entry.enabled ? '' : 'text-gray-400'}`}>
-            {entry.danger ? <TrashIcon /> : entry.icon}
-          </span>
-        </span>
-      </button>
-    );
-  };
-
-  const renderGroups = (menu: Menu) =>
-    menu.empty ? (
-      <p className="pl-8 pr-4 pb-3 pt-1 text-sm text-gray-400">{menu.empty}</p>
-    ) : (
-      menu.groups.map((group, gi) => (
-        <div key={gi}>
-          {gi > 0 && <div aria-hidden="true" className="ml-8 mr-4 my-1 border-t border-gray-800" />}
-          {group.map(renderEntry)}
-        </div>
-      ))
-    );
-
-  return (
-    <>
-      <button
-        ref={triggerRef}
-        // Ignored while the sheet is still leaving, so it never snaps back mid-drop.
-        onClick={() => { if (!closing) { setOpenIds(new Set()); setSheetOpen(true); } }}
-        // The familiar "everything else" button, for owners and members alike:
-        // the sheet holds the song's and setlist's links and actions, and the band's.
-        className="size-9 shrink-0 inline-flex items-center justify-center rounded-full bg-gray-800 text-gray-300 hover:bg-gray-700 active:bg-gray-700 transition-[background-color,transform] duration-100 motion-safe:active:scale-90"
-        aria-label="Menu"
-        title="Song, setlist and band"
-        aria-haspopup="dialog"
-        aria-expanded={sheetOpen}
-      >
-        <MenuIcon />
-      </button>
-      {sheetOpen && (
-        <div
-          ref={backdropRef}
-          className={`theme-default fixed inset-0 z-50 flex items-end bg-black/60 ${closing ? 'animate-backdrop-out pointer-events-none' : 'animate-backdrop-in'}`}
-          onClick={() => close()}
-        >
-          <div
-            ref={sheetRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            className={`w-full max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-gray-900 border-t border-gray-700 pb-[max(1rem,env(safe-area-inset-bottom))] ${closing ? 'animate-sheet-out' : 'animate-sheet-in'}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sticky top-0 z-10 bg-gray-900 flex items-center justify-between pl-4 pr-1 pt-2 pb-1">
-              <h2 id={titleId} className="min-w-0 truncate text-lg font-semibold text-gray-100">{title}</h2>
-              <button ref={closeRef} onClick={() => close()} aria-label="Close" className="w-11 h-11 flex items-center justify-center rounded-lg text-gray-300 active:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400">
-                <CloseIcon />
-              </button>
-            </div>
-            {sections.map((menu, i) => {
-              const open = !foldable || openIds.has(menu.id);
-              const heading = (
-                <>
-                  <span className="text-gray-400">{menu.kind}</span>
-                  {menu.name && <span className="text-gray-100 font-semibold truncate">{menu.name}</span>}
-                </>
-              );
-              return (
-                <section key={menu.id} className={`py-1 ${i > 0 ? 'border-t border-gray-800' : ''}`}>
-                  {foldable ? (
-                    <>
-                      <button
-                        onClick={() => toggleSection(menu.id)}
-                        aria-expanded={open}
-                        className={`${row} text-gray-200 active:bg-gray-800`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0">{heading}</span>
-                        <span className="text-gray-400"><Chevron open={open} /></span>
-                      </button>
-                      {open && <div className="motion-safe:animate-fade-in">{renderGroups(menu)}</div>}
-                    </>
-                  ) : (
-                    <>
-                      <h3 className="px-4 pt-2 pb-1 flex items-baseline gap-2 text-sm min-w-0">{heading}</h3>
-                      {renderGroups(menu)}
-                    </>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-
-export function AdminRibbon(props: Props) {
+/** Always there on a band page, even empty (a guest, say), so the page keeps its shape. */
+export function AdminRibbon(props: AdminMenuProps) {
   const menus = useMenus(props);
-  if (menus.length === 0) return null;
-  return props.variant === 'menu' ? <PhoneMenu menus={menus} /> : <DesktopRibbon menus={menus} />;
+  return <DesktopRibbon menus={menus} />;
 }

@@ -24,16 +24,16 @@ const FOCUS_LEFT_NUDGE_PX = 24;
 interface LyricsDisplayProps {
   overrideLines?: LyricsLine[];
   /** Render just one of the tracks. The lyrics editor shows the desktop
-   *  track above itself and the phone track (always on, whatever the
-   *  listener's lyrics toggle) inside, under its toolbar. */
-  only?: 'desktop' | 'mobile';
+   *  track above itself. `fill` is the phone's reading view: the phone
+   *  track, large, filling its parent. */
+  only?: 'desktop' | 'fill';
 }
 
 export function LyricsDisplay({ overrideLines, only }: LyricsDisplayProps) {
   const position = useTransportStore((s) => s.position);
   const storeLines = useLyricsStore((s) => s.lines);
   const mobileToggled = useLyricsStore((s) => s.mobileVisible);
-  const mobileVisible = only === 'mobile' || (only !== 'desktop' && mobileToggled);
+  const mobileVisible = only === 'fill' || (only !== 'desktop' && mobileToggled);
   const desktopMinimized = usePanelMinimizeStore((s) =>
     s.items.some((x) => x.kind === 'panel' && x.id === 'lyrics'),
   );
@@ -55,9 +55,9 @@ export function LyricsDisplay({ overrideLines, only }: LyricsDisplayProps) {
   }, [overrideLines, storeLines]);
 
   // `l` shows or hides the lyrics on desktop. Only the instance that draws
-  // the desktop lyrics listens (the lyrics editor mounts a phone-only copy).
+  // the desktop lyrics listens.
   const isDesktop = useMediaQuery('(min-width: 768px)');
-  usePanelShortcut('l', 'lyrics', isDesktop && only !== 'mobile' && lines.length > 0);
+  usePanelShortcut('l', 'lyrics', isDesktop && only !== 'fill' && lines.length > 0);
 
   // Compute which lyric should be bolded based on playback position
   const computeTarget = useCallback(() => {
@@ -86,14 +86,14 @@ export function LyricsDisplay({ overrideLines, only }: LyricsDisplayProps) {
 
   return (
     <>
-      {!desktopMinimized && only !== 'mobile' && (
+      {!desktopMinimized && only !== 'fill' && (
         <HorizontalTrack lines={lines} targetIndex={targetIndex} className="hidden md:block" />
       )}
       <VerticalTrack
         lines={lines}
         targetIndex={targetIndex}
         visible={mobileVisible}
-        compact={only === 'mobile'}
+        fill={only === 'fill'}
         className={mobileVisible ? 'md:hidden' : 'hidden'}
       />
     </>
@@ -305,11 +305,11 @@ function HorizontalTrack({ lines, targetIndex, className }: TrackProps) {
 const MOBILE_LINE_HEIGHT = 40;
 const MOBILE_VISIBLE_LINES = 6;
 const MOBILE_CONTAINER_HEIGHT = MOBILE_LINE_HEIGHT * MOBILE_VISIBLE_LINES;
-/** The editor's preview: previous, current and next line only, so the
- *  timing controls stay on screen. */
-const MOBILE_COMPACT_HEIGHT = MOBILE_LINE_HEIGHT * 3;
 
-function VerticalTrack({ lines, targetIndex, visible = true, compact = false, className }: TrackProps & { visible?: boolean; compact?: boolean }) {
+/** Filling the screen: just the edges fade. */
+const FILL_FADE = 'linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)';
+
+function VerticalTrack({ lines, targetIndex, visible = true, fill = false, className }: TrackProps & { visible?: boolean; fill?: boolean }) {
   const engine = useAudioEngine();
   const playing = useTransportStore((s) => s.playing);
 
@@ -327,19 +327,29 @@ function VerticalTrack({ lines, targetIndex, visible = true, compact = false, cl
   const draggingRef = useRef(false);
   const suppressClickRef = useRef(false);
 
+  // Where the current lyric sits: the second line, or filling the screen, a
+  // third of the way down, so there's more to read ahead than behind.
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !fill) return;
+    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fill]);
+  const readingY = fill ? Math.max(MOBILE_LINE_HEIGHT, height * 0.3) : MOBILE_LINE_HEIGHT;
+
   // Compute autoscroll translateY for a given index — current lyric's top edge sits at reading point
   const getAutoTranslateY = useCallback((idx: number) => {
     const container = containerRef.current;
     const elIdx = idx >= 0 ? idx : 0;
     const el = itemRefs.current[elIdx];
     if (!container || !el) return 0;
-    const readingY = MOBILE_LINE_HEIGHT; // second line from top
     return readingY - el.offsetTop;
-  }, []);
+  }, [readingY]);
 
   // Find which lyric is closest to the reading point at a given translateY
   const findIndexAtReadingPoint = useCallback((ty: number) => {
-    const readingY = MOBILE_LINE_HEIGHT;
     let closest = 0;
     let closestDist = Infinity;
     for (let i = 0; i < lines.length; i++) {
@@ -353,7 +363,7 @@ function VerticalTrack({ lines, targetIndex, visible = true, compact = false, cl
       }
     }
     return closest;
-  }, [lines]);
+  }, [lines, readingY]);
 
   // Autoscroll on target change (only when visible and not scroll-locked)
   useEffect(() => {
@@ -434,13 +444,9 @@ function VerticalTrack({ lines, targetIndex, visible = true, compact = false, cl
       ref={containerRef}
       className={`relative overflow-hidden ${className ?? ''}`}
       style={{
-        height: compact ? MOBILE_COMPACT_HEIGHT : MOBILE_CONTAINER_HEIGHT,
-        maskImage: compact
-          ? 'linear-gradient(to bottom, transparent 0%, black 25%, black 75%, transparent 100%)'
-          : 'linear-gradient(to bottom, transparent 0%, black 16.67%, black 83.33%, transparent 100%)',
-        WebkitMaskImage: compact
-          ? 'linear-gradient(to bottom, transparent 0%, black 25%, black 75%, transparent 100%)'
-          : 'linear-gradient(to bottom, transparent 0%, black 16.67%, black 83.33%, transparent 100%)',
+        height: fill ? '100%' : MOBILE_CONTAINER_HEIGHT,
+        maskImage: fill ? FILL_FADE : 'linear-gradient(to bottom, transparent 0%, black 16.67%, black 83.33%, transparent 100%)',
+        WebkitMaskImage: fill ? FILL_FADE : 'linear-gradient(to bottom, transparent 0%, black 16.67%, black 83.33%, transparent 100%)',
         touchAction: 'none',
       }}
       onPointerDown={handlePointerDown}
@@ -467,14 +473,14 @@ function VerticalTrack({ lines, targetIndex, visible = true, compact = false, cl
                 if (suppressClickRef.current) return;
                 if (line.time !== null) engine.seek(line.time);
               }}
-              className={`w-full flex items-center justify-center text-center text-base transition-all duration-300 cursor-pointer px-4 ${
+              className={`w-full flex items-center justify-center text-center transition-all duration-300 cursor-pointer px-4 ${fill ? 'py-2 text-xl leading-snug text-balance' : 'text-base'} ${
                 isCurrent
                   ? 'text-gray-100 font-medium'
                   : isPast
                     ? 'text-gray-600'
                     : 'text-gray-500'
               }`}
-              style={{ height: MOBILE_LINE_HEIGHT }}
+              style={fill ? { minHeight: MOBILE_LINE_HEIGHT } : { height: MOBILE_LINE_HEIGHT }}
             >
               {isInstrumentalLine(line) ? <InstrumentalIcon /> : isEndMarker(line.text) ? null : line.text}
             </div>

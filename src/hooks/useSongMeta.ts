@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { dataUrl } from '../utils/url';
 import type { SongManifestEntry } from '../audio/types';
+import { normalizeTags } from '../utils/collections';
 
 export interface SongMeta {
   key: string;
@@ -33,7 +34,7 @@ export function useSongMeta(songs: SongManifestEntry[], bandId: string | undefin
           const res = await fetch(dataUrl(`${bandId}/songs/${id}/config.json`));
           if (!res.ok) return null;
           const config = await res.json();
-          return [id, { key: config.key ?? '', durationSeconds: config.durationSeconds ?? 0, tags: config.tags ?? [] }];
+          return [id, { key: config.key ?? '', durationSeconds: config.durationSeconds ?? 0, tags: normalizeTags(config.tags ?? []) }];
         } catch {
           return null;
         }

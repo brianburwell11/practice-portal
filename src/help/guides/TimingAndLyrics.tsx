@@ -5,27 +5,29 @@ export default function TimingAndLyrics() {
   return (
     <>
       <p>
-        Three editors make a song easier to practice: the <Ui>Beat Map Editor</Ui> marks where its sections and measures
-        fall, and the <Ui>Lyrics Editor</Ui> and <Ui>Chords Editor</Ui> line the words and chords up with the music. All
-        three are in the <Ui>Song</Ui> menu while a song is open.
+        Three editors make a song easier to practice: the <Ui>beat map editor</Ui> marks where its sections and measures
+        fall, and the <Ui>lyrics editor</Ui> and <Ui>chords editor</Ui> line the words and chords up with the music. All
+        three are in the <Ui>Song</Ui> menu while a song is open. On a phone, that’s the ⋯ button in the player.
       </p>
 
       <HelpSection title="The beat map">
         <p>
           A song’s beat map is the list of where each section, measure and beat starts. Once a song has one, the player
-          shows measure and beat numbers, <Ui>Jump to Section</Ui> lists the sections, and the sheet music follows
+          shows measure and beat numbers, <Ui>Jump to section</Ui> lists the sections, and the sheet music follows
           along. Managers and the Owner can edit it.
         </p>
         <Steps>
           <li>Open <Ui>Song</Ui> → <Ui>Edit beat map</Ui> and play the song.</li>
           <li>
             Tap along: <Key>S</Key> where a new section starts, <Key>M</Key> on the first beat of each measure, and{' '}
-            <Key>B</Key> on other beats if you want them. Sections are named A, B, C and so on.
+            <Key>B</Key> on other beats if you want them. Sections are named A, B, C and so on. On a phone, tap the{' '}
+            <Ui>Section</Ui>, <Ui>Measure</Ui> and <Ui>Beat</Ui> buttons instead.
           </li>
           <li>Give sections real names (Verse, Chorus…) in the section list.</li>
           <li>
             Fix mistakes as you go: click a mark to select it and drag it, press <Key>Delete</Key> to remove it, or{' '}
-            <Key>Z</Key> to undo.
+            <Key>Z</Key> to undo. On a phone, the row under the buttons moves or deletes the mark you just made, or
+            one you tap on the waveform.
           </li>
           <li>
             If the recording doesn’t follow the chart (an extra time round a vamp, a cut, a jump the score doesn’t
@@ -54,7 +56,8 @@ export default function TimingAndLyrics() {
           </li>
           <li>
             Play the song and press <Key>Tab</Key> as each line starts. That stamps the line with the current time.
-            Click a time to clear it and try again.
+            Click a time to clear it and try again. On a phone, tap <Ui>Cue next line</Ui> instead, then use − and + to
+            move the line’s time.
           </li>
           <li>Save. The lyrics now scroll along with the song for everyone.</li>
         </Steps>
@@ -99,7 +102,8 @@ export default function TimingAndLyrics() {
           </li>
           <li>
             Play the song and press <Key>Tab</Key> as each chord starts. <Key>Shift</Key>+<Key>Tab</Key> takes the last
-            one back. In the list, <Key>Shift</Key>+click selects a run of chords to delete.
+            one back. In the list, <Key>Shift</Key>+click selects a run of chords to delete. On a phone, tap the big{' '}
+            <Ui>Stamp</Ui> button instead.
           </li>
           <li>
             <Ui>Snap</Ui> lines your stamps up with the beat, half beat or quarter beat. It never moves chords where
@@ -107,7 +111,7 @@ export default function TimingAndLyrics() {
           </li>
         </Steps>
         <p>
-          The chord lane above the editor shows your changes as you go, and each chord also shows on the waveform as a
+          On a computer or tablet, the chord lane above the editor shows your changes as you go. Each chord also shows on the waveform as a
           pink line with its name. Drag one to move it (it snaps like a stamp), or click it to play from there. Save when
           you’re done.
         </p>
@@ -119,17 +123,17 @@ export default function TimingAndLyrics() {
 
       <HelpSection title="Lining up videos">
         <p>
-          If a song has YouTube videos (added in <Ui>Edit Song</Ui>), Owners, Managers and Editors see a <Ui>Sync</Ui>{' '}
+          If a song has YouTube videos (added in <Ui>Edit song</Ui>), Owners, Managers and Editors see a <Ui>Sync</Ui>{' '}
           button on each video. Click it and the video stops following the song, so you can put both at the same
           moment, like the first downbeat: the video with its own controls, the song with the waveform. Then click{' '}
-          <Ui>Set Sync</Ui>. From then on the video keeps time with the song.
+          <Ui>Set sync</Ui>. From then on the video keeps time with the song.
         </p>
       </HelpSection>
 
       <HelpSection title="Who can do what">
         <Bullets>
-          <li>Beat Map Editor: Managers and the Owner.</li>
-          <li>Lyrics Editor, Chords Editor and video sync: Owners, Managers and Editors.</li>
+          <li>Beat map editor: Managers and the Owner.</li>
+          <li>Lyrics editor, chords editor and video sync: Owners, Managers and Editors.</li>
         </Bullets>
         <p>The full list is in <GuideLink slug="roles-and-permissions">Roles and permissions</GuideLink>.</p>
       </HelpSection>

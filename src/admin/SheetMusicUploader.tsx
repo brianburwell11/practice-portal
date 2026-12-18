@@ -47,7 +47,7 @@ export function SheetMusicUploader({
     if (!file) return;
     const canonical = canonicalSheetMusicName(file);
     if (!canonical) {
-      setPickError(`Unsupported file type — pick a .musicxml, .xml, .mxl, or .mscz file.`);
+      setPickError(`Couldn’t use that file type. Pick a .musicxml, .xml, .mxl or .mscz file.`);
       return;
     }
     setPickError(null);

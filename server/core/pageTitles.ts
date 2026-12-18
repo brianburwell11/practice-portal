@@ -8,7 +8,7 @@
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { guideBySlug } from '../../src/help/guideList';
-import { collectionLabel } from '../../src/utils/collections';
+import { collectionLabel, normalizeTag } from '../../src/utils/collections';
 import { bandPageTitle, previewTitle, SITE_TITLE } from '../../src/utils/pageTitle';
 import { db } from '../db/client';
 import * as schema from '../db/schema';
@@ -69,10 +69,10 @@ export async function pageTitleFor(pathname: string, query: URLSearchParams): Pr
     }
     // ?tag=<tag>: a collection (a song in it, above, is more specific),
     // named if any of the band's songs carry it.
-    const tag = query.get('tag');
+    const tag = normalizeTag(query.get('tag') ?? '');
     if (tag) {
       const [row] = await db().select({ id: schema.song.id }).from(schema.song)
-        .where(and(eq(schema.song.bandId, band.id), isNull(schema.song.deletedAt), sql`jsonb_exists(${schema.song.config}->'tags', ${tag})`))
+        .where(and(eq(schema.song.bandId, band.id), isNull(schema.song.deletedAt), sql`exists (select 1 from jsonb_array_elements_text(coalesce(${schema.song.config}->'tags', '[]'::jsonb)) t where lower(btrim(t)) = ${tag})`))
         .limit(1);
       return previewTitle(title, row ? collectionLabel(tag) : null);
     }

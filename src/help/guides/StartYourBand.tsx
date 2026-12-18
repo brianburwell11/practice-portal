@@ -17,7 +17,7 @@ export default function StartYourBand() {
             Give it a <Ui>Name</Ui>. The <Ui>Route</Ui> is filled in from the name: it’s your band’s address, like
             practiceportal.app/your-band. You can change it, as long as no other band has it.
           </li>
-          <li>Add a logo and pick colors if you like, then click <Ui>Create Band</Ui>.</li>
+          <li>Add a logo and pick colors if you like, then click <Ui>Create band</Ui>.</li>
         </Steps>
         <p>
           You’re the band’s <Ui>Owner</Ui>. New bands start <Ui>Members only</Ui>, so nobody else can see it until you
@@ -43,7 +43,7 @@ export default function StartYourBand() {
       </HelpSection>
 
       <HelpSection title="3. Bring your band in">
-        <p>Open the <Ui>Band</Ui> menu, then <Ui>Members &amp; Sharing</Ui>. There are three ways in:</p>
+        <p>Open the <Ui>Band</Ui> menu (on a phone, the menu button), then <Ui>Members &amp; sharing</Ui>. There are three ways in:</p>
         <Bullets>
           <li>
             <Ui>Invite someone.</Ui> Pick their role and, if you like, their email address, then <Ui>Send invite</Ui>.
@@ -67,7 +67,7 @@ export default function StartYourBand() {
 
       <HelpSection title="4. Public or Members only">
         <p>
-          Under <Ui>Who can see this band</Ui> in Members &amp; Sharing, the Owner can make the band{' '}
+          Under <Ui>Who can see this band</Ui> in Members &amp; sharing, the Owner can make the band{' '}
           <Ui>Public</Ui>, so anyone with the link can play it without signing in. Only members can ever add notes
           or change anything.
         </p>

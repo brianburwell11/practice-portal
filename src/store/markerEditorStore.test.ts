@@ -72,3 +72,31 @@ describe('score links', () => {
     expect(store().linkingScore).toBe(false);
   });
 });
+
+describe('the selected marker', () => {
+  beforeEach(() => {
+    store().open(MAP);
+    store().setSelectedIndex(2);
+  });
+  const selected = () => (store().selectedIndex === null ? null : store().tapMap[store().selectedIndex!].time);
+
+  it('stays selected when one is added, deleted or undone before it', () => {
+    store().addEntry({ time: 0.5, type: 'beat' });
+    expect(selected()).toBe(2);
+    store().undo();
+    expect(selected()).toBe(2);
+    store().deleteEntry(1);
+    expect(selected()).toBe(2);
+  });
+
+  it('is nothing once that marker is gone', () => {
+    const added: TapMapEntry = { time: 5, type: 'measure' };
+    store().addEntry(added);
+    store().setSelectedIndex(store().tapMap.indexOf(added));
+    store().undo();
+    expect(store().selectedIndex).toBeNull();
+    store().setSelectedIndex(2);
+    store().importTapMap([{ time: 9, type: 'measure' }]);
+    expect(store().selectedIndex).toBeNull();
+  });
+});

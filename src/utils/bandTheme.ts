@@ -56,7 +56,7 @@ export function toHex(rgb: RGB): string {
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const fromLinear = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
 
-function rgbToOklab([r, g, b]: RGB): Lab {
+export function rgbToOklab([r, g, b]: RGB): Lab {
   const [lr, lg, lb] = [toLinear(r), toLinear(g), toLinear(b)];
   const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
   const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
@@ -507,6 +507,20 @@ export function accentSurface(accent: RGB, onAccent: RGB): RGB {
   return at(hi);
 }
 
+/** OKLab lightness below which a page counts as dark. */
+const DARK_PAGE = 0.35;
+
+/**
+ * A row set apart from the page (the song that's playing), moved away from
+ * the text color so the text only gains contrast. Null on a dark page, which
+ * has no room to go darker: the card surface (gray-700) serves there.
+ */
+function raisedRow(bg: RGB, ink: RGB): string | null {
+  const lab = rgbToOklab(bg);
+  if (relativeLuminance(ink) < 0.5) return toHex(oklabToRgb(mixLab(lab, rgbToOklab(WHITE), 0.5)));
+  return lab[0] < DARK_PAGE ? null : toHex(oklabToRgb(mixLab(lab, rgbToOklab(BLACK), 0.3)));
+}
+
 export interface BandTheme {
   /** CSS custom properties to set on the band page root. */
   vars: Record<string, string>;
@@ -528,6 +542,7 @@ export function bandTheme(
   const inkHex = toHex(ink);
   const vars: Record<string, string> = { '--band-ink': inkHex };
   const scale = buildNeutralScale(bg, ink);
+  vars['--band-raised'] = raisedRow(bg, ink) ?? scale[700];
   for (const step of GRAY_STEPS) vars[`--color-gray-${step}`] = scale[step];
   for (const [step, hex] of Object.entries(buildMixerSurfaces(bg, ink))) vars[`--mixer-gray-${step}`] = hex;
   for (const [name, hex] of Object.entries(buildAccentOverrides(bg))) vars[`--color-${name}`] = hex;
@@ -547,4 +562,64 @@ export function bandTheme(
     vars['--color-accent-deep'] = toHex(oklabToRgb(mixLab(rgbToOklab(surface), rgbToOklab(away), away === BLACK ? 0.28 : 0.35)));
   }
   return { vars, ink: inkHex };
+}
+
+// ---------- phone player ----------
+
+/** Contrast a control's fill (a slider, the play button) needs on its surface. */
+const CONTROL_MIN = 3;
+
+/** A step up from a dark page, at least to `floor` so it shows on black too. */
+function stepUp(lab: Lab, by: number, floor: number): RGB {
+  const [L, a, b] = mixLab(lab, rgbToOklab(WHITE), by);
+  return oklabToRgb([Math.max(L, floor), a, b]);
+}
+
+/** OKLab chroma below which a color is as good as gray. */
+const GRAY_CHROMA = 0.035;
+/** How much color the docked player carries: plainly the band's, still quiet behind the waveform. */
+const DOCK_CHROMA = 0.085;
+
+/**
+ * The phone's docked player: a deep shade of the band's page color. A black,
+ * white or gray page has no color to give, so it takes the accent's. A page
+ * that's already dark gets a step up from itself, so the player still shows.
+ */
+export function dockBackground(bg: RGB, accent: RGB): RGB {
+  const page = rgbToOklab(bg);
+  const chroma = (lab: Lab) => Math.hypot(lab[1], lab[2]);
+  const from = chroma(page) >= GRAY_CHROMA ? page : rgbToOklab(accent);
+  const L = page[0] < DARK_PAGE ? rgbToOklab(stepUp(page, 0.1, 0.24))[0] : 0.3;
+  const c = chroma(from);
+  if (c < GRAY_CHROMA) return oklabToRgb([L, 0, 0]);
+  const k = Math.min(c, DOCK_CHROMA) / c;
+  return oklabToRgb([L, from[1] * k, from[2] * k]);
+}
+
+/**
+ * The accent for a surface: the band's own where it stands out, then the
+ * page's color (a band's other color, strong on the dark dock), then the
+ * band's accent lightened or darkened until it does.
+ */
+function accentOn(accent: RGB, page: RGB, surface: RGB): RGB {
+  if (contrastRatio(accent, surface) >= CONTROL_MIN) return accent;
+  if (contrastRatio(page, surface) >= CONTROL_MIN) return page;
+  return liftLightness(rgbToOklab(accent), surface, CONTROL_MIN);
+}
+
+/**
+ * The docked player as a full theme of its own, `--band-bg` (its background)
+ * included: set the variables on it and every `gray-*` and `blue-*` class
+ * inside reads, whatever the band picked.
+ */
+export function dockTheme(colors: Pick<BandColors, 'background'> & Partial<Pick<BandColors, 'accent'>>): Record<string, string> {
+  const page = parseHex(colors.background) ?? parseHex(DEFAULT_PAGE_BG)!;
+  const accent = parseHex(colors.accent) ?? parseHex(PORTAL_ACCENT)!;
+  const under = dockBackground(page, accent);
+  const background = toHex(under);
+  const theme = bandTheme({ background, accent: toHex(accentOn(accent, page, under)) })!;
+  // The page may have darkened its amber or red. Where the stock one already
+  // reads here, the theme leaves it out, so say it or the page's comes through.
+  const stock = Object.fromEntries(ACCENTS.map(({ name, value }) => [`--color-${name}`, value]));
+  return { ...stock, ...theme.vars, '--band-bg': background };
 }

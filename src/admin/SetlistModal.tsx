@@ -16,6 +16,7 @@ import { useSortableList } from '../hooks/useSortableList';
 import { fetchDoc, saveDoc } from '../utils/docRevs';
 import { onlineOrSay } from '../offline/connectivity';
 import { compareTitles } from '../utils/titleSort';
+import { fuzzySearch } from '../utils/fuzzySearch';
 
 /** Legacy setlist ids are prefixed with "setlist-". New-format ids are
  *  opaque base62 (7 chars) with no prefix. Detecting the legacy shape
@@ -108,6 +109,10 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** Typed into the available songs' search box. */
+  const [songQuery, setSongQuery] = useState('');
+  const songListRef = useRef<HTMLDivElement>(null);
+
   // Filter state
   const [filterOpen, setFilterOpen] = useState(false);
   const [wheelOpen, setWheelOpen] = useState(false);
@@ -145,6 +150,18 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
     const t = setTimeout(() => setAddedToast(null), 2500);
     return () => clearTimeout(t);
   }, [addedToast]);
+
+  // An add goes at the end of the setlist, so the list scrolls there. On a
+  // phone that waits until the Setlist tab is the one showing.
+  const entryListRef = useRef<HTMLDivElement>(null);
+  const showEndRef = useRef(false);
+  useEffect(() => {
+    const list = entryListRef.current;
+    if (!showEndRef.current || !list || (isPhone && mobileTab !== 'setlist')) return;
+    showEndRef.current = false;
+    if (isPhone) list.lastElementChild?.scrollIntoView({ block: 'nearest' });
+    else list.scrollTop = list.scrollHeight;
+  }, [entries, mobileTab, isPhone]);
 
   // Drag-to-reorder (pointer based, so it works on touch too)
   const entrySort = useSortableList(
@@ -314,8 +331,11 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
 
   // Sorted display list — applies on top of the filtered songs. Unknown
   // values (missing key / duration) always sort to the end regardless
-  // of direction so the useful rows land near the top.
+  // of direction so the useful rows land near the top. A search puts the
+  // closest match first instead.
+  const searching = songQuery.trim().length > 0;
   const displaySongs = useMemo(() => {
+    if (songQuery.trim()) return fuzzySearch(filteredSongs, songQuery);
     const arr = [...filteredSongs];
     const mul = sortDir === 'desc' ? -1 : 1;
     if (sortMode === 'title') {
@@ -338,7 +358,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
       });
     }
     return arr;
-  }, [filteredSongs, sortMode, sortDir, songMeta]);
+  }, [filteredSongs, sortMode, sortDir, songMeta, songQuery]);
 
   // Legacy rename path: old ids were derived as `setlist-{slug(name)}`.
   // Kept only for renaming pre-existing legacy setlists (they still
@@ -412,6 +432,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
 
   const addSong = (id: string) => {
     const title = availableSongs.find((s) => s.id === id)?.title ?? 'Song';
+    showEndRef.current = true;
     setEntries((prev) => [...prev, { type: 'song', songId: id }]);
     setAddPulse((n) => n + 1);
     setAddedToast({
@@ -419,8 +440,28 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
       message: `Added “${title}”`,
     });
   };
+  const changeSongQuery = (q: string) => {
+    setSongQuery(q);
+    if (songListRef.current) songListRef.current.scrollTop = 0;
+  };
+  // Enter adds the top match and clears the box for the next song; Escape
+  // clears it, and closes the dialog only when there's nothing to clear.
+  const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!searching || saving || displaySongs.length === 0) return;
+      addSong(displaySongs[0].id);
+      changeSongQuery('');
+    } else if (e.key === 'Escape' && songQuery) {
+      e.preventDefault();
+      e.stopPropagation();
+      changeSongQuery('');
+    }
+  };
   const addSetHeading = () => {
     const setNum = entries.filter((e) => e.type === 'heading').length + 1;
+    showEndRef.current = true;
     setEntries((prev) => [...prev, { type: 'heading', label: `Set ${setNum}` }]);
   };
   const removeEntry = (idx: number) => setEntries((prev) => prev.filter((_, i) => i !== idx));
@@ -497,12 +538,12 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="setlist-modal-title"
-        className="bg-gray-900 md:border border-gray-700 md:rounded-lg shadow-xl w-full md:max-w-2xl md:mx-4 h-[100dvh] md:h-auto md:max-h-[85vh] flex flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6 animate-dialog-in"
+        className="bg-gray-900 md:border border-gray-700 md:rounded-lg shadow-xl w-full md:max-w-2xl md:mx-4 h-[100dvh] md:h-[min(52rem,calc(100dvh-2rem))] flex flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6 animate-dialog-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between shrink-0 mb-4">
           <h2 id="setlist-modal-title" className="text-lg font-semibold">
-            {isEdit ? 'Edit Setlist' : 'Create Setlist'}
+            {isEdit ? 'Edit setlist' : 'Create setlist'}
           </h2>
           <button
             type="button"
@@ -519,10 +560,10 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
           <div className="text-sm text-gray-400">Loading...</div>
         ) : (
           <>
-            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-none space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden max-md:scrollbar-none md:flex md:flex-col space-y-4">
             {/* Name input */}
             <div>
-              <label className="block text-sm text-gray-400 mb-1">Setlist Name</label>
+              <label className="block text-sm text-gray-400 mb-1">Setlist name</label>
               <div className="relative">
                 <input
                   type="text"
@@ -592,7 +633,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
               </div>
               <div className="flex items-end gap-3">
               <div>
-                <label className="block text-sm text-gray-400 mb-1">Set Length</label>
+                <label className="block text-sm text-gray-400 mb-1">Set length</label>
                 <input
                   type="text"
                   value={desiredLengthText}
@@ -663,11 +704,14 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
               </div>
             )}
 
-            <div className="flex flex-col md:flex-row gap-4">
+            {/* On desktop the two lists fill what's left of the dialog's fixed
+                height and scroll inside it. In a window too short for that
+                they keep a usable height and the whole form scrolls. */}
+            <div className={`flex flex-col md:flex-row gap-4 md:flex-1 ${wheelOpen && !isWide ? 'md:min-h-[35rem]' : 'md:min-h-52'}`}>
               {/* Song picker */}
-              <div className={`md:w-1/2 space-y-2 ${isPhone && mobileTab !== 'songs' ? 'hidden' : ''}`}>
+              <div className={`min-w-0 md:w-1/2 md:flex md:flex-col md:min-h-0 space-y-2 ${isPhone && mobileTab !== 'songs' ? 'hidden' : ''}`}>
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-medium text-gray-400">Available Songs</h3>
+                  <h3 className="text-sm font-medium text-gray-400">Available songs</h3>
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => setWheelOpen((v) => !v)}
@@ -869,8 +913,20 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
                     />
                   </div>
                 )}
-                <div className="space-y-1 overflow-y-auto max-h-none md:max-h-60">
-                  {displaySongs.map((song) => {
+                <input
+                  type="search"
+                  value={songQuery}
+                  onChange={(e) => changeSongQuery(e.target.value)}
+                  onKeyDown={onSearchKey}
+                  placeholder={coarse ? 'Search songs' : 'Search songs, Enter to add'}
+                  aria-label="Search available songs"
+                  autoComplete="off"
+                  enterKeyHint="done"
+                  className="w-full min-w-0 bg-gray-800 border border-gray-600 rounded px-3 py-2 md:py-1.5 text-base md:text-sm text-gray-200 focus:outline-none focus:border-blue-500"
+                  disabled={saving}
+                />
+                <div ref={songListRef} className="space-y-1 md:flex-1 md:min-h-0 md:overflow-y-auto md:overflow-x-hidden">
+                  {displaySongs.map((song, i) => {
                     const meta = songMeta[song.id];
                     const songCamelot = meta?.key ? toCamelotCode(meta.key) : null;
                     const recommended =
@@ -881,7 +937,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
                         key={song.id}
                         onClick={coarse && !saving ? () => addSong(song.id) : undefined}
                         className={`flex items-center gap-2 rounded px-3 py-1.5 text-sm transition-colors ${
-                          recommended ? '' : 'bg-gray-800'
+                          recommended ? '' : searching && i === 0 ? 'bg-gray-700' : 'bg-gray-800'
                         } ${coarse ? 'min-h-11 cursor-pointer active:brightness-125 select-none' : ''}`}
                         style={
                           recHue !== null
@@ -918,10 +974,14 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
                       </div>
                     );
                   })}
-                  {filteredSongs.length === 0 && (
+                  {displaySongs.length === 0 && (
                     <div className="text-sm text-gray-500">
-                      {hasActiveFilters
+                      {searching && fuzzySearch(availableSongs, songQuery).length === 0
+                        ? `No songs match “${songQuery.trim()}”`
+                        : hasActiveFilters
                         ? 'No songs match filters'
+                        : searching
+                        ? 'Already in the setlist'
                         : availableSongs.length > 0
                           ? 'Every song is in the setlist'
                           : 'No songs in this band'}
@@ -933,12 +993,12 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
                   disabled={saving}
                   className="w-full text-xs text-gray-400 hover:text-gray-200 border border-dashed border-gray-600 rounded px-3 py-1.5 hover:border-gray-400"
                 >
-                  + Add Set Heading
+                  + Add set heading
                 </button>
               </div>
 
               {/* Setlist order */}
-              <div className={`md:w-1/2 space-y-2 ${isPhone && mobileTab !== 'setlist' ? 'hidden' : ''}`}>
+              <div className={`min-w-0 md:w-1/2 md:flex md:flex-col md:min-h-0 space-y-2 ${isPhone && mobileTab !== 'setlist' ? 'hidden' : ''}`}>
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-medium text-gray-400">
                     Setlist Order ({songCount} songs)
@@ -947,7 +1007,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
                     <span className="text-xs text-gray-500">{formatDuration(totalSeconds)} total</span>
                   )}
                 </div>
-                <div className="space-y-1 overflow-y-auto max-h-none md:max-h-60">
+                <div ref={entryListRef} className="space-y-1 md:flex-1 md:min-h-0 md:overflow-y-auto md:overflow-x-hidden">
                   {entries.map((entry, i) => {
                     const isHeading = entry.type === 'heading';
                     if (!isHeading) songNumber++;
@@ -1049,8 +1109,10 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
 
             {/* Nav Links */}
             <div className="space-y-2 border-t border-gray-700 pt-4">
-              <h3 className="text-sm font-medium text-gray-400">Nav Links</h3>
+              <h3 className="text-sm font-medium text-gray-400">Nav links</h3>
               <p className="text-xs text-gray-500">Links shown in the production navigation bar when this setlist is active.</p>
+              {navLinks.length > 0 && (
+              <div className="space-y-2 md:max-h-32 md:overflow-y-auto md:overflow-x-hidden">
               {navLinks.map((link, i) => (
                 <div
                   key={i}
@@ -1103,6 +1165,8 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
                   </button>
                 </div>
               ))}
+              </div>
+              )}
               <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                 <input
                   type="text"
@@ -1155,7 +1219,7 @@ export function SetlistModal({ setlistId, copyFromSetlistId, onClose }: Props) {
                 disabled={!canSave}
                 className="px-4 py-2 bg-blue-700 hover:bg-blue-600 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium text-accent-ink"
               >
-                {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Setlist'}
+                {saving ? 'Saving...' : isEdit ? 'Save changes' : 'Create setlist'}
               </button>
             </div>
           </>

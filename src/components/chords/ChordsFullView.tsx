@@ -165,6 +165,50 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
   );
 }
 
+/** The chart on its own, scrolling with the song: the phone's chords view. */
+export function ChordChartPane({ chords, className }: { chords: ChordEvent[]; className: string }) {
+  const song = useSongStore((s) => s.selectedSong);
+  const fold = useChordsStore((s) => s.fold);
+  const items = useMemo(
+    () => buildChart(chords, song?.tapMap, song?.timeSignatureMap),
+    [chords, song?.tapMap, song?.timeSignatureMap],
+  );
+  const folded = useMemo(() => foldChart(items, fold), [items, fold]);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const { follow, resume } = useFollow(scrollRef);
+  return (
+    <div
+      ref={scrollRef}
+      className={className}
+      onClickCapture={(e) => { if ((e.target as HTMLElement).closest('[data-chart-bar]')) resume(); }}
+    >
+      <ChordChart items={items} folded={folded} fold={fold} follow={follow} ahead={2} scrollRef={scrollRef} />
+    </div>
+  );
+}
+
+/** Room kept between what's in sight and the edge of the view. */
+const SCROLL_MARGIN = 12;
+
+/**
+ * Scroll `scroller` as little as it takes to show `row` and the `ahead` rows
+ * after it. When they can't all fit, `row` stays in sight.
+ */
+function revealAhead(scroller: HTMLElement, row: HTMLElement, ahead: number) {
+  const rows = [...scroller.querySelectorAll<HTMLElement>('[data-chart-row]')];
+  const at = rows.indexOf(row);
+  if (at < 0) return;
+  const last = rows[Math.min(at + ahead, rows.length - 1)];
+  const box = scroller.getBoundingClientRect();
+  const top = row.getBoundingClientRect().top - box.top + scroller.scrollTop;
+  const bottom = last.getBoundingClientRect().bottom - box.top + scroller.scrollTop;
+  let want = scroller.scrollTop;
+  if (bottom + SCROLL_MARGIN > want + scroller.clientHeight) want = bottom + SCROLL_MARGIN - scroller.clientHeight;
+  if (top - SCROLL_MARGIN < want) want = top - SCROLL_MARGIN;
+  want = Math.max(0, want);
+  if (Math.abs(want - scroller.scrollTop) > 1) scroller.scrollTo({ top: want, behavior: 'smooth' });
+}
+
 /** Escape closes (unless typing), and focus stays inside while open. */
 function useDialogKeys(ref: React.RefObject<HTMLDivElement | null>, onClose: () => void) {
   useEffect(() => {
@@ -199,7 +243,15 @@ function usualBeats(items: ChartItem[]): number {
   return best;
 }
 
-function ChordChart({ items, folded, fold, follow = true }: { items: ChartItem[]; folded: FoldedChart; fold: boolean; follow?: boolean }) {
+function ChordChart({ items, folded, fold, follow = true, ahead, scrollRef }: {
+  items: ChartItem[];
+  folded: FoldedChart;
+  fold: boolean;
+  follow?: boolean;
+  /** Keep this many rows after the one playing in sight too, scrolling `scrollRef`. */
+  ahead?: number;
+  scrollRef?: React.RefObject<HTMLDivElement | null>;
+}) {
   const engine = useAudioEngine();
   const wide = useMediaQuery('(min-width: 640px)');
   const columns = usualBeats(items) * (wide ? 4 : 2);
@@ -220,10 +272,16 @@ function ChordChart({ items, folded, fold, follow = true }: { items: ChartItem[]
   const spot = current?.kind === 'bar' ? folded.at.get(current.bar.number) : undefined;
   const currentKey = spot ? slotKey(spot) : null;
 
-  // Keep the bar being played in view, unless the reader has scrolled away.
+  // Keep the bar being played in view (and, with `ahead`, the rows coming
+  // up), unless the reader has scrolled away.
   useEffect(() => {
-    if (playing && follow) currentRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [currentKey, playing, follow]);
+    if (!playing || !follow) return;
+    const bar = currentRef.current;
+    const row = bar?.closest<HTMLElement>('[data-chart-row]');
+    const scroller = scrollRef?.current;
+    if (ahead && row && scroller) revealAhead(scroller, row, ahead);
+    else bar?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [currentKey, playing, follow, ahead, scrollRef]);
 
   if (items.length === 0) return <p className="text-gray-400">No chords yet.</p>;
 

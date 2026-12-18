@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { SetlistConfig } from '../audio/types';
+import { normalizeTag } from '../utils/collections';
 
 export interface SetlistIndexEntry {
   id: string;
@@ -30,5 +31,8 @@ export const useSetlistStore = create<SetlistState>((set) => ({
   setIndex: (index) => set({ index }),
   setActiveSetlist: (activeSetlist) => set((s) => ({ activeSetlist, activeIndex: 0, activeTag: activeSetlist ? null : s.activeTag })),
   setActiveIndex: (activeIndex) => set({ activeIndex }),
-  setActiveTag: (activeTag) => set((s) => ({ activeTag, activeSetlist: activeTag ? null : s.activeSetlist, activeIndex: 0 })),
+  setActiveTag: (tag) => set((s) => {
+    const activeTag = tag ? normalizeTag(tag) || null : null;
+    return { activeTag, activeSetlist: activeTag ? null : s.activeSetlist, activeIndex: 0 };
+  }),
 }));

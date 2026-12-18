@@ -289,7 +289,7 @@ describe('limits on the usage plan', () => {
       throw new Error('not refused');
     };
     const owner = await err(people.owner);
-    expect(owner.message).toContain('Add hours in Plan & Billing');
+    expect(owner.message).toContain('Add hours in Plan & billing');
     expect(owner.extra).toMatchObject({ code: 'hours', limit: 1, owner: true });
     const member = await err(people.member);
     expect(member.message).toBe('This band is out of room for music. Request an upgraded plan from the band’s Owner.');
@@ -309,7 +309,7 @@ describe('limits on the usage plan', () => {
       await requireRoom(band, people.owner, 'song');
       throw new Error('not refused');
     } catch (e) {
-      expect((e as Error).message).toBe('This band has used all 1 hour of music its free plan gives. Choose the Paid plan in Plan & Billing for more room, or delete a song.');
+      expect((e as Error).message).toBe('This band has used all 1 hour of music its free plan gives. Choose the Paid plan in Plan & billing for more room, or delete a song.');
     }
     expect(await code(requireRoom(band, people.member, 'song'))).toBe('hours');
   });

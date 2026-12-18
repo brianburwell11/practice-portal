@@ -70,10 +70,18 @@ function waveColors(canvas: Element) {
 const MIN_VIEW = 5;
 /** How long a finger must rest on the waveform before a drag selects a loop instead of panning. */
 const LONG_PRESS_MS = 450;
-/** Default zoom level in seconds for mobile */
-const DEFAULT_MOBILE_VIEW = 30;
+/** Default zoom level in seconds for phones */
+const DEFAULT_PHONE_VIEW = 10;
+/** Default zoom level in seconds for tablets */
+const DEFAULT_TABLET_VIEW = 30;
 /** Default zoom level in seconds for desktop (songs > 2.5 min start zoomed) */
 const DEFAULT_DESKTOP_VIEW = 150;
+
+/** A phone by its shorter side, so it's one on its side too. */
+function defaultView(): number {
+  if (!isCoarse) return DEFAULT_DESKTOP_VIEW;
+  return Math.min(window.innerWidth, window.innerHeight) < 768 ? DEFAULT_PHONE_VIEW : DEFAULT_TABLET_VIEW;
+}
 
 interface WaveformTimelineProps {
   /**
@@ -132,16 +140,17 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const sizeRef = useRef({ width: 0, height: 0 });
-  const [canvasReady, setCanvasReady] = useState(false);
+  // Goes up whenever a canvas is resized, which wipes it, so it's drawn again.
+  const [canvasSize, setCanvasSize] = useState(0);
 
   // Overview canvas refs
   const overviewCanvasRef = useRef<HTMLCanvasElement>(null);
   const overviewContainerRef = useRef<HTMLDivElement>(null);
   const overviewSizeRef = useRef({ width: 0, height: 0 });
 
-  // Viewport state — mobile starts zoomed to ~10s, desktop fully zoomed out
+  // Viewport state — phones and tablets start zoomed in, desktop zoomed out
   const [viewStart, setViewStart] = useState(0);
-  const [viewDuration, setViewDuration] = useState(isCoarse ? DEFAULT_MOBILE_VIEW : DEFAULT_DESKTOP_VIEW);
+  const [viewDuration, setViewDuration] = useState(defaultView());
   const [hoveredTime, setHoveredTime] = useState<number | null>(null);
   const [draggingMarker, setDraggingMarker] = useState<'A' | 'B' | null>(null);
   const suppressClickRef = useRef(false);
@@ -196,7 +205,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
   // Reset zoom when song changes
   useEffect(() => {
     setViewStart(0);
-    setViewDuration(isCoarse ? DEFAULT_MOBILE_VIEW : DEFAULT_DESKTOP_VIEW);
+    setViewDuration(defaultView());
   }, [selectedSong?.id]);
 
   // Viewport coordinate helpers
@@ -1134,7 +1143,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
       canvas.width = width * dpr;
       canvas.height = height * dpr;
       sizeRef.current = { width, height };
-      setCanvasReady(true);
+      setCanvasSize((n) => n + 1);
     });
 
     observer.observe(container);
@@ -1156,6 +1165,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
       canvas.width = width * dpr;
       canvas.height = height * dpr;
       overviewSizeRef.current = { width, height };
+      setCanvasSize((n) => n + 1);
     });
 
     observer.observe(container);
@@ -1212,8 +1222,14 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
             markerSelectedIndex === i || (range !== null && entry.time >= range.start && entry.time <= range.end)
           );
 
-          // Beats and bars in the band's text color, faint, so they read on light and dark panels.
-          if (entry.type === 'beat') {
+          if (markerEditorOpen) {
+            // Editing: the same colors, stronger, so every beat is plain to see.
+            // The phone editor's tap buttons are in these colors too.
+            ctx.strokeStyle = entry.type === 'section' ? '#f59e0b' : ink;
+            ctx.globalAlpha = entry.type === 'beat' ? 0.45 : entry.type === 'measure' ? 0.8 : 1;
+            ctx.lineWidth = entry.type === 'section' ? 1.5 : entry.type === 'measure' ? 1.5 : 1;
+          } else if (entry.type === 'beat') {
+            // Beats and bars in the band's text color, faint, so they read on light and dark panels.
             ctx.strokeStyle = ink;
             ctx.globalAlpha = 0.15;
             ctx.lineWidth = 0.5;
@@ -1545,7 +1561,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
       ctx.fillStyle = colors.ink;
       ctx.fillRect(Math.round(playheadX) - 1, 0, 2, height);
     }
-  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, position, duration, selectedSong, hoveredTime, viewStart, effectiveViewDuration, secondsToPixel, drawMarkers, loopA, loopB, loopEnabled, canvasReady, loopSelectTick, markerEditorOpen, markerRange]);
+  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, position, duration, selectedSong, hoveredTime, viewStart, effectiveViewDuration, secondsToPixel, drawMarkers, loopA, loopB, loopEnabled, canvasSize, loopSelectTick, markerEditorOpen, markerRange]);
 
   // Draw overview canvas (full song, only when zoomed)
   useEffect(() => {
@@ -1626,7 +1642,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
     const phx = (position / duration) * width;
     ctx.fillStyle = colors.ink;
     ctx.fillRect(Math.round(phx) - 0.5, 0, 1.5, height);
-  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, position, duration, selectedSong, isZoomed, viewStart, effectiveViewDuration, loopA, loopB, loopEnabled]);
+  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, position, duration, selectedSong, isZoomed, viewStart, effectiveViewDuration, loopA, loopB, loopEnabled, canvasSize]);
 
   // Overview strip: drag the view box to slide the main waveform. Grab
   // the box anywhere and it keeps that grip; press outside it and the box
@@ -1715,7 +1731,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
         ref={containerRef}
         data-waveform-timeline={compact ? undefined : true}
         // The waveform paints its own dark panel; overlays keep the stock colors.
-        className={`theme-default ${compact ? 'h-[44px]' : 'h-[80px] md:h-[108px] tab:h-[140px]'} relative rounded overflow-hidden`}
+        className={`theme-default ${compact ? 'h-[var(--waveform-compact-height,44px)]' : 'h-[var(--waveform-height,80px)] md:h-[108px] tab:h-[140px]'} relative rounded overflow-hidden`}
         // No iOS callout or text selection on the press-and-hold that starts a loop.
         style={{ cursor: cursorStyle, touchAction: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }}
       >

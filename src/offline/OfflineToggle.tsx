@@ -7,6 +7,7 @@ import type { SetlistConfig } from '../audio/types';
 import type { Pin } from '../../sw/store';
 import { useBandStore } from '../store/bandStore';
 import { useSongStore } from '../store/songStore';
+import { SHEET_ROW } from '../components/phone/Sheet';
 
 interface Props {
   /** The pin's id (`songPinId` / `setlistPinId`). */
@@ -21,6 +22,8 @@ interface Props {
   coveredBy?: string;
   /** Icon only (the toolbar); otherwise icon and words. */
   compact?: boolean;
+  /** A full-width row of a phone menu, its icon in the text color like the rows around it. */
+  row?: boolean;
   /** Extra classes, such as a hover background. */
   className?: string;
 }
@@ -34,7 +37,7 @@ const CLOUD = 'M17.5 19H7a5 5 0 1 1 1.6-9.74A6 6 0 0 1 20 11.5 3.75 3.75 0 0 1 1
  * accent: an outline when it isn't kept, filled when it is. Shows progress
  * while downloading, and yellow when a download didn't finish.
  */
-export function OfflineToggle({ pinId, what, name, onPin, coveredBy, compact = false, className = '' }: Props) {
+export function OfflineToggle({ pinId, what, name, onPin, coveredBy, compact = false, row = false, className = '' }: Props) {
   const load = usePinStore((s) => s.load);
   const pin = usePinStore((s) => s.pins[pinId]);
   const progress = usePinStore((s) => s.progress[pinId]);
@@ -92,7 +95,7 @@ export function OfflineToggle({ pinId, what, name, onPin, coveredBy, compact = f
       aria-label={label}
       title={label}
       data-help={what === 'song' ? 'Make this song available offline' : 'Make this setlist available offline'}
-      className={`inline-flex items-center gap-1.5 rounded text-xs font-medium transition-opacity hover:opacity-80 ${
+      className={row ? `${SHEET_ROW} ${className} [&>svg]:h-[22px] [&>svg]:w-[22px] [&>svg]:shrink-0` : `inline-flex items-center gap-1.5 rounded text-xs font-medium transition-opacity hover:opacity-80 ${
         compact ? 'p-1.5 min-h-[44px] min-w-[44px] justify-center md:min-h-0 md:min-w-0' : 'px-2 py-1'
       } ${partial ? 'text-yellow-400' : 'text-blue-400'} ${className}`}
     >
@@ -116,7 +119,7 @@ export function OfflineToggle({ pinId, what, name, onPin, coveredBy, compact = f
         </svg>
       )}
       {!compact && (
-        <span>{downloading ? `Downloading ${pct}%` : ready ? 'Available offline' : partial ? 'Try again' : 'Make available offline'}</span>
+        <span>{downloading ? `Downloading ${pct}%` : filled ? 'Available offline' : partial ? 'Try again' : 'Make available offline'}</span>
       )}
     </button>
   );
@@ -128,8 +131,8 @@ function coveringSetlist(pins: Record<string, Pin>, band: string, songId: string
     && (p.songIds?.includes(songId) ?? p.songs.includes(`${band}/${songId}`)));
 }
 
-/** The toolbar's toggle for the song that's open. */
-export function CurrentSongOfflineToggle({ className }: { className?: string } = {}) {
+/** The toggle for the song that's open, in the toolbar or (`row`) the phone's song menu. */
+export function CurrentSongOfflineToggle({ className, row = false }: { className?: string; row?: boolean } = {}) {
   const band = useBandStore((s) => s.currentBand?.id);
   const selectedSong = useSongStore((s) => s.selectedSong);
   const entry = useSongStore((s) => s.manifest?.songs.find((x) => x.id === s.selectedSong?.id));
@@ -140,7 +143,8 @@ export function CurrentSongOfflineToggle({ className }: { className?: string } =
     <OfflineToggle
       // Per song: one song's finished download doesn't pop the next.
       key={entry.id}
-      compact
+      compact={!row}
+      row={row}
       className={className}
       pinId={songPinId(band, entry.id)}
       what="song"
@@ -152,14 +156,15 @@ export function CurrentSongOfflineToggle({ className }: { className?: string } =
 }
 
 /** The setlist page's toggle for the whole setlist. */
-export function SetlistOfflineToggle({ setlist }: { setlist: SetlistConfig }) {
+export function SetlistOfflineToggle({ setlist, row = false }: { setlist: SetlistConfig; row?: boolean }) {
   const band = useBandStore((s) => s.currentBand?.id);
   const pinSetlist = usePinStore((s) => s.pinSetlist);
   if (!band) return null;
   return (
     <OfflineToggle
-      compact
-      className="hover:bg-gray-700/70"
+      compact={!row}
+      row={row}
+      className={row ? '' : 'hover:bg-gray-700/70'}
       pinId={setlistPinId(band, setlist.id)}
       what="setlist"
       name={setlist.name}

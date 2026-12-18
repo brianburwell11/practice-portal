@@ -191,7 +191,7 @@ export default function AlignSongPage() {
     <div className="min-h-screen bg-page text-gray-100">
       <header className="px-4 py-3 border-b border-gray-700 flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight">Align Stems</h1>
+          <h1 className="text-lg font-semibold tracking-tight">Align stems</h1>
           <p className="text-xs text-gray-400">
             {load.config.title} <span className="text-gray-600">/ {load.config.artist}</span>
           </p>

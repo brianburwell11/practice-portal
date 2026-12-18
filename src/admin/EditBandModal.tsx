@@ -222,7 +222,7 @@ export function EditBandModal({ band, onClose }: Props) {
       {/* Toolbar */}
       <div className="relative flex items-center justify-between px-5 py-2">
         <h2 className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-gray-100 pointer-events-none">
-          Edit Band
+          Edit band
         </h2>
         <div className="flex items-center gap-4">
           {error && <span className="text-xs text-red-400">{error}</span>}
@@ -311,7 +311,7 @@ export function EditBandModal({ band, onClose }: Props) {
                   disabled={uploadingLogo}
                   className="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 disabled:bg-gray-800 disabled:text-gray-600 rounded text-sm"
                 >
-                  {uploadingLogo ? 'Uploading...' : draft.logo ? 'Replace Logo' : 'Upload Logo'}
+                  {uploadingLogo ? 'Uploading...' : draft.logo ? 'Replace logo' : 'Upload logo'}
                 </button>
                 <span className="text-xs text-gray-500">PNG, JPEG, or SVG</span>
               </div>
@@ -339,7 +339,7 @@ export function EditBandModal({ band, onClose }: Props) {
         </div>
 
         <div className="space-y-2">
-          <span className="text-xs font-medium text-gray-300">Color Scheme</span>
+          <span className="text-xs font-medium text-gray-300">Color scheme</span>
           <div className="grid grid-cols-2 gap-3">
             {colorKeys.map((key) => (
               <label key={key} className="space-y-1">
@@ -364,7 +364,7 @@ export function EditBandModal({ band, onClose }: Props) {
         </div>
 
         <div className="space-y-2">
-          <span className="text-xs font-medium text-gray-300">Saved Colors</span>
+          <span className="text-xs font-medium text-gray-300">Saved colors</span>
           <div className="flex flex-wrap gap-3 items-start">
             {(draft.palette ?? []).map((color, i) => (
               <div key={i} className="relative group">

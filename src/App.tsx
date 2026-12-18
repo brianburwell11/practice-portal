@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import type { CSSProperties } from 'react';
 import { AudioEngineContext, useCreateEngine } from './hooks/useAudioEngine';
 import { SongList } from './components/song-select/SongList';
@@ -11,7 +11,12 @@ import { UndoToast } from './components/notes/UndoToast';
 import { useNotesKeyboard } from './hooks/useNotesKeyboard';
 import { ScrollingScore } from './components/sheet/ScrollingScore';
 import { MixerPanel } from './components/mixer/MixerPanel';
-import { PhoneSectionJump } from './components/PhoneSectionJump';
+import { PhoneDock } from './components/phone/PhoneDock';
+import { PhoneHeader } from './components/phone/PhoneHeader';
+import { PhoneHome } from './components/phone/PhoneHome';
+import { PhoneMixer } from './components/phone/PhoneMixer';
+import { PhoneSongs } from './components/phone/PhoneSongs';
+import { PhoneSpeed } from './components/phone/PhoneSpeed';
 import { NoSongState } from './components/song-select/NoSongState';
 import { MinimizedRibbon } from './components/MinimizedRibbon';
 import { YouTubeMiniPlayerStack } from './components/youtube/YouTubeMiniPlayerStack';
@@ -19,7 +24,7 @@ import { MarkerEditorModal } from './components/marker-editor/MarkerEditorModal'
 import { LyricsEditorModal } from './components/lyrics-editor/LyricsEditorModal';
 import { ChordsEditorModal } from './components/chords-editor/ChordsEditorModal';
 import { DeleteSongModal } from './components/song-select/DeleteSongModal';
-import { AdminRibbon } from './admin/AdminRibbon';
+import { AdminRibbon, useMenus, type MenuId } from './admin/AdminRibbon';
 import { BandHeader } from './components/BandHeader';
 import { MembersModal } from './components/account/MembersModal';
 import { HomeScreenOffer } from './components/HomeScreen';
@@ -34,14 +39,14 @@ import { useChordsStore } from './store/chordsStore';
 import { useChordsEditorStore } from './store/chordsEditorStore';
 import { useSheetMusicStore } from './store/sheetMusicStore';
 import { chordsDataSchema } from './config/schema';
-import { phonePanelOpen, rememberPhonePanel } from './utils/phonePanels';
 import { useSongStore } from './store/songStore';
 import { useBandStore } from './store/bandStore';
-import { bandTheme, DEFAULT_PAGE_BG } from './utils/bandTheme';
+import { useBandTheme } from './hooks/useBandTheme';
 import { useSetlistStore } from './store/setlistStore';
 import { useNavigate } from 'react-router-dom';
 import { useMixerPersistence } from './hooks/useMixerPersistence';
 import { useMediaQuery } from './hooks/useMediaQuery';
+import { usePhoneReading } from './hooks/usePhoneReading';
 import { readDoc } from './offline/sync';
 import { OnboardingLayer } from './onboarding/Onboarding';
 import { SetupActionsContext } from './onboarding/setupActions';
@@ -50,6 +55,7 @@ import { editorSwap } from './utils/editorSwap';
 import type { NewScore } from './admin/ScoreStartPanel';
 import { LockedSongsNotice } from './components/billing/LockedSongsNotice';
 import { NewSongStepsLayer } from './onboarding/NewSongSteps';
+import { PhonePanelContext, usePhonePanelStore } from './store/phonePanelStore';
 
 
 const SetlistModal = lazy(() => import('./admin/SetlistModal').then((m) => ({ default: m.SetlistModal })));
@@ -61,12 +67,6 @@ const ScoreEditorPanel = lazy(() => import('./admin/ScoreEditorPanel').then((m) 
 const loadScoreStartPanel = () => import('./admin/ScoreStartPanel');
 const ScoreStartPanel = lazy(() => loadScoreStartPanel().then((m) => ({ default: m.ScoreStartPanel })));
 const DeleteBandModal = lazy(() => import('./admin/DeleteBandModal').then((m) => ({ default: m.DeleteBandModal })));
-
-/** Capabilities that come with something to manage — beyond reading and playing. */
-const ADMIN_CAPABILITIES = new Set([
-  'band.settings', 'band.delete', 'member.invite', 'song.create', 'song.content.write',
-  'song.timing.write', 'song.audio.write', 'song.score.write', 'song.delete', 'setlist.write',
-]);
 
 const LYRICS_UNSAVED = 'You have unsaved lyrics changes.';
 const TAPMAP_UNSAVED = 'You have unsaved beat map changes.';
@@ -141,17 +141,7 @@ export default function App() {
   // so their effects don't run twice).
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const currentBand = useBandStore((s) => s.currentBand);
-  // The band's background (or the editor's unsaved preview), turned into a
-  // text color, gray scale and accent fixes that keep every label readable.
-  const previewColors = useBandStore((s) => s.previewColors);
-  const themeBg = (previewColors ?? currentBand?.colors)?.background;
-  const themeAccent = (previewColors ?? currentBand?.colors)?.accent;
-  // A band without colors gets the same treatment on the stock navy, so its
-  // labels read on their buttons too.
-  const theme = useMemo(
-    () => bandTheme({ background: themeBg ?? DEFAULT_PAGE_BG, accent: themeAccent }),
-    [themeBg, themeAccent],
-  );
+  const theme = useBandTheme();
   const navigate = useNavigate();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showSetlistModal, setShowSetlistModal] = useState(false);
@@ -164,31 +154,22 @@ export default function App() {
   const setShowEditBandModal = (show: boolean) => {
     if (show !== showEditBandModal) editorSwap(() => setShowEditBandModalNow(show));
   };
-  /** Phones with no editor open scroll the whole page; editors keep the
-   *  fixed layout they fill and scroll inside. */
-  const phonePageScroll = !isDesktop && !editorFocus && !showEditBandModal;
-  // The header's height (it wraps on narrow phones), so the waveform can pin
-  // right under it while the page scrolls.
-  const headerRef = useRef<HTMLElement>(null);
-  // The page scroller and the panel column, for the phone's next-section arrow.
-  const pageScrollRef = useRef<HTMLDivElement>(null);
-  const panelColumnRef = useRef<HTMLDivElement>(null);
-  const [headerHeight, setHeaderHeight] = useState(0);
-  useEffect(() => {
-    const el = headerRef.current;
-    if (!el) return;
-    const measure = () => setHeaderHeight(el.offsetHeight);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  /** Phones have their own layout (the song list over a docked player), except
+   *  over an editor, which fills the page under the header and transport. */
+  const phoneHome = !isDesktop && !editorFocus && !showEditBandModal;
+  /** The beat map, lyrics and chords editors fill a phone, with their own top row and player. */
+  const phoneEditor = !isDesktop && (markerEditorOpen || lyricsEditorOpen || chordsEditorOpen) && !!selectedSong;
+  // In a store, so the tour can open each of these to show it.
+  const mixerOpen = usePhonePanelStore((s) => s.open.mixer);
+  const speedOpen = usePhonePanelStore((s) => s.open.speed);
+  const songsOpen = usePhonePanelStore((s) => s.open.songs);
+  const { show: showPanel, hide: hidePanel, toggle: togglePanel } = usePhonePanelStore.getState();
+  const closeSpeed = useCallback(() => usePhonePanelStore.getState().hide('speed'), []);
+  const { reading } = usePhoneReading();
+  const openSongs = reading ? () => showPanel('songs') : undefined;
   const [showMembersModal, setShowMembersModal] = useState(false);
-  // Anything to manage here? Decides whether a Member sees the admin ribbon
-  // at all (they don't — their screen is the public one). UX only.
   const myCaps = useSessionStore((s) => s.capabilitiesIn(currentBand?.id));
   const signedIn = useSessionStore((s) => !!s.user);
-  const canManage = !!myCaps?.some((c) => ADMIN_CAPABILITIES.has(c));
   const canEditContent = !!myCaps?.includes('song.content.write');
   const canInvite = !!myCaps?.includes('member.invite');
 
@@ -204,9 +185,6 @@ export default function App() {
     window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
   }, [fromRequestsLink, canInvite]);
   const [showDeleteBandModal, setShowDeleteBandModal] = useState(false);
-  // Mobile-only toggle: shows the master volume/speed sliders + mixer panel below the lyrics.
-  // Open unless this device turned it off.
-  const [mobileControlsOpen, setMobileControlsOpen] = useState(() => phonePanelOpen('mixer'));
   const activeSetlist = useSetlistStore((s) => s.activeSetlist);
   const sheetMinimized = usePanelMinimizeStore((s) =>
     s.items.some((x) => x.kind === 'panel' && x.id === 'sheet'),
@@ -246,8 +224,7 @@ export default function App() {
 
   const bandRoute = currentBand?.route ?? '';
 
-  // The admin actions, shown as the ribbon on desktop and the ☰ menu on phones.
-  const showAdmin = !editorFocus && !!(canManage || activeSetlist?.navLinks?.length || selectedSong?.navLinks?.length);
+  // The admin actions: the ribbon on desktop, the phone's menus otherwise.
   const adminProps = {
     setlistNavLinks: activeSetlist?.navLinks,
     songNavLinks: selectedSong?.navLinks,
@@ -314,6 +291,9 @@ export default function App() {
     onViewAllSetlists: () => setShowViewAllSetlistsModal(true),
     onCopyGuestLink: () => { if (currentBand && activeSetlist) copyGuestLink(currentBand.id, activeSetlist.slug ?? activeSetlist.id); },
   };
+  const phoneMenus = useMenus(adminProps, true);
+  const phoneMenu = (id: MenuId) => phoneMenus.find((m) => m.id === id);
+  const hasPlayer = useSongStore((s) => !!s.selectedSong || s.loading);
   const setupActions = useMemo(
     () => ({ onAddSetlist: adminProps.onAddSetlist, onInvite: () => setShowMembersModal(true) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onAddSetlist only sets state
@@ -324,21 +304,19 @@ export default function App() {
     <AudioEngineContext.Provider value={engine}>
       <SetupActionsContext.Provider value={setupActions}>
       <div
-        ref={pageScrollRef}
-        className={`h-screen flex flex-col ${phonePageScroll ? 'overflow-y-auto' : 'overflow-hidden'}`}
+        className={`flex flex-col overflow-hidden ${phoneHome || phoneEditor ? 'h-dvh' : 'h-screen'}`}
         style={{
           ...(theme?.vars as CSSProperties | undefined),
           backgroundColor: 'var(--band-bg, var(--color-page))',
           color: theme ? theme.ink : '#f3f4f6',
         }}
       >
-        <BandHeader
-          headerRef={headerRef}
-          phonePageScroll={phonePageScroll}
-          editorFocus={editorFocus}
-          isDesktop={isDesktop}
-          phoneAdminMenu={showAdmin && !isDesktop ? <AdminRibbon variant="menu" {...adminProps} /> : null}
-        />
+        {/* Phones: everything above the docked player, which the mixer covers
+            when it's open. Otherwise the wrapper isn't there to the layout. */}
+        <div className={phoneHome ? 'relative flex min-h-0 flex-1 flex-col' : 'contents'}>
+        {phoneHome
+          ? <PhoneHeader bandMenu={phoneMenu('band')} onSongs={openSongs} />
+          : !phoneEditor && <BandHeader editorFocus={editorFocus} isDesktop={isDesktop} />}
         {/* First-run tour and control labels, in the band's colors. */}
         <OnboardingLayer editorOpen={editorFocus || showEditBandModal} />
         <SetupLayer
@@ -372,33 +350,55 @@ export default function App() {
         />
 
         {/* Admin toolbar: setlist, song and band menus, each with what you
-            may do there (and its links). Phones get the same from the
-            ☰ menu in the header. */}
-        {showAdmin && isDesktop && <AdminRibbon {...adminProps} />}
+            may do there (and its links). Phones get the same from their
+            own menus. */}
+        {!editorFocus && !!currentBand && isDesktop && <AdminRibbon {...adminProps} />}
 
         {/* Song loader (headless — runs effects only) */}
         <SongList />
 
+        {phoneHome ? (
+          <>
+            <PhoneHome
+              setlistMenu={phoneMenu('setlist')}
+              onAddSong={adminProps.onAddSong}
+              onEditSetlist={adminProps.onEditSetlist}
+              onAddSetlist={adminProps.onAddSetlist}
+              onManageSetlists={adminProps.onViewAllSetlists}
+              onInvite={() => setShowMembersModal(true)}
+            />
+            {songsOpen && (
+              <PhonePanelContext.Provider value="songs">
+                <PhoneSongs
+                  reading={reading}
+                  onClose={() => hidePanel('songs')}
+                  setlistMenu={phoneMenu('setlist')}
+                  onAddSong={adminProps.onAddSong}
+                  onEditSetlist={adminProps.onEditSetlist}
+                  onAddSetlist={adminProps.onAddSetlist}
+                  onManageSetlists={adminProps.onViewAllSetlists}
+                />
+              </PhonePanelContext.Provider>
+            )}
+            {mixerOpen && (
+              <PhonePanelContext.Provider value="mixer">
+                <PhoneMixer onClose={() => hidePanel('mixer')} />
+              </PhonePanelContext.Provider>
+            )}
+            <PhoneSpeed open={speedOpen} onClose={closeSpeed} />
+          </>
+        ) : phoneEditor ? (
+          markerEditorOpen ? <MarkerEditorModal /> : lyricsEditorOpen ? <LyricsEditorModal /> : <ChordsEditorModal />
+        ) : (
+        <>
         {/* Transport controls */}
-        <TransportBar
-          stickyTop={phonePageScroll ? headerHeight : undefined}
-          showSliders={mobileControlsOpen}
-          onToggleSliders={() =>
-            setMobileControlsOpen((v) => {
-              rememberPhonePanel('mixer', !v);
-              return !v;
-            })
-          }
-          minimal={editorFocus}
-        />
+        <TransportBar />
 
         {/* Everything under the transport scrolls as one column, so a tall
             score (many instruments) can be scrolled past to the mixer below
             it instead of squeezing the mixer out of view. The editors fill
-            it (flex-1 min-h-0) and scroll themselves, as before. On a phone
-            with no editor open the whole page scrolls instead, header and
-            transport too, so chords, lyrics and the mixer all have room. */}
-        <div ref={panelColumnRef} className={phonePageScroll ? 'flex flex-col shrink-0' : 'flex-1 min-h-0 flex flex-col overflow-y-auto'}>
+            it (flex-1 min-h-0) and scroll themselves, as before. */}
+        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
           {/* Timestamp notes — sticky-note pop-ups anchored to playhead-windowed timestamps */}
           {!editorFocus && !showEditBandModal && !sheetFullViewOpen && <NotesLayer />}
 
@@ -419,10 +419,8 @@ export default function App() {
             />
           )}
 
-          {/* Sheet music: the scrolling strip on wider screens, a button that
-              opens it full screen on phones (ScrollingScore decides). Hidden
-              under any of the on-page editors to give the editor full
-              vertical space. */}
+          {/* Sheet music: the scrolling strip. Hidden under any of the on-page
+              editors to give the editor full vertical space. */}
           {!editorFocus && !showEditBandModal && !sheetMinimized && (
             <ScrollingScore />
           )}
@@ -449,13 +447,21 @@ export default function App() {
           ) : !selectedSong ? (
             <NoSongState onInvite={() => setShowMembersModal(true)} onEditSetlist={adminProps.onEditSetlist} />
           ) : (
-            <div className={mobileControlsOpen ? 'contents' : 'hidden md:contents'}>
-              <MixerPanel />
-            </div>
+            <MixerPanel />
           )}
         </div>
-        {/* Inside the themed page so it takes the band's colors. */}
-        {phonePageScroll && selectedSong && <PhoneSectionJump scrollerRef={pageScrollRef} columnRef={panelColumnRef} />}
+        </>
+        )}
+        </div>
+        {phoneHome && hasPlayer && (
+          <PhoneDock
+            songMenu={phoneMenu('song')}
+            speedOpen={speedOpen}
+            onSpeed={() => togglePanel('speed')}
+            onMixer={() => { hidePanel('speed'); showPanel('mixer'); }}
+            onSongs={openSongs}
+          />
+        )}
       </div>
       {scoreEditor === 'full' && selectedSong && currentBand && (
         <Suspense fallback={null}>

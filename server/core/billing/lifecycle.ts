@@ -77,11 +77,11 @@ export async function prepareOwnershipTransfer(band: BandRef, newOwnerId: string
   sendEmailLater({
     to: newOwner.email,
     subject: `You now own ${band.name}`,
-    text: `${oldName} handed ${band.name} to you. Its ${plan} carries on, but their card has been removed. Add yours in Plan & Billing before ${renews}, or the band moves to the Free plan when the payment fails. ${billingLink}`,
+    text: `${oldName} handed ${band.name} to you. Its ${plan} carries on, but their card has been removed. Add yours in Plan & billing before ${renews}, or the band moves to the Free plan when the payment fails. ${billingLink}`,
     html: htmlEmail([
       `${escapeHtml(oldName)} handed <strong>${escapeHtml(band.name)}</strong> to you.`,
       `Its ${escapeHtml(plan)} carries on, but their card has been removed. Add yours before ${escapeHtml(renews)}, or the band moves to the Free plan when the payment fails. Nothing in the band is deleted either way.`,
-    ], { label: 'Open Plan & Billing', url: billingLink }),
+    ], { label: 'Open Plan & billing', url: billingLink }),
   });
 }
 

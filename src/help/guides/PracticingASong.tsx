@@ -12,9 +12,15 @@ export default function PracticingASong() {
       <HelpSection title="Picking a song">
         <p>
           Choose a song from the menu at the top of the band’s page. The menu beside it switches between{' '}
-          <Ui>All Songs</Ui>, a setlist and a collection (see{' '}
+          <Ui>All songs</Ui>, a setlist and a collection (see{' '}
           <GuideLink slug="setlists">Setlists and collections</GuideLink>). In a setlist, <Ui>Previous</Ui> and{' '}
           <Ui>Next</Ui> step through its songs in order.
+        </p>
+        <p>
+          On a phone, the songs are a list: tap one to play it. The player stays at the bottom of the screen with{' '}
+          <Ui>Previous</Ui> and <Ui>Next</Ui> either side of play. Tap the title at the top to switch setlists, and the
+          menu button for your other bands, songs kept offline and your account. While the lyrics or chords are showing, tap{' '}
+          <Ui>Songs</Ui> at the top, or the song’s title in the player, to choose another song or setlist.
         </p>
         <p>
           The address in your browser always points at what you’re playing, so you can copy it and send it to a
@@ -65,6 +71,10 @@ export default function PracticingASong() {
           song is still in the right key. Double-click the slider to go back to 100%, or click the percentage to type
           one. <Ui>Vol</Ui> beside it sets the overall volume the same way.
         </p>
+        <p>
+          On a phone, tap the metronome button. The slider moves in steps of 5%, and <Ui>−</Ui> and <Ui>+</Ui> change it
+          by 1%. The button stays lit while the song isn’t at full speed. The overall volume is at the top of the mixer.
+        </p>
         <p>Speed starts at 100% each time you open a song.</p>
       </HelpSection>
 
@@ -79,12 +89,12 @@ export default function PracticingASong() {
             time. Click either one and type where to go.
           </li>
           <li>
-            <Ui>By section:</Ui> choose from <Ui>Jump to Section</Ui>.
+            <Ui>By section:</Ui> choose from <Ui>Jump to section</Ui>.
           </li>
         </Bullets>
         <p>
-          On a phone, these are behind the bookmark button. Jumping by time, measure or section pauses the song, so
-          press play when you’re ready.
+          On a phone, tap the bookmark button. Choose a section from the list, or type a time or measure and tap{' '}
+          <Ui>Go</Ui>. If the song is playing, it carries on from the new spot.
         </p>
       </HelpSection>
 
@@ -111,7 +121,9 @@ export default function PracticingASong() {
       </HelpSection>
 
       <HelpSection title="Sheet music">
-        <p>If a song has sheet music, it scrolls along with the song on a computer. It isn’t shown on phones yet.</p>
+        <p>If a song has sheet music, it scrolls along with the song on a computer. On a phone, the notes button
+          in the player opens it full screen, with the player docked below. The <Ui>⋯</Ui> button at the top holds the
+          layout, zoom, transpose, dark pages and parts.</p>
         <Bullets>
           <li>Click a measure to jump there.</li>
           <li>
@@ -134,17 +146,17 @@ export default function PracticingASong() {
       <HelpSection title="Lyrics, chords and videos">
         <Bullets>
           <li>
-            Lyrics scroll in time with the song. Click a line to jump there. On a phone they start open; the lyrics
-            button hides or shows them, and your phone remembers which you chose. Drag the lyrics up or down to look
-            ahead or back; they pick up again when the song reaches that line, or when you pause. To get past them,
-            tap the arrow at the bottom right, which brings the next panel up under the waveform.
+            Lyrics scroll in time with the song. Click a line to jump there. On a phone, the lyrics
+            button shows them in place of the song list, and tapping it again brings the list back. Your phone remembers
+            which you chose. Drag the lyrics up or down to look
+            ahead or back; they pick up again when the song reaches that line, or when you pause.
           </li>
           <li>
             If a song has chords, they scroll in from the right just above the lyrics, and each one takes over as it
             sounds. On a computer the current chord lines up with the current lyric. Click a chord to play from there, or hold <Key>Shift</Key> and scroll to look further ahead or back;
             the gear sets how far ahead you see. Section names run along the top of the chords, and
-            clicking one plays from that section. On a phone the chords button (next to the lyrics
-            button) hides or shows them.
+            clicking one plays from that section. On a phone the chords button, next to the lyrics
+            button, shows them with the whole chart below, or above the lyrics if those are on too.
           </li>
           <li>
             The expand button at the top right of the chords opens the whole song as a chart, full screen: a row per

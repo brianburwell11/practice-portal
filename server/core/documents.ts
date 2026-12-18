@@ -27,6 +27,7 @@ import * as schema from '../db/schema';
 import { HttpError } from './http';
 import { getR2Client, r2HeadEtag, r2PublicUrl } from './r2';
 import { memo } from './cache';
+import { normalizeTags } from '../../src/utils/collections';
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -245,7 +246,8 @@ async function read(key: string, d: Db, viewer: Viewer | typeof UNCHECKED): Prom
           entry.artist = c.artist;
           entry.audioBasePath = publicUrl(mediaPrefix!);
           // Tags are the band's collections in the player.
-          if (c.tags?.length) entry.tags = c.tags;
+          const tags = normalizeTags(c.tags ?? []);
+          if (tags.length) entry.tags = tags;
           // Key and length, so song and setlist lists don't fetch every config.
           if (c.key) entry.key = c.key;
           if (c.durationSeconds) entry.durationSeconds = c.durationSeconds;

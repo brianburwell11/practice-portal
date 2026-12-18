@@ -45,7 +45,7 @@ components:
 
 # Design System: Practice Portal
 
-This file covers color only. The values live in `src/palette.css`, which the app and the docs site both import. Change them there first, then here. The docs site has a page with copyable swatches: `/docs/color-palette/`.
+This file covers color only. The values live in `src/palette.css`, which the app and the docs site both import. Change them there first, then here. The brand guidelines on the docs site (`/docs/brand-guidelines/`) have copyable swatches, plus the rules for the name, logo, type and writing.
 
 ## Colors
 
@@ -77,7 +77,7 @@ The classes keep Tailwind's names, so one component works on portal and band pag
 - **300 and 400** are links and accent text.
 - **700 to 950** are deep fills and tints behind accent text.
 
-Indigo-600 is too dark to be text on the page (2.8:1). The wordmark is the one exception.
+Indigo-600 is too dark to be text on the page (2.8:1). The wordmark is the one exception: "Practice" in white (page navy on a light background) and "Portal" in indigo-600 (`text-brand`).
 
 ### Midnight: surfaces and text
 

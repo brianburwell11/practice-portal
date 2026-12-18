@@ -52,6 +52,16 @@ describe('targetAllowance', () => {
   it('one that is ending drops to Free', () => {
     expect(targetAllowance(facts(sub({ cancelAtPeriodEnd: true })))).toMatchObject({ songs: 5, source: 'free' });
   });
+
+  it('one that is ending hands over to a comp that outlasts it', () => {
+    const end = new Date(Date.now() + 10 * 86_400_000);
+    const withComp = (endsAt: Date): BandFacts => ({
+      ...facts(sub({ cancelAtPeriodEnd: true, currentPeriodEnd: end, planHours: 6 })),
+      ent: { state: 'paid', tierId: 4, comp: { tierId: 4, hours: 3, endsAt } },
+    });
+    expect(targetAllowance(withComp(new Date(end.getTime() + 60 * 86_400_000)))).toMatchObject({ hours: 3, source: 'comp' });
+    expect(targetAllowance(withComp(new Date(end.getTime() - 86_400_000)))).toMatchObject({ songs: 5, source: 'free' });
+  });
 });
 
 describe('picksChangeableAt', () => {

@@ -97,7 +97,7 @@ interface FfprobeStream {
 
 export async function ffprobe(filePath: string): Promise<ProbeResult> {
   const proc = await run('ffprobe', ['-v', 'quiet', '-print_format', 'json', '-show_streams', '-show_format', filePath]);
-  if (proc.code !== 0) throw new Error('Couldn’t read this file as audio — is it a WAV, FLAC, AIFF or MP3?');
+  if (proc.code !== 0) throw new Error('Couldn’t read this file as audio. Is it a WAV, FLAC, AIFF or MP3?');
   const data = JSON.parse(proc.stdout) as { streams?: FfprobeStream[]; format?: { duration?: string } };
   const audio = data.streams?.find((s) => s.codec_type === 'audio');
   if (!audio) throw new Error('This file has no audio in it');

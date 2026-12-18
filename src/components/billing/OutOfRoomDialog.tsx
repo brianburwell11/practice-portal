@@ -45,7 +45,7 @@ function Dialog({ info, onClose }: { info: OutOfRoom; onClose: () => void }) {
     return (
       <Modal onClose={onClose} title="Your band is out of hours" zClassName="z-[70]">
         <p className="text-sm text-gray-300">
-          The band has used all the hours of music on its plan, so this wasn’t added. Add hours in Plan &amp; Billing,
+          The band has used all the hours of music on its plan, so this wasn’t added. Add hours in Plan &amp; billing,
           or delete a song, to make room. Hours you add can be used right away.
         </p>
         <div className="flex justify-end gap-3">

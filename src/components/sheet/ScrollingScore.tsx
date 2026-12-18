@@ -10,8 +10,7 @@ import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { songScoreFiles } from './scoreFiles';
 import {
-  loadSheetMusicSongState,
-  saveSheetMusicSongState,
+  initialHiddenPartIds, loadSheetMusicSongState, saveSheetMusicSongState, type SavedSheetMusicSongState,
 } from '../../utils/sheetMusicSongStorage';
 import type { UnfoldedStep } from '../../audio/unfoldRepeats';
 import { beatAtX, beatLoop, beatPointAt, beatStart, firstPlayedIndex, PAST_END, playedNear, type BeatPoint } from './scorePosition';
@@ -20,7 +19,7 @@ import { useLoopSpans } from './useLoopSpans';
 import { applyScoreJumps, tapScoreMeasures } from './scoreJumps';
 import type { ContinuousPanel, PartInfo } from './EngravedStripRenderer';
 import { placePanel, type PanelBox } from './continuousPanelPlacement';
-import { PartsMenu } from './PartsMenu';
+import { PartsPicker } from './PartsMenu';
 import { TransposeControl } from './TransposeControl';
 
 // Drawn by MuseScore's own engraving engine, loaded on demand.
@@ -197,11 +196,11 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
   /** Gear-panel open state + click-outside container ref. */
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const settingsMenuRef = useRef<HTMLDivElement | null>(null);
-  /** Hidden-part ids loaded from localStorage for the current song, waiting
-   *  to be filtered against the discovered parts inside `handleParts`. Null
-   *  when nothing is pending. While non-null, the save effect is paused so
-   *  the initial empty-Set reset can't overwrite stored state. */
-  const pendingSavedPartIdsRef = useRef<string[] | null>(null);
+  /** The part selection saved for the current song (null: none saved),
+   *  waiting for the score's parts to be known in `handleParts`. Null when
+   *  nothing is pending. While non-null, the save effect is paused so the
+   *  initial empty-Set reset can't overwrite stored state. */
+  const pendingSavedPartsRef = useRef<{ saved: SavedSheetMusicSongState | null } | null>(null);
 
   // --- Scroll-ahead + click-to-jump refs (mirrors LyricsDisplay's pattern) ---
   /** Last `scrollLeft` we wrote programmatically. The scroll listener
@@ -256,14 +255,10 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
   const handleUnfoldedOrder = useCallback((steps: UnfoldedStep[]) => setUnfolded(steps), []);
   const handleParts = useCallback((ps: PartInfo[]) => {
     setParts(ps);
-    const saved = pendingSavedPartIdsRef.current;
-    if (!saved || ps.length === 0) return;
-    pendingSavedPartIdsRef.current = null;
-    const available = new Set(ps.map((p) => p.id));
-    const filtered = saved.filter((id) => available.has(id));
-    // At least one part stays visible.
-    if (filtered.length >= ps.length) return;
-    setHiddenPartIds(new Set(filtered));
+    const pending = pendingSavedPartsRef.current;
+    if (!pending || ps.length === 0) return;
+    pendingSavedPartsRef.current = null;
+    setHiddenPartIds(initialHiddenPartIds(ps, pending.saved));
   }, []);
 
   // Compute the visible-part set that drives the renderer. Memoized so
@@ -308,7 +303,7 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
 
   // Reset the parts list + selection on song change so stale part ids
   // from the previous score don't leak into the new one's visibility.
-  // Also seed `pendingSavedPartIdsRef` from localStorage so `handleParts`
+  // Also seed `pendingSavedPartsRef` from localStorage so `handleParts`
   // can re-apply the user's last selection for this song once the renderer
   // finishes discovering the parts.
   useEffect(() => {
@@ -317,8 +312,7 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
     setTranspose(0);
     setUnfolded([]);
     const songId = song?.id;
-    const saved = songId ? loadSheetMusicSongState(songId) : null;
-    pendingSavedPartIdsRef.current = saved?.hiddenPartIds ?? null;
+    pendingSavedPartsRef.current = { saved: songId ? loadSheetMusicSongState(songId) : null };
   }, [sheetMusicUrl, song?.id]);
 
   // Debounced save of the per-song parts selection. Skipped while a
@@ -329,15 +323,16 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
   useEffect(() => {
     const songId = song?.id;
     if (!songId) return;
-    if (pendingSavedPartIdsRef.current) return;
+    if (pendingSavedPartsRef.current) return;
     if (parts.length === 0) return;
     const handle = setTimeout(() => {
       saveSheetMusicSongState(songId, {
         hiddenPartIds: Array.from(hiddenPartIds),
+        sourceHiddenPartIds: parts.filter((p) => p.hiddenInSource).map((p) => p.id),
       });
     }, 500);
     return () => clearTimeout(handle);
-  }, [song?.id, hiddenPartIds, parts.length]);
+  }, [song?.id, hiddenPartIds, parts]);
 
   // Close the settings (gear) dropdown when clicking outside it.
   useEffect(() => {
@@ -824,9 +819,8 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
     {/* On wider screens the score sits on the band's color as a sheet,
         inset with rounded corners, not a white band cut edge to edge. */}
     <div className={`relative border-b border-gray-800 shrink-0 md:border-0 md:mx-3 md:rounded-lg md:shadow-[0_2px_10px_rgb(0_0_0/0.25)] ${inEditor ? 'md:mt-0 md:mb-0' : 'md:mt-1 md:mb-3'}`}>
-      {/* Gear + parts triggers — absolutely positioned in the top-right so
-          the score renders flush with the top of the panel. Both triggers
-          live in the same row-flex wrapper, anchored together. The
+      {/* The strip's buttons — absolutely positioned in the top-right so
+          the score renders flush with the top of the panel. The
           wrapper itself sits above the score (z-index) and does NOT
           scroll with it — it's a sibling of the scroll host, not a
           child. */}
@@ -847,13 +841,14 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
               </svg>
             </button>
           )}
-          <PartsMenu parts={parts} hiddenPartIds={hiddenPartIds} onApply={setHiddenPartIds} />
           <div ref={settingsMenuRef} className="relative">
             <button
               onClick={() => setSettingsMenuOpen((v) => !v)}
               className="flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200"
               title="Sheet music settings"
               aria-label="Sheet music settings"
+              aria-expanded={settingsMenuOpen}
+              data-help="Parts, transpose and zoom"
             >
               <svg
                 width="16"
@@ -910,14 +905,13 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
 
                 {/* Transpose */}
                 <div className="mb-2">
-                  <div className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">Transpose</div>
+                  <div className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">Transpose (sheet music only)</div>
                   <TransposeControl
                     value={transpose}
                     onChange={setTranspose}
                     buttonClass="px-2 py-0.5 rounded bg-gray-800 text-gray-300 hover:bg-gray-700"
                     stretch
                   />
-                  <div className="mt-1 text-[10px] text-gray-500">Sheet music only. The audio stays in its key.</div>
                 </div>
 
                 {/* Zoom */}
@@ -937,6 +931,17 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
                     title="Scale the score"
                   />
                 </div>
+
+                {/* Parts */}
+                {parts.length > 0 && (
+                  <div className="mt-2">
+                    <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide text-gray-500">
+                      <span>Parts</span>
+                      <span className="tabular-nums text-gray-300">{parts.length - hiddenPartIds.size}/{parts.length}</span>
+                    </div>
+                    <PartsPicker parts={parts} hiddenPartIds={hiddenPartIds} onApply={setHiddenPartIds} />
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -954,7 +959,7 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
           </button>
         </div>
       {/* The rounded corners clip here, not on the wrapper above, so the
-          settings and parts menus can drop below a short score. In the
+          settings menu can drop below a short score. In the
           editor a tall score (many staves) scrolls inside a capped height
           instead of pushing the section list and tap pads away. */}
       <div className={`md:rounded-lg md:overflow-hidden ${inEditor ? 'max-h-[32vh] !overflow-y-auto overscroll-contain' : ''}`}>

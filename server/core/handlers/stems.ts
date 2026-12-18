@@ -183,7 +183,7 @@ export async function retryStemJob(req: CoreRequest): Promise<CoreResponse> {
   if (row.status === 'uploading') return json({ reupload: true });
   if (row.status !== 'failed') throw new HttpError(409, `It’s ${row.status}, not failed`);
   if ((await r2HeadSize((row.payload as TranscodePayload).rawKey)) === null) {
-    throw new HttpError(410, 'The upload is gone — add the file again');
+    throw new HttpError(410, 'The upload is gone. Add the file again.');
   }
   await db().update(schema.job)
     .set({ status: 'queued', attempts: 0, progress: 0, error: null, finishedAt: null, updatedAt: new Date() })

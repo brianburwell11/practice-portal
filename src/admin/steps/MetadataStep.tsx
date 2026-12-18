@@ -28,7 +28,7 @@ export function MetadataStep({ state, dispatch }: Props) {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-xl font-semibold">Song Metadata</h2>
+      <h2 className="text-xl font-semibold">Song metadata</h2>
 
       <div className="space-y-4">
         <div>
@@ -38,7 +38,7 @@ export function MetadataStep({ state, dispatch }: Props) {
             value={state.title}
             onChange={(e) => dispatch({ type: 'SET_TITLE', title: e.target.value, fallbackArtist: bandName, takenSlugs })}
             className="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-gray-100 focus:outline-none focus:border-blue-500"
-            placeholder="Song Title"
+            placeholder="Song title"
           />
         </div>
 
@@ -86,7 +86,7 @@ export function MetadataStep({ state, dispatch }: Props) {
               value={state.slug}
               onChange={(e) => dispatch({ type: 'SET_SLUG', slug: e.target.value })}
               className="flex-1 min-w-0 bg-transparent border-0 rounded-r px-1 py-2 text-gray-100 font-mono text-sm focus:outline-none"
-              placeholder={dedupeSlug(slugify(state.title || 'Song Title'), takenSlugs)}
+              placeholder={dedupeSlug(slugify(state.title || 'Song title'), takenSlugs)}
             />
           </div>
           {slugCollides && (
@@ -106,7 +106,7 @@ export function MetadataStep({ state, dispatch }: Props) {
           }}
           className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium text-accent-ink"
         >
-          Next: Stems & Groups
+          Next: Stems & groups
         </button>
       </div>
     </div>

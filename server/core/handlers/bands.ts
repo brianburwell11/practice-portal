@@ -108,7 +108,7 @@ export async function putBand(req: CoreRequest): Promise<CoreResponse> {
       if (!isNoSuchKey(err)) throw err;
     }
     if (currentRoute !== validated.route) {
-      throw new HttpError(400, `"${validated.route}" is reserved for the site — pick another route`);
+      throw new HttpError(400, `"${validated.route}" is reserved for the site. Pick another route.`);
     }
   }
 

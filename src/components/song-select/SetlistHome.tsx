@@ -13,9 +13,52 @@ import { useCan, useSessionStore } from '../../store/sessionStore';
 import { copyGuestLink } from '../../utils/guestLink';
 import { LinkIcon } from '../ui/LinkIcon';
 
-type Row =
+export type Row =
   | { type: 'heading'; label: string }
   | { type: 'song'; idx: number; song: SongManifestEntry };
+
+/**
+ * A setlist's songs and headings, in order. Same numbering as the song
+ * dropdown: songs missing from the manifest are skipped, so `idx` lines up
+ * with `filteredSongs`.
+ */
+export function setlistRows(setlist: SetlistConfig, songs: SongManifestEntry[]): Row[] {
+  const out: Row[] = [];
+  let idx = 0;
+  for (const entry of setlist.entries) {
+    if (entry.type === 'heading') {
+      out.push({ type: 'heading', label: entry.label });
+    } else {
+      const song = songs.find((s) => s.id === entry.songId);
+      if (song) out.push({ type: 'song', idx: idx++, song });
+    }
+  }
+  return out;
+}
+
+/** Keys and lengths for `rows`: the whole list's length, and each heading's set (by its row). */
+export function useRowTotals(rows: Row[]) {
+  const bandId = useBandStore((s) => s.currentBand?.id);
+  const songs = useMemo(() => rows.flatMap((r) => (r.type === 'song' ? [r.song] : [])), [rows]);
+  const meta = useSongMeta(songs, bandId);
+  return useMemo(() => {
+    // Each heading's set: the songs after it, up to the next heading.
+    const setSeconds = new Map<number, number>();
+    let totalSeconds = 0;
+    let heading = -1;
+    rows.forEach((r, i) => {
+      if (r.type === 'heading') {
+        heading = i;
+        setSeconds.set(i, 0);
+        return;
+      }
+      const seconds = meta[r.song.id]?.durationSeconds ?? 0;
+      totalSeconds += seconds;
+      if (heading >= 0) setSeconds.set(heading, setSeconds.get(heading)! + seconds);
+    });
+    return { meta, songCount: songs.length, totalSeconds, setSeconds };
+  }, [rows, songs, meta]);
+}
 
 /**
  * A setlist's home: its songs in order, with their headings, keys and
@@ -27,21 +70,7 @@ export function SetlistHome({ setlist, onEdit }: { setlist: SetlistConfig; onEdi
   const manifest = useSongStore((s) => s.manifest);
   const setActiveIndex = useSetlistStore((s) => s.setActiveIndex);
 
-  // Same numbering as the song dropdown: songs missing from the manifest
-  // are skipped, so `idx` lines up with `filteredSongs`.
-  const rows = useMemo(() => {
-    const out: Row[] = [];
-    let idx = 0;
-    for (const entry of setlist.entries) {
-      if (entry.type === 'heading') {
-        out.push({ type: 'heading', label: entry.label });
-      } else {
-        const song = manifest?.songs.find((s) => s.id === entry.songId);
-        if (song) out.push({ type: 'song', idx: idx++, song });
-      }
-    }
-    return out;
-  }, [setlist, manifest]);
+  const rows = useMemo(() => setlistRows(setlist, manifest?.songs ?? []), [setlist, manifest]);
 
   return (
     <SongsHome
@@ -126,31 +155,7 @@ function SongsHome({ title, rows, aside, onOpen }: {
   aside?: React.ReactNode;
   onOpen: (idx: number, song: SongManifestEntry) => void;
 }) {
-  const bandId = useBandStore((s) => s.currentBand?.id);
-
-  const songs = useMemo(() => rows.flatMap((r) => (r.type === 'song' ? [r.song] : [])), [rows]);
-  const meta = useSongMeta(songs, bandId);
-
-  const totalSeconds = rows.reduce(
-    (sum, r) => sum + (r.type === 'song' ? meta[r.song.id]?.durationSeconds ?? 0 : 0),
-    0,
-  );
-  const songCount = rows.filter((r) => r.type === 'song').length;
-
-  // Each heading's set: the songs after it, up to the next heading.
-  const setSeconds = useMemo(() => {
-    const out = new Map<number, number>();
-    let heading = -1;
-    rows.forEach((r, i) => {
-      if (r.type === 'heading') {
-        heading = i;
-        out.set(i, 0);
-      } else if (heading >= 0) {
-        out.set(heading, out.get(heading)! + (meta[r.song.id]?.durationSeconds ?? 0));
-      }
-    });
-    return out;
-  }, [rows, meta]);
+  const { meta, songCount, totalSeconds, setSeconds } = useRowTotals(rows);
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -203,7 +208,7 @@ function SongsHome({ title, rows, aside, onOpen }: {
 }
 
 /** In place of the key on a locked song: the band's plan doesn't cover it. */
-function LockedBadge() {
+export function LockedBadge() {
   return (
     <span className="flex shrink-0 items-center justify-center gap-1 text-xs text-gray-400" style={{ minWidth: 36 }}>
       <svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -215,13 +220,13 @@ function LockedBadge() {
   );
 }
 
-function KeyBadge({ songKey }: { songKey?: string }) {
+export function KeyBadge({ songKey, className = 'px-1.5 py-0.5 rounded text-xs' }: { songKey?: string; className?: string }) {
   const k = songKey?.trim();
   if (!k) return <span className="shrink-0" style={{ minWidth: 36 }} aria-hidden="true" />;
   const cs = getCamelotStyle(k);
   return (
     <span
-      className={`px-1.5 py-0.5 rounded text-xs shrink-0 text-center ${cs ? '' : 'bg-gray-700 text-gray-400'}`}
+      className={`${className} shrink-0 text-center ${cs ? '' : 'bg-gray-700 text-gray-400'}`}
       style={{ minWidth: 36, ...(cs ? { backgroundColor: cs.bg, color: cs.color } : {}) }}
     >
       {k}
@@ -230,7 +235,7 @@ function KeyBadge({ songKey }: { songKey?: string }) {
 }
 
 /** A set's length: m:ss, or h:mm:ss once it passes an hour. */
-function formatTotal(seconds: number): string {
+export function formatTotal(seconds: number): string {
   const h = Math.floor(seconds / 3600);
   if (h === 0) return formatTime(seconds);
   const rest = formatTime(seconds % 3600).padStart(5, '0');

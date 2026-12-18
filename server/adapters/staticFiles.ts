@@ -232,7 +232,7 @@ export function irealPageMeta(query: URLSearchParams): { title: string; descript
   if (!song) return null;
   const artist = clip(query.get('artist'));
   return {
-    title: `“${song}” Chord Chart for iReal Pro`,
+    title: `“${song}” Chord chart for iReal Pro`,
     description: `The chord chart for ${song}${artist ? ` by ${artist}` : ''}, from Practice Portal. Opens in the iReal Pro app.`,
   };
 }

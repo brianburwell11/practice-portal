@@ -11,7 +11,12 @@ const SHEET_FILES = '.cho,.chopro,.chordpro,.pro,.crd,.txt,text/plain';
  * list), see what was read, and add it to the Stamp queue. Sheets carry no
  * timing, so stamping is how the chords get their times.
  */
-export function ChordSheetImport({ onAdd, onClose }: { onAdd: (items: QueueItem[]) => void; onClose: () => void }) {
+export function ChordSheetImport({ onAdd, onClose, phone = false }: {
+  onAdd: (items: QueueItem[]) => void;
+  onClose: () => void;
+  /** In a sheet of its own, sized for fingers. */
+  phone?: boolean;
+}) {
   const [text, setText] = useState('');
   const [fileError, setFileError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -35,12 +40,12 @@ export function ChordSheetImport({ onAdd, onClose }: { onAdd: (items: QueueItem[
     reader.readAsText(file);
   };
 
-  const btn = 'rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed text-sm text-gray-300 px-3 py-1.5';
+  const btn = `rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed text-gray-300 ${phone ? 'h-11 px-4 text-[15px] font-semibold !rounded-xl' : 'px-3 py-1.5 text-sm'}`;
 
   return (
-    <div className="rounded-lg border border-gray-700 bg-gray-900/60 p-3 space-y-2" aria-label="Import a chord sheet">
+    <div className={phone ? 'space-y-3 px-1 pb-1' : 'rounded-lg border border-gray-700 bg-gray-900/60 p-3 space-y-2'} aria-label="Import a chord sheet">
       <div className="flex items-center gap-2">
-        <span className="text-sm font-medium text-gray-200">Import a chord sheet</span>
+        {phone ? <h2 className="text-xl font-bold">Import a chord sheet</h2> : <span className="text-sm font-medium text-gray-200">Import a chord sheet</span>}
         <span className="flex-1" />
         <button type="button" className={btn} onClick={() => fileRef.current?.click()}>Upload file</button>
         <input ref={fileRef} type="file" accept={SHEET_FILES} className="hidden" onChange={onFile} />
@@ -51,7 +56,7 @@ export function ChordSheetImport({ onAdd, onClose }: { onAdd: (items: QueueItem[
         rows={7}
         spellCheck={false}
         placeholder={'Paste a sheet: ChordPro ([G]words), chords over lyrics with [Verse] headings, or just a list of chords.'}
-        className="w-full rounded bg-gray-800 border border-gray-700 px-2 py-1.5 text-xs font-mono text-gray-100 placeholder:text-gray-500"
+        className={`w-full bg-gray-800 border border-gray-700 font-mono text-gray-100 placeholder:text-gray-500 ${phone ? 'rounded-xl px-3.5 py-3 text-base' : 'rounded px-2 py-1.5 text-xs'}`}
       />
       {fileError && <p className="text-xs text-red-400">{fileError}</p>}
 
@@ -76,7 +81,7 @@ export function ChordSheetImport({ onAdd, onClose }: { onAdd: (items: QueueItem[
         <button type="button" className={btn} onClick={onClose}>Cancel</button>
         <button
           type="button"
-          className="rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-sm text-accent-ink px-3 py-1.5"
+          className={`bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-accent-ink ${phone ? 'h-11 rounded-xl px-4 text-[15px] font-semibold' : 'rounded px-3 py-1.5 text-sm'}`}
           disabled={count === 0}
           onClick={() => onAdd(sheetToQueue(parsed))}
         >

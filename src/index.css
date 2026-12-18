@@ -52,11 +52,14 @@
   /* Quiet text that follows the deal (a plan it skips, the checkout summary): fades only, with the notes. */
   --animate-deal-quiet-in: backdrop-in 0.3s ease-out 360ms backwards;
   --animate-fade-in: backdrop-in 0.2s ease-out;
-  /* The phone's ☰ sheet rises from the bottom edge and settles; it drops
-     back faster than it came, accelerating away. Its backdrop fades with it. */
+  /* The phone's sheets rise from the bottom edge and settle; they drop
+     back faster than they came, accelerating away. The backdrop fades too. */
   --animate-sheet-in: sheet-in 0.32s cubic-bezier(0.16, 1, 0.3, 1);
   --animate-sheet-out: sheet-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
   --animate-backdrop-out: backdrop-out 0.2s ease-in forwards;
+  /* The phone's main menu slides in from the left edge, the same way. */
+  --animate-drawer-in: drawer-in 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-drawer-out: drawer-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
   /* A menu grows out of the button that opened it (set the origin there). */
   --animate-menu-in: menu-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -67,6 +70,12 @@
 @keyframes sheet-out {
   to { transform: translateY(100%); }
 }
+@keyframes drawer-in {
+  from { transform: translateX(-100%); }
+}
+@keyframes drawer-out {
+  to { transform: translateX(-100%); }
+}
 @keyframes backdrop-out {
   to { opacity: 0; }
 }
@@ -75,8 +84,10 @@
 }
 /* Reduce Motion: nothing travels or grows; the sheet and menus fade instead. */
 @media (prefers-reduced-motion: reduce) {
-  .animate-sheet-in { animation: backdrop-in 0.2s ease-out; }
+  .animate-sheet-in,
+  .animate-drawer-in { animation: backdrop-in 0.2s ease-out; }
   .animate-sheet-out,
+  .animate-drawer-out,
   .animate-backdrop-out { animation: backdrop-out 0.15s ease-in forwards; }
   .animate-menu-in { animation: backdrop-in 0.15s ease-out; }
 }
@@ -351,6 +362,33 @@ body {
   100% { transform: scale(1);     box-shadow: 0 0 0 0 rgba(var(--pulse-rgb, 255, 224, 102), 0); }
 }
 
+/* The phone's chat-bubble notes. Each sits on its slot's floor; the slot's
+   height opens and closes (BubbleSlot, in NotesLayer, measures and animates
+   it) so the bubbles above glide rather than jump, while the bubble grows
+   out of its tail corner, the bottom left by the writer's picture. Leaving
+   runs it back, quicker. The slot clips only while it moves. */
+.note-bubble-slot { display: flex; flex-direction: column; justify-content: flex-end; }
+.note-bubble-slot > div { flex-shrink: 0; padding-top: 8px; }
+.note-bubble-slot > div > * { transform-origin: 0 100%; }
+.note-bubble-slot[data-state] { overflow: clip; }
+.note-bubble-slot[data-state='enter'] > div > * { animation: note-bubble-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.note-bubble-slot[data-state='exit'] { pointer-events: none; }
+.note-bubble-slot[data-state='exit'] > div > * { animation: note-bubble-out 220ms cubic-bezier(0.4, 0, 1, 1) both; }
+@keyframes note-bubble-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.6); }
+  60%  { opacity: 1; }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes note-bubble-out {
+  to { opacity: 0; transform: scale(0.75); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No movement: the slot opens and closes at once, the bubble only fades. */
+  .note-bubble-slot[data-state='enter'] > div > * { animation: note-fade 200ms ease-out both; }
+  .note-bubble-slot[data-state='exit'] > div > * { animation: note-fade 220ms ease-in reverse both; }
+}
+@keyframes note-fade { from { opacity: 0; } to { opacity: 1; } }
+
 /* Band pages remap the gray scale (and a few accents) to the band's own
    colors, see utils/bandTheme.ts. Pop-ups and menus opt back into the stock
    dark look with this class: the portal's palette, with Tailwind v4's own
@@ -395,6 +433,7 @@ body {
   --color-purple-300: oklch(82.7% 0.119 306.383);
   --color-orange-400: oklch(75% 0.183 55.934);
   --band-ink: var(--portal-gray-200);
+  --band-raised: var(--portal-gray-700);
   color: var(--portal-gray-200);
 }
 }
@@ -424,6 +463,13 @@ body {
 /* Inside a clipping box (the waveform), the ring sits within the edge. */
 .focus-inset:focus-visible {
   outline-offset: -3px;
+  box-shadow: none;
+}
+
+/* Focus shown by what's around it (a field's box), or that needs no ring (a
+   sheet, focused only so the keyboard starts inside it). */
+.focus-quiet:focus-visible {
+  outline: none;
   box-shadow: none;
 }
 

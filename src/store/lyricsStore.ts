@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import type { LyricsLine } from '../audio/lyricsTypes';
-import { phonePanelOpen, rememberPhonePanel } from '../utils/phonePanels';
 
 interface LyricsState {
   lines: LyricsLine[];
@@ -17,17 +16,13 @@ interface LyricsState {
 export const useLyricsStore = create<LyricsState>((set) => ({
   lines: [],
   loaded: false,
-  // Phones: open unless this device turned it off.
-  mobileVisible: phonePanelOpen('lyrics'),
+  // Phones: every song opens with its lyrics showing, if it has any.
+  mobileVisible: true,
   setLyrics: (raw) =>
     set({
       lines: raw.filter((l) => l.text !== '' || l.instrumental),
       loaded: true,
     }),
-  clear: () => set({ lines: [], loaded: false }),
-  toggleMobileVisible: () =>
-    set((s) => {
-      rememberPhonePanel('lyrics', !s.mobileVisible);
-      return { mobileVisible: !s.mobileVisible };
-    }),
+  clear: () => set({ lines: [], loaded: false, mobileVisible: true }),
+  toggleMobileVisible: () => set((s) => ({ mobileVisible: !s.mobileVisible })),
 }));

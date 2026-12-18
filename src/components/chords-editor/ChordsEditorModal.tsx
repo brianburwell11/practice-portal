@@ -8,6 +8,8 @@ import { beatGrid, isOffGrid } from '../../audio/chordGrid';
 import type { ChordsData } from '../../audio/chordsTypes';
 import { ChordsGridPane } from './ChordsGridPane';
 import { ChordsStampPane } from './ChordsStampPane';
+import { PhoneChordsEditor } from './PhoneChordsEditor';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { saveEdit } from '../../offline/sync';
 import { SetupHint } from '../../onboarding/SetupHint';
 
@@ -21,12 +23,14 @@ const MODES: { id: ChordsEditorMode; label: string }[] = [
  * and Stamp (tap chords in at the playhead, for free time and songs without
  * a tapMap). This shell owns the toolbar, the off-grid notice and save; each
  * pane owns its own controls and keys. The chord lane above shows the draft.
+ * Phones have a layout of their own (`PhoneChordsEditor`), around the same modes.
  */
 export function ChordsEditorModal() {
   const selectedSong = useSongStore((s) => s.selectedSong);
   const currentBand = useBandStore((s) => s.currentBand);
   const { isOpen, mode, chords, dirty, close, setMode, snapOffGrid } = useChordsEditorStore();
 
+  const isDesktop = useMediaQuery('(min-width: 768px)');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,7 +50,8 @@ export function ChordsEditorModal() {
     setSaving(true);
     setError(null);
     try {
-      const data: ChordsData = { chords };
+      // The store's, which has a chord typed just before Save.
+      const data: ChordsData = { chords: useChordsEditorStore.getState().chords };
       // Kept on this device first, so it isn't lost offline.
       const outcome = await saveEdit({
         key: `${currentBand.id}/songs/${selectedSong.id}/chords.json`,
@@ -67,11 +72,31 @@ export function ChordsEditorModal() {
 
   if (!isOpen || !selectedSong) return null;
 
-  const btn = 'px-2.5 md:px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-sm text-gray-300 transition-colors';
+  const snapAll = () => {
+    const moved = snapOffGrid(grid);
+    if (moved) toast(`Snapped ${moved} ${moved === 1 ? 'chord' : 'chords'} to the grid`);
+  };
+
+  if (!isDesktop) {
+    return (
+      <PhoneChordsEditor
+        songTitle={selectedSong.title}
+        modes={MODES}
+        saving={saving}
+        error={error}
+        offGrid={offGrid}
+        onSnapAll={snapAll}
+        onSave={() => void handleSave()}
+        onClose={() => void handleClose()}
+      />
+    );
+  }
+
+  const btn = 'px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-sm text-gray-300 transition-colors';
 
   return (
     <div className="editor-slot flex-1 flex flex-col min-h-0">
-      <div className="flex items-center justify-between gap-2 px-3 md:px-5 py-2">
+      <div className="flex items-center justify-between gap-2 px-5 py-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-gray-800 shrink-0" role="tablist" aria-label="Editor mode">
             {MODES.map((m) => (
@@ -96,10 +121,7 @@ export function ChordsEditorModal() {
                 type="button"
                 className="shrink-0 rounded bg-orange-500/20 hover:bg-orange-500/30 px-2 py-0.5 text-orange-200"
                 title="Move them to the nearest half beat (the beat map probably changed since they were placed)"
-                onClick={() => {
-                  const moved = snapOffGrid(grid);
-                  if (moved) toast(`Snapped ${moved} ${moved === 1 ? 'chord' : 'chords'} to the grid`);
-                }}
+                onClick={snapAll}
               >
                 Snap to grid
               </button>
@@ -109,7 +131,7 @@ export function ChordsEditorModal() {
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
-            className="px-3 md:px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-sm text-accent-ink transition-colors"
+            className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-sm text-accent-ink transition-colors"
             onClick={handleSave}
             disabled={saving}
           >

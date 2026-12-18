@@ -195,7 +195,7 @@ export default function NewBandPage() {
         >
           &larr; Back
         </button>
-        <h1 className="text-lg font-semibold">New Band</h1>
+        <h1 className="text-lg font-semibold">New band</h1>
       </header>
 
       <main className="max-w-2xl mx-auto px-4 py-6 space-y-6">
@@ -263,7 +263,7 @@ export default function NewBandPage() {
                 onClick={() => logoInputRef.current?.click()}
                 className="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded text-sm"
               >
-                {localLogoUrl ? 'Replace Logo' : 'Upload Logo'}
+                {localLogoUrl ? 'Replace logo' : 'Upload logo'}
               </button>
               <span className="text-xs text-gray-500">PNG, JPEG, or SVG</span>
             </div>
@@ -278,7 +278,7 @@ export default function NewBandPage() {
         </div>
 
         <div className="space-y-2">
-          <span className="text-sm font-medium text-gray-300">Color Scheme</span>
+          <span className="text-sm font-medium text-gray-300">Color scheme</span>
           <div className="grid grid-cols-2 gap-3">
             {colorKeys.map((key) => (
               <label key={key} className="space-y-1">
@@ -337,7 +337,7 @@ export default function NewBandPage() {
 
         <p className="text-sm text-gray-400">
           You’ll be the band’s Owner. It starts out Members only, so only people you invite can see it. You can make it
-          Public later in Members &amp; Sharing.
+          Public later in Members &amp; sharing.
         </p>
 
         <div className="flex items-center gap-3 pt-2">
@@ -346,7 +346,7 @@ export default function NewBandPage() {
             disabled={saving || !draft.name || !draft.route || routeCollides}
             className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium text-accent-ink"
           >
-            {saving ? 'Creating...' : 'Create Band'}
+            {saving ? 'Creating...' : 'Create band'}
           </button>
           <button
             onClick={() => navigate('/')}

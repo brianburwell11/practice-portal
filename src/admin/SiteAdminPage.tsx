@@ -10,6 +10,7 @@ import { useSessionStore } from '../store/sessionStore';
 import { toast } from '../store/dialogStore';
 import practicePortalMark from '../assets/practice-portal-mark-large.png';
 import { compareTitles } from '../utils/titleSort';
+import { fuzzySearch } from '../utils/fuzzySearch';
 
 interface AdminBand {
   id: string;
@@ -387,10 +388,10 @@ function UsersSection({ users, deletedCount }: { users: AdminUser[] | null; dele
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return [...(users ?? [])]
-      .filter((u) => !q || `${u.name ?? ''} ${u.email} ${u.bands.map((b) => b.name).join(' ')}`.toLowerCase().includes(q))
+    const recent = [...(users ?? [])]
       .sort((a, b) => (b.lastSeenAt ?? '').localeCompare(a.lastSeenAt ?? '') || a.email.localeCompare(b.email));
+    if (!query.trim()) return recent;
+    return fuzzySearch(recent, query, (u) => `${u.name ?? ''} ${u.email} ${u.bands.map((b) => b.name).join(' ')}`);
   }, [users, query]);
 
   return (
