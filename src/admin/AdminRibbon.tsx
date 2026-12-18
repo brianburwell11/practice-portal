@@ -414,6 +414,7 @@ function DesktopRibbon({ menus }: { menus: Menu[] }) {
     <nav
       ref={ribbonRef}
       aria-label="Setlist, song and band actions"
+      aria-hidden={menus.length === 0 || undefined}
       className="relative px-3 h-9 flex items-center gap-1"
       style={{
         color: 'var(--color-on-accent)',
@@ -455,8 +456,8 @@ function DesktopItem({ entry, onDone }: { entry: Entry; onDone: () => void }) {
   );
 }
 
+/** Always there on a band page, even empty (a guest, say), so the page keeps its shape. */
 export function AdminRibbon(props: AdminMenuProps) {
   const menus = useMenus(props);
-  if (menus.length === 0) return null;
   return <DesktopRibbon menus={menus} />;
 }

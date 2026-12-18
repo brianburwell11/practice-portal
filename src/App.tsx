@@ -68,12 +68,6 @@ const loadScoreStartPanel = () => import('./admin/ScoreStartPanel');
 const ScoreStartPanel = lazy(() => loadScoreStartPanel().then((m) => ({ default: m.ScoreStartPanel })));
 const DeleteBandModal = lazy(() => import('./admin/DeleteBandModal').then((m) => ({ default: m.DeleteBandModal })));
 
-/** Capabilities that come with something to manage — beyond reading and playing. */
-const ADMIN_CAPABILITIES = new Set([
-  'band.settings', 'band.delete', 'member.invite', 'song.create', 'song.content.write',
-  'song.timing.write', 'song.audio.write', 'song.score.write', 'song.delete', 'setlist.write',
-]);
-
 const LYRICS_UNSAVED = 'You have unsaved lyrics changes.';
 const TAPMAP_UNSAVED = 'You have unsaved beat map changes.';
 const CHORDS_UNSAVED = 'You have unsaved chord changes.';
@@ -174,11 +168,8 @@ export default function App() {
   const { reading } = usePhoneReading();
   const openSongs = reading ? () => showPanel('songs') : undefined;
   const [showMembersModal, setShowMembersModal] = useState(false);
-  // Anything to manage here? Decides whether a Member sees the admin ribbon
-  // at all (they don't — their screen is the public one). UX only.
   const myCaps = useSessionStore((s) => s.capabilitiesIn(currentBand?.id));
   const signedIn = useSessionStore((s) => !!s.user);
-  const canManage = !!myCaps?.some((c) => ADMIN_CAPABILITIES.has(c));
   const canEditContent = !!myCaps?.includes('song.content.write');
   const canInvite = !!myCaps?.includes('member.invite');
 
@@ -234,7 +225,6 @@ export default function App() {
   const bandRoute = currentBand?.route ?? '';
 
   // The admin actions: the ribbon on desktop, the phone's menus otherwise.
-  const showAdmin = !editorFocus && !!(canManage || activeSetlist?.navLinks?.length || selectedSong?.navLinks?.length);
   const adminProps = {
     setlistNavLinks: activeSetlist?.navLinks,
     songNavLinks: selectedSong?.navLinks,
@@ -362,7 +352,7 @@ export default function App() {
         {/* Admin toolbar: setlist, song and band menus, each with what you
             may do there (and its links). Phones get the same from their
             own menus. */}
-        {showAdmin && isDesktop && <AdminRibbon {...adminProps} />}
+        {!editorFocus && !!currentBand && isDesktop && <AdminRibbon {...adminProps} />}
 
         {/* Song loader (headless — runs effects only) */}
         <SongList />
