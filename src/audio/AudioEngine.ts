@@ -27,6 +27,11 @@ interface GroupState {
   soloed: boolean;
 }
 
+/** Samples each master analyser holds: about 43 ms at 48 kHz, longer than a frame */
+const MASTER_TAP_SIZE = 2048;
+/** How long the master clip warning holds the loudest peak it heard */
+const MASTER_PEAK_HOLD_MS = 3000;
+
 export type EngineStateCallback = () => void;
 
 export class AudioEngine {
@@ -69,6 +74,14 @@ export class AudioEngine {
   /** For spotting a stalled clock while playing: its last reading and when it changed */
   private lastCtxTime = 0;
   private lastCtxChange = 0;
+  /** One analyser per channel on the master's output, for the clip warning */
+  private masterTaps: AnalyserNode[] = [];
+  private tapBuffer = new Float32Array(MASTER_TAP_SIZE);
+  /** Loudest recent sample before master volume, held for MASTER_PEAK_HOLD_MS */
+  private masterPeak = 0;
+  private masterPeakUntil = 0;
+  /** Until then the analysers still hold audio from before the last master move */
+  private masterSettleUntil = 0;
   private onPageShown = () => {
     if (document.visibilityState === 'visible') this.checkContext();
   };
@@ -77,6 +90,7 @@ export class AudioEngine {
     this.ctx = new AudioContext();
     this.clock = new TransportClock(this.ctx, () => this.outputLatencySeconds);
     this.masterGain = this.ctx.createGain();
+    this.tapMaster();
     this.background = this.createBackground();
     // Mix bus: all stems connect here, single SoundTouch node sits between mixBus and masterGain
     this.mixBus = this.ctx.createGain();
@@ -85,6 +99,57 @@ export class AudioEngine {
     // Back from the background: make sure the audio clock came back with the page
     document.addEventListener('visibilitychange', this.onPageShown);
     window.addEventListener('pageshow', this.onPageShown);
+  }
+
+  /** Listen to the master's output, left and right apart, to catch samples over full scale. */
+  private tapMaster(): void {
+    const splitter = this.ctx.createChannelSplitter(2);
+    this.masterGain.connect(splitter);
+    this.masterTaps = [0, 1].map((ch) => {
+      const analyser = this.ctx.createAnalyser();
+      analyser.fftSize = MASTER_TAP_SIZE;
+      splitter.connect(analyser, ch);
+      return analyser;
+    });
+    this.resetMasterPeak();
+  }
+
+  /** Forget the held peak: the mix it was measured on has changed. */
+  private resetMasterPeak(): void {
+    this.masterPeak = 0;
+    this.masterPeakUntil = 0;
+  }
+
+  /**
+   * Called every frame while playing. Reads the last ~40 ms of output and
+   * holds the loudest sample for a few seconds, measured before master
+   * volume, so the clip point stays put while the master fader moves.
+   */
+  private measureMasterPeak(now: number): void {
+    const gain = this.masterGain.gain.value;
+    if (!(gain > 0) || now < this.masterSettleUntil) return;
+    let peak = 0;
+    for (const tap of this.masterTaps) {
+      tap.getFloatTimeDomainData(this.tapBuffer);
+      for (let i = 0; i < this.tapBuffer.length; i++) {
+        const v = this.tapBuffer[i] < 0 ? -this.tapBuffer[i] : this.tapBuffer[i];
+        if (v > peak) peak = v;
+      }
+    }
+    peak /= gain;
+    if (peak >= this.masterPeak || now > this.masterPeakUntil) {
+      this.masterPeak = peak;
+      this.masterPeakUntil = now + MASTER_PEAK_HOLD_MS;
+    }
+  }
+
+  /**
+   * The master volume at which the recent mix goes over full scale (0 dBFS),
+   * from what has played in the last few seconds; Infinity when nothing
+   * recent could clip. Kept while paused, cleared when the mix changes.
+   */
+  get masterClipAt(): number {
+    return this.masterPeak > 0 ? 1 / this.masterPeak : Infinity;
   }
 
   /** Speakers directly, or on iOS through an <audio> element so playback survives backgrounding */
@@ -156,6 +221,7 @@ export class AudioEngine {
     this.clock.setContext(this.ctx);
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = volume;
+    this.tapMaster();
     this.mixBus = this.ctx.createGain();
     this.background = this.createBackground();
     this.workletRegistered = false;
@@ -167,6 +233,7 @@ export class AudioEngine {
       player.stereo = stem.stereo;
       player.muted = stem.muted;
       player.soloed = stem.soloed;
+      player.monoPeak = stem.monoPeak;
       player.setTempo(this._tempoRatio);
       player.setLoop(loop);
       this.stems.set(id, player);
@@ -360,6 +427,7 @@ export class AudioEngine {
       if (stemConfig.stereo) {
         player.stereo = true;
       }
+      player.monoPeak = maxOf(envelope);
       this.stems.set(stemConfig.id, player);
       this.stemEnvelopes.set(stemConfig.id, envelope);
     }
@@ -376,6 +444,7 @@ export class AudioEngine {
     }
 
     this.peakScale = 0;
+    this.resetMasterPeak();
     this.refreshPeaks();
     this.notify();
   }
@@ -496,12 +565,20 @@ export class AudioEngine {
     return this.stems.get(id);
   }
 
+  /** The group a stem belongs to, if any. */
+  getStemGroupId(id: string): string | undefined {
+    return this.stemToGroup.get(id);
+  }
+
   getAllStems(): Map<string, StemPlayer> {
     return this.stems;
   }
 
   setMasterVolume(v: number): void {
     this.masterGain.gain.value = v;
+    // The taps' last ~40 ms were played at the old volume: dividing them by
+    // the new one would misjudge the peak, so skip them.
+    this.masterSettleUntil = performance.now() + (MASTER_TAP_SIZE / this.ctx.sampleRate) * 1000 + 20;
     this.notify();
   }
 
@@ -538,6 +615,7 @@ export class AudioEngine {
     const stem = this.stems.get(id);
     if (stem) {
       stem.pan = v;
+      this.resetMasterPeak();
       this.notify();
     }
   }
@@ -569,6 +647,7 @@ export class AudioEngine {
     const stem = this.stems.get(id);
     if (stem) {
       stem.stereo = stereo;
+      this.resetMasterPeak();
       this.notify();
     }
   }
@@ -628,6 +707,7 @@ export class AudioEngine {
         groupMuted: gs?.muted ?? false,
       });
     }
+    this.resetMasterPeak();
     this.refreshPeaks();
   }
 
@@ -672,8 +752,10 @@ export class AudioEngine {
     if (pending.config.stereo) {
       player.stereo = true;
     }
+    const envelope = computeStemEnvelope(audioBuffer);
+    player.monoPeak = maxOf(envelope);
     this.stems.set(id, player);
-    this.stemEnvelopes.set(id, computeStemEnvelope(audioBuffer));
+    this.stemEnvelopes.set(id, envelope);
     player.setLoop(this.loopRegion());
 
     // If currently playing, start the new stem at the current position
@@ -779,6 +861,7 @@ export class AudioEngine {
         this.stop();
         return;
       }
+      this.measureMasterPeak(now);
       this.notify();
       this.animFrameId = requestAnimationFrame(tick);
     };

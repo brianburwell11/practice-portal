@@ -44,6 +44,7 @@ export function useCreateEngine(): AudioEngine {
       setLoopB(engine.loopB);
       setLoopEnabled(engine.loopEnabled);
       useTransportStore.getState().setPeaksVersion(engine.peaksVersion);
+      useTransportStore.getState().setMasterClipAt(engine.masterClipAt);
     });
 
     // Don't dispose — singleton survives StrictMode remounts

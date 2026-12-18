@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useMixerStore } from '../../store/mixerStore';
+import { useTransportStore } from '../../store/transportStore';
+import { CLIP_READOUT, MASTER_CLIP_TITLE } from '../mixer/clip';
 import { TouchSlider } from '../ui/TouchSlider';
 import { TempoControl } from './TempoControl';
 import { VolumeIcon, volumeWaves } from '../phone/icons';
@@ -12,6 +14,7 @@ interface Props {
 export function MasterSliders({ className = '' }: Props) {
   const engine = useAudioEngine();
   const { masterVolume, setMasterVolume } = useMixerStore();
+  const clipping = masterVolume > useTransportStore((s) => s.masterClipAt);
   const [volEditing, setVolEditing] = useState(false);
   const [volEditValue, setVolEditValue] = useState('');
 
@@ -66,8 +69,9 @@ export function MasterSliders({ className = '' }: Props) {
             setVolEditValue(String(Math.round(masterVolume * 100)));
             setVolEditing(true);
           }}
-          className="text-xs tab:text-sm text-gray-300 font-mono text-right hover:text-gray-50 cursor-text"
-          aria-label={`Master volume ${Math.round(masterVolume * 100)}%. Type a volume`}
+          className={`text-xs tab:text-sm text-gray-300 font-mono text-right hover:text-gray-50 cursor-text ${clipping ? `rounded px-1 ${CLIP_READOUT}` : ''}`}
+          title={clipping ? MASTER_CLIP_TITLE : undefined}
+          aria-label={`Master volume ${Math.round(masterVolume * 100)}%${clipping ? ', clipping' : ''}. Type a volume`}
         >
           {Math.round(masterVolume * 100)}%
         </button>

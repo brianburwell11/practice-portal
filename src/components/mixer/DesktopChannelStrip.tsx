@@ -8,6 +8,7 @@ import { FaderScale, MAX_GAIN, VerticalFader } from './VerticalFader';
 import { EditableReadout } from './EditableReadout';
 import { ResetIcon } from './ResetIcon';
 import { textOn } from './textOn';
+import { CLIP_READOUT, CLIP_TITLE } from './clip';
 import { useFaderGang } from './useFaderGang';
 import { stemKey } from '../../store/faderSelectionStore';
 
@@ -165,6 +166,7 @@ export function DesktopChannelStrip({ stemConfig, stackColor }: DesktopChannelSt
           label={`${label} volume`}
           help="Adjust stem volume"
           helpAt="right"
+          clipAt={c.clipAt}
         />
       )}
       dbReadout={(
@@ -172,7 +174,9 @@ export function DesktopChannelStrip({ stemConfig, stackColor }: DesktopChannelSt
           text={formatDb(stemState.volume)}
           parse={(t) => parseDb(t, MAX_GAIN)}
           onCommit={gang.setVolume}
-          label={`${label} volume in dB`}
+          label={`${label} volume in dB${c.clipping ? ', clipping' : ''}`}
+          className={c.clipping ? CLIP_READOUT : ''}
+          title={c.clipping ? CLIP_TITLE : undefined}
         />
       )}
       buttons={(

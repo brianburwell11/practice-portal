@@ -1,5 +1,7 @@
 import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useMixerStore } from '../../store/mixerStore';
+import { useTransportStore } from '../../store/transportStore';
+import { CLIP_READOUT, MASTER_CLIP_TITLE } from './clip';
 import { useBandStore } from '../../store/bandStore';
 import { formatDb, parseDb } from '../../audio/db';
 import { MAX_GAIN, VerticalFader } from './VerticalFader';
@@ -20,6 +22,8 @@ export function DesktopMasterStrip() {
   const engine = useAudioEngine();
   const masterVolume = useMixerStore((s) => s.masterVolume);
   const setMasterVolume = useMixerStore((s) => s.setMasterVolume);
+  const clipAt = useTransportStore((s) => s.masterClipAt);
+  const clipping = masterVolume > clipAt;
   const accent = useBandStore((s) => s.currentBand?.colors.accent) || PORTAL_ACCENT;
 
   const setVolume = (v: number) => {
@@ -45,6 +49,7 @@ export function DesktopMasterStrip() {
           resetValue={1}
           color={accent}
           label="Master volume"
+          clipAt={clipAt}
         />
       )}
       dbReadout={(
@@ -52,7 +57,9 @@ export function DesktopMasterStrip() {
           text={formatDb(masterVolume)}
           parse={(t) => parseDb(t, MAX_GAIN)}
           onCommit={setVolume}
-          label="Master volume in dB"
+          label={`Master volume in dB${clipping ? ', clipping' : ''}`}
+          className={clipping ? CLIP_READOUT : ''}
+          title={clipping ? MASTER_CLIP_TITLE : undefined}
         />
       )}
     />
