@@ -6,6 +6,8 @@ import { useSessionStore } from '../../store/sessionStore';
 import { PageLoader } from '../ui/Loading';
 import practicePortalMark from '../../assets/practice-portal-mark-large.png';
 import { BandPageMenu } from '../phone/BandPageMenu';
+import { HoursBar } from './HoursBar';
+import { hoursWord, musicLength } from './musicLength';
 import { CloseButton, PageBar } from '../phone/PageBar';
 
 type Interval = 'month' | 'year';
@@ -125,16 +127,6 @@ const longDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '';
 const per = (interval: Interval | null) => (interval === 'year' ? 'year' : 'month');
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const hoursWord = (n: number) => (n === 1 ? '1 hour' : `${n} hours`);
-/** "48 minutes", "2.4 hours": how much music a band keeps. */
-const musicLength = (seconds: number) => {
-  if (seconds < 3600) {
-    const m = Math.round(seconds / 60);
-    return m === 1 ? '1 minute' : `${m} minutes`;
-  }
-  const h = Math.round(seconds / 360) / 10;
-  return h === 1 ? '1 hour' : `${h} hours`;
-};
 /** "songs", "songs and members", "songs, members and storage". */
 const overList = (over: string[]) => {
   const names = over.length ? over : ['songs'];
@@ -1043,56 +1035,6 @@ function Usage({ billing }: { billing: Billing }) {
  * one segment per billed hour, so the included hour and each additional hour
  * show as their own block.
  */
-function HoursBar({ seconds, total, rates, upTo = false }: {
-  seconds: number;
-  /** The hours the bar shows: the plan's, or how far it may grow. */
-  total: number;
-  rates: Billing['hours']['rates'];
-  /** The plan grows on its own: `total` is how far. */
-  upTo?: boolean;
-}) {
-  const usedHours = seconds / 3600;
-  const segmented = total <= 12;
-  const pct = Math.min(100, (usedHours / total) * 100);
-  const extra = Math.max(0, total - rates.includedHours);
-  return (
-    <div className="space-y-2 text-sm">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <span className="text-gray-100">
-          <span className="font-medium tabular-nums">{seconds > 0 ? musicLength(seconds) : 'No music yet'}</span>
-          <span className="text-gray-400"> of {upTo ? 'up to ' : ''}{hoursWord(total)}</span>
-        </span>
-        {!upTo && (
-          <span className="text-gray-400">
-            {extra === 0 ? `${hoursWord(rates.includedHours)} included` : `${rates.includedHours} included + ${extra} additional`}
-          </span>
-        )}
-      </div>
-      <div
-        role="progressbar" aria-label="Hours of music used"
-        aria-valuemin={0} aria-valuemax={total} aria-valuenow={Math.round(usedHours * 10) / 10}
-        aria-valuetext={`${musicLength(seconds)} of ${hoursWord(total)}`}
-        className="flex h-2.5 gap-0.5"
-      >
-        {segmented
-          ? Array.from({ length: total }, (_, i) => {
-              const fill = Math.max(0, Math.min(1, usedHours - i)) * 100;
-              return (
-                <div key={i} className="h-full flex-1 overflow-hidden rounded-sm bg-gray-800">
-                  <div className="h-full bg-gray-200" style={{ width: `${fill}%` }} />
-                </div>
-              );
-            })
-          : (
-            <div className="h-full flex-1 overflow-hidden rounded-full bg-gray-800">
-              <div className="h-full rounded-full bg-gray-200" style={{ width: `${pct}%` }} />
-            </div>
-          )}
-      </div>
-    </div>
-  );
-}
-
 /**
  * What a month costs: the included hour, then the additional hours, then a
  * discount if one applies, so the total always matches the price shown above it.

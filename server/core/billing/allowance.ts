@@ -230,6 +230,26 @@ export async function factsFor(band: BandRow, now: Date): Promise<BandFacts> {
   return { now, ent, sub, paid, compEndedAt: ended, holdings: { seconds, songs, bytes: band.storageBytes } };
 }
 
+/** The music a band keeps and how much its plan allows, as Edit band shows it. */
+export interface BandMusic {
+  /** Playable music, as Plan and billing counts it. */
+  seconds: number;
+  songs: number;
+  /** What the plan allows (null in a field: no limit of that kind). Null while billing is off. */
+  limit: { hours: number | null; songs: number | null } | null;
+}
+
+/** For Edit band, which a Manager can open too: the music, and the room the plan leaves. */
+export async function bandMusic(legacyId: string, now = new Date()): Promise<BandMusic | null> {
+  const [band] = await db().select().from(schema.band)
+    .where(and(eq(schema.band.legacyId, legacyId), isNull(schema.band.deletedAt)));
+  if (!band) return null;
+  const [seconds, songs] = await Promise.all([audioSeconds(band.id), songCount(band.id)]);
+  if (!billingEnabled()) return { seconds, songs, limit: null };
+  const { allowance } = allowanceAndDrop(await factsFor(band, now));
+  return { seconds, songs, limit: { hours: allowance.hours, songs: allowance.songs } };
+}
+
 export interface LockSchedule extends LockState {
   allowance: Allowance;
   holdings: Holdings;

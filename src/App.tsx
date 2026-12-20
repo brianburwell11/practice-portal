@@ -159,6 +159,8 @@ export default function App() {
   const phoneHome = !isDesktop && !editorFocus && !showEditBandModal;
   /** The beat map, lyrics and chords editors fill a phone, with their own top row and player. */
   const phoneEditor = !isDesktop && (markerEditorOpen || lyricsEditorOpen || chordsEditorOpen) && !!selectedSong;
+  // Edit band takes the whole page on a phone too, like the song editors.
+  const phoneBandEditor = !isDesktop && showEditBandModal && !!currentBand;
   // In a store, so the tour can open each of these to show it.
   const mixerOpen = usePhonePanelStore((s) => s.open.mixer);
   const speedOpen = usePhonePanelStore((s) => s.open.speed);
@@ -240,7 +242,6 @@ export default function App() {
       await loadEditBandModal().catch(() => {});
       setShowEditBandModal(true);
     },
-    onDeleteBand: () => setShowDeleteBandModal(true),
     onAddSong: () => navigate(`/${bandRoute}/admin/add-song`),
     onEditSong: () => selectedSong && navigate(`/${bandRoute}/admin/edit-song/${selectedSong.id}`),
     onTapMapEditor: async () => {
@@ -303,7 +304,7 @@ export default function App() {
     <AudioEngineContext.Provider value={engine}>
       <SetupActionsContext.Provider value={setupActions}>
       <div
-        className={`flex flex-col overflow-hidden ${phoneHome || phoneEditor ? 'h-dvh' : 'h-screen'}`}
+        className={`flex flex-col overflow-hidden ${phoneHome || phoneEditor || phoneBandEditor ? 'h-dvh' : 'h-screen'}`}
         style={{
           ...(theme?.vars as CSSProperties | undefined),
           backgroundColor: 'var(--band-bg, var(--color-page))',
@@ -315,7 +316,7 @@ export default function App() {
         <div className={phoneHome ? 'relative flex min-h-0 flex-1 flex-col' : 'contents'}>
         {phoneHome
           ? <PhoneHeader bandMenu={phoneMenu('band')} onSongs={openSongs} />
-          : !phoneEditor && <BandHeader editorFocus={editorFocus} isDesktop={isDesktop} />}
+          : !phoneEditor && !phoneBandEditor && <BandHeader editorFocus={editorFocus} isDesktop={isDesktop} />}
         {/* First-run tour and control labels, in the band's colors. */}
         <OnboardingLayer editorOpen={editorFocus || showEditBandModal} />
         <SetupLayer
@@ -388,6 +389,10 @@ export default function App() {
           </>
         ) : phoneEditor ? (
           markerEditorOpen ? <MarkerEditorModal /> : lyricsEditorOpen ? <LyricsEditorModal /> : <ChordsEditorModal />
+        ) : phoneBandEditor && currentBand ? (
+          <Suspense fallback={null}>
+            <EditBandModal band={currentBand} onClose={() => setShowEditBandModal(false)} onDeleteBand={() => setShowDeleteBandModal(true)} />
+          </Suspense>
         ) : (
         <>
         {/* Transport controls */}
@@ -441,7 +446,7 @@ export default function App() {
             </Suspense>
           ) : showEditBandModal && currentBand ? (
             <Suspense fallback={null}>
-              <EditBandModal band={currentBand} onClose={() => setShowEditBandModal(false)} />
+              <EditBandModal band={currentBand} onClose={() => setShowEditBandModal(false)} onDeleteBand={() => setShowDeleteBandModal(true)} />
             </Suspense>
           ) : !selectedSong ? (
             <NoSongState onInvite={() => setShowMembersModal(true)} onEditSetlist={adminProps.onEditSetlist} />

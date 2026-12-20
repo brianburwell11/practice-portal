@@ -41,7 +41,6 @@ export interface AdminMenuProps {
   setlistName?: string;
   onManageMembers?: () => void;
   onEditBand?: () => void;
-  onDeleteBand?: () => void;
   onAddSong?: () => void;
   onEditSong?: () => void;
   onTapMapEditor?: () => void;
@@ -150,7 +149,7 @@ const MENU_ICONS = {
 export function useMenus(props: AdminMenuProps, phone = false): Menu[] {
   const {
     setlistNavLinks, songNavLinks, hasBand, hasSong, hasSetlist, songTitle, setlistName,
-    onManageMembers, onEditBand, onDeleteBand, onAddSong, onEditSong, onTapMapEditor, onLyricsEditor,
+    onManageMembers, onEditBand, onAddSong, onEditSong, onTapMapEditor, onLyricsEditor,
     onChordsEditor, onSheetMusicEditor, onDeleteSong, onAddSetlist, onEditSetlist, onCopySetlist,
     onDeleteSetlist, onViewAllSetlists,
   } = props;
@@ -257,7 +256,6 @@ export function useMenus(props: AdminMenuProps, phone = false): Menu[] {
             onClick: () => navigate(`/${bandRoute}/billing`),
           },
         ],
-        [{ kind: 'action', label: 'Delete band…', show: can('band.delete'), enabled: !!hasBand, danger: true, onClick: onDeleteBand }],
       ],
     },
   ];

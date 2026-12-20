@@ -7,6 +7,7 @@ import { HttpError, json, ok } from '../http';
 import { isNoSuchKey, r2ListKeys, r2PublicUrl, r2PutFile, r2StorageBytes } from '../r2';
 import { deleteObject, readJson, writeJson } from '../store';
 import type { CoreRequest, CoreResponse } from '../types';
+import { bandMusic } from '../billing/allowance';
 import { addStorageByLegacyId, setStorageByLegacyId } from '../billing/entitlements';
 
 /** Slim per-band entry stored in `registry.json`. */
@@ -189,10 +190,15 @@ export async function deleteBand(req: CoreRequest): Promise<CoreResponse> {
   return ok();
 }
 
+/** Edit band's figures: the band's files, and its music against what the plan allows. */
 export async function bandStorage(req: CoreRequest): Promise<CoreResponse> {
-  const { totalBytes, objectCount } = await r2StorageBytes(`${req.params.bandId}/`);
-  // A real listing: correct the counter plan limits use.
-  await setStorageByLegacyId(req.params.bandId, totalBytes);
-  return json({ totalBytes, objectCount });
+  const legacyId = req.params.bandId;
+  const listing = r2StorageBytes(`${legacyId}/`).then(async ({ totalBytes, objectCount }) => {
+    // A real listing: correct the counter plan limits use.
+    await setStorageByLegacyId(legacyId, totalBytes);
+    return { totalBytes, objectCount };
+  });
+  const [files, music] = await Promise.all([listing, bandMusic(legacyId)]);
+  return json({ ...files, music });
 }
 
