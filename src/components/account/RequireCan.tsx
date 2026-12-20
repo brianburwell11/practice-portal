@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { signInHref, useSessionStore } from '../../store/sessionStore';
 import { useBandStore } from '../../store/bandStore';
+import { PhoneMenuCorner } from '../phone/HomeMenu';
 import { PageLoader } from '../ui/Loading';
 
 interface Props {
@@ -30,6 +31,7 @@ export function RequireCan({ need, children }: Props) {
 
   return (
     <div className="theme-default min-h-screen bg-page text-gray-100 flex items-center justify-center p-6">
+      <PhoneMenuCorner />
       <div className="max-w-sm text-center space-y-4">
         <h1 className="text-xl font-semibold">{user ? 'You don’t have access to this' : 'Sign in to continue'}</h1>
         <p className="text-sm text-gray-400">

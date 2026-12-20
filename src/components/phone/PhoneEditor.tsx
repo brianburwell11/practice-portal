@@ -18,7 +18,8 @@ import { MenuSheet } from './MenuSheet';
 import { PhoneMixer } from './PhoneMixer';
 import { PhoneSpeed } from './PhoneSpeed';
 
-export const ROUND = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-800 active:bg-gray-700';
+export { ROUND } from './PageBar';
+import { ROUND } from './PageBar';
 /** A button in the dock, above the player's own. */
 export const TOOL = 'flex h-11 shrink-0 items-center justify-center rounded-xl bg-gray-700 text-[15px] font-semibold active:bg-gray-600 disabled:text-gray-500';
 

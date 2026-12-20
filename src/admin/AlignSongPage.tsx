@@ -8,6 +8,7 @@ import { AlignmentCanvas, type AlignmentCanvasStem } from './components/Alignmen
 import { confirmDiscard } from '../store/dialogStore';
 import { fetchDoc, saveDoc } from '../utils/docRevs';
 import { onlineOrSay } from '../offline/connectivity';
+import { CloseButton, PageBar } from '../components/phone/PageBar';
 import { PageLoader } from '../components/ui/Loading';
 
 interface LoadedStem {
@@ -189,7 +190,13 @@ export default function AlignSongPage() {
 
   return (
     <div className="min-h-screen bg-page text-gray-100">
-      <header className="px-4 py-3 border-b border-gray-700 flex items-center justify-between">
+      <PageBar
+        center
+        lead={<CloseButton label="Back to the band" onClick={handleCancel} disabled={saving} />}
+        title="Align stems"
+        subtitle={load.config.title}
+      />
+      <header className="px-4 py-3 border-b border-gray-700 flex items-center justify-between max-md:hidden">
         <div>
           <h1 className="text-lg font-semibold tracking-tight">Align stems</h1>
           <p className="text-xs text-gray-400">

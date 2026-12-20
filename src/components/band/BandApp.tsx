@@ -20,6 +20,7 @@ import { RequestAccess } from '../account/RequestAccess';
 import { NotFound } from '../NotFound';
 import { PageLoader } from '../ui/Loading';
 import { noteBandsVerified } from '../../offline/offline';
+import { PhoneMenuCorner } from '../phone/HomeMenu';
 import { bandPageTitle } from '../../utils/pageTitle';
 
 /**
@@ -253,7 +254,8 @@ function BandUnavailable({ slug, error, guestError, guestRetry }: { slug: string
       fallback={<NotFound />}
       frame={(node) => (
         <div className="theme-default min-h-screen bg-page text-gray-100 flex items-center justify-center p-6">
-          <div className="absolute top-4 right-4"><AccountMenu /></div>
+          <div className="absolute top-4 right-4 max-md:hidden"><AccountMenu /></div>
+          <PhoneMenuCorner />
           <div className="max-w-sm text-center space-y-4">
             {guestError && <p className="text-sm text-amber-300">{guestError}</p>}
             {node}

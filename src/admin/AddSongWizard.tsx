@@ -4,6 +4,7 @@ import { wizardReducer, createInitialState } from './wizardReducer';
 import { MetadataStep } from './steps/MetadataStep';
 import { StemsStep } from './steps/StemsStep';
 import { ReviewStep } from './steps/ReviewStep';
+import { CloseButton, PageBar } from '../components/phone/PageBar';
 import { confirmDiscard } from '../store/dialogStore';
 
 const stepLabels = ['Metadata', 'Stems & groups', 'Review'];
@@ -48,8 +49,9 @@ function Wizard({ onAddAnother }: { onAddAnother: () => void }) {
 
   return (
     <div className="min-h-screen bg-page text-gray-100">
+      <PageBar center lead={<CloseButton label="Back to the band" onClick={leave} />} title="Add song" />
       {/* Header */}
-      <header className="px-4 py-3 border-b border-gray-700 flex items-center justify-between">
+      <header className="px-4 py-3 border-b border-gray-700 flex items-center justify-between max-md:hidden">
         <h1 className="text-lg font-semibold tracking-tight">Add song</h1>
         <button
           onClick={leave}

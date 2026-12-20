@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Entry, Menu } from '../../admin/AdminRibbon';
 import { useBandTheme } from '../../hooks/useBandTheme';
 import { useOnboardingStore } from '../../onboarding/onboardingStore';
@@ -15,7 +15,13 @@ import { SheetDivider, SHEET_ROW } from './Sheet';
  * The phone's main menu on a band's page: the band (and your others), what you
  * can manage in it, songs kept offline, help and your account.
  */
-export function PhoneDrawer({ bandMenu, onHomeScreen, onClose }: { bandMenu?: Menu; onHomeScreen: () => void; onClose: () => void }) {
+export function PhoneDrawer({ bandMenu, onHomeScreen, onClose, help }: {
+  bandMenu?: Menu;
+  onHomeScreen: () => void;
+  onClose: () => void;
+  /** In place of Help's labels over the player, on the band's other pages. */
+  help?: ReactNode;
+}) {
   const bandId = useBandStore((s) => s.currentBand?.id);
   const toggleLabels = useOnboardingStore((s) => s.toggleLabels);
   return (
@@ -24,7 +30,7 @@ export function PhoneDrawer({ bandMenu, onHomeScreen, onClose }: { bandMenu?: Me
       onHomeScreen={onHomeScreen}
       onClose={onClose}
       top={(close) => <BandRows bandMenu={bandMenu} close={close} />}
-      help={(close) => (
+      help={(close) => help ?? (
         <button type="button" onClick={() => { close(); toggleLabels(); }} data-tour="phone-help" className={SHEET_ROW}>
           <HelpCircleIcon />
           Help

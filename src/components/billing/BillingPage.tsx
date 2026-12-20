@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { useBandStore } from '../../store/bandStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { PageLoader } from '../ui/Loading';
 import practicePortalMark from '../../assets/practice-portal-mark-large.png';
+import { BandPageMenu } from '../phone/BandPageMenu';
+import { CloseButton, PageBar } from '../phone/PageBar';
 
 type Interval = 'month' | 'year';
 
@@ -877,11 +879,19 @@ function Shell({ bandRoute, bandName, bandLogo, title, subtitle, children }: {
   subtitle?: ReactNode;
   children: ReactNode;
 }) {
+  const navigate = useNavigate();
   return (
     <div className="min-h-screen bg-page text-gray-300">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-6">
+      {/* Phones: the band's menu, its name as on the player, and the way back to it. */}
+      <PageBar
+        lead={<BandPageMenu helpTo="/help/plans-and-billing" />}
+        title={bandName ?? 'Practice Portal'}
+        heading={false}
+        trail={<CloseButton label={bandName ? `Back to ${bandName}` : 'Back'} onClick={() => navigate(bandRoute ? `/${bandRoute}` : '/')} />}
+      />
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-2 pb-10 md:pt-12 sm:pb-12 space-y-6">
         <header className="space-y-6 pb-2">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-4 max-md:hidden">
             <Link to={bandRoute ? `/${bandRoute}` : '/'} className="-my-2 min-w-0 truncate py-2 text-sm text-gray-400 hover:text-gray-300">
               ← {bandName ?? 'Back'}
             </Link>

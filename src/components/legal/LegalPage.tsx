@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { usePageTitle } from '../../hooks/usePageTitle';
+import { HomeMenu } from '../phone/HomeMenu';
+import { PageBar } from '../phone/PageBar';
 
 /** Shared layout for the /legal pages. */
 export function LegalPage({ title, effective, children }: { title: string; effective?: string; children: ReactNode }) {
@@ -8,14 +10,16 @@ export function LegalPage({ title, effective, children }: { title: string; effec
 
   return (
     <div className="min-h-screen bg-page text-gray-300">
-      <div className="max-w-2xl mx-auto px-6 py-12 space-y-8 leading-relaxed text-[15px]">
-        <header className="space-y-2">
-          <Link to="/" className="text-sm text-gray-500 hover:text-gray-300">← Practice Portal</Link>
-          <h1 className="text-3xl font-bold text-gray-100">{title}</h1>
+      {/* Phones: the main menu has the way home and the other legal pages. */}
+      <PageBar lead={<HomeMenu />} title={title} />
+      <div className="max-w-2xl mx-auto px-6 pt-2 pb-12 md:pt-12 space-y-8 leading-relaxed text-[15px]">
+        <header className={`space-y-2 ${effective ? '' : 'max-md:hidden'}`}>
+          <Link to="/" className="text-sm text-gray-500 hover:text-gray-300 max-md:hidden">← Practice Portal</Link>
+          <h1 className="text-3xl font-bold text-gray-100 max-md:hidden">{title}</h1>
           {effective && <p className="text-sm text-gray-500">Effective {effective}</p>}
         </header>
         {children}
-        <LegalLinks />
+        <LegalLinks className="max-md:hidden" />
       </div>
     </div>
   );

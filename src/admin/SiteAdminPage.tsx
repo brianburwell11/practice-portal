@@ -5,6 +5,8 @@ import { Link } from 'react-router-dom';
 import { ROLES } from '../config/capabilities';
 import { NotFound } from '../components/NotFound';
 import { Avatar } from '../components/account/AccountMenu';
+import { HomeMenu } from '../components/phone/HomeMenu';
+import { PageBar } from '../components/phone/PageBar';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useSessionStore } from '../store/sessionStore';
 import { toast } from '../store/dialogStore';
@@ -160,8 +162,9 @@ function Dashboard() {
 
   return (
     <div className="min-h-screen bg-page text-gray-300">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-10">
-        <header className="space-y-3">
+      <PageBar lead={<HomeMenu />} title="Site admin" />
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-8 md:pt-8 space-y-10">
+        <header className="space-y-3 max-md:hidden">
           <Link to="/" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-300">
             <img src={practicePortalMark} alt="" className="h-5 w-auto" />
             Practice Portal
