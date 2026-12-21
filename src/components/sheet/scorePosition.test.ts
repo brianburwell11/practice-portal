@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { currentMeasureIndex } from '../../audio/tempoUtils';
 import type { UnfoldedStep } from '../../audio/unfoldRepeats';
-import { beatAtX, beatLoop, beatPointAt, beatStart, firstPlayedIndex, PAST_END, playedNear, scorePositionAt, writtenOf } from './scorePosition';
+import { beatLoop, beatPointAt, beatStart, firstPlayedIndex, PAST_END, playedNear, measureLoop, scorePositionAt, writtenOf } from './scorePosition';
 
 const step = (srcIndex: number): UnfoldedStep => ({ srcIndex, pass: 1 });
 
@@ -149,9 +149,13 @@ describe('beat loops', () => {
     expect(beatLoop({ played: 2, beat: 3 }, { played: 3, beat: 0 }, bt, 100)).toEqual({ a: 11, b: 16 });
     expect(beatLoop({ played: 2, beat: 3 }, { played: 3, beat: 0 }, bt, 14)).toEqual({ a: 11, b: 14 });
   });
-  it('finds the beat under x and at a time', () => {
-    expect(beatAtX(5, [2, 4, null, 8])).toBe(1);
-    expect(beatAtX(1, [2, 4, 6, 8])).toBe(0);
+  it('loops whole measures, from the earlier start through the later end', () => {
+    expect(measureLoop(0, 1, bt, 100)).toEqual({ a: 0, b: 8 });
+    expect(measureLoop(1, 0, bt, 100)).toEqual({ a: 0, b: 8 });
+    expect(measureLoop(1, 1, bt, 100)).toEqual({ a: 4, b: 8 });
+    expect(measureLoop(0, 1, [], 100)).toBeNull();
+  });
+  it('finds the beat at a time', () => {
     expect(beatPointAt(6.5, bt)).toEqual({ played: 1, beat: 2 });
     expect(beatStart({ played: 2, beat: 9 }, bt)).toBe(11);
   });

@@ -71,8 +71,6 @@ interface Props {
   transpose?: number;
   /** The A/B loop's measures, shaded gold. */
   loopSpans?: readonly LoopSpan[];
-  /** Where a written measure's `beats` even parts start, in scroll-host content px (null where unknown). */
-  onBeatXs?: (beatXs: ((written: number, beats: number) => (number | null)[]) | null) => void;
 }
 
 interface Layout {
@@ -111,7 +109,6 @@ export function EngravedStripRenderer({
   onPanel,
   onParts,
   onUnfoldedOrder,
-  onBeatXs,
   visiblePartIds,
   repeatAfterDcDs = false,
   transpose = 0,
@@ -133,9 +130,9 @@ export function EngravedStripRenderer({
   useLayoutEffect(() => { transposeRef.current = transpose; });
 
   // Keep the latest callbacks without re-running effects when they change.
-  const cb = useRef({ onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder, onBeatXs });
+  const cb = useRef({ onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder });
   useLayoutEffect(() => {
-    cb.current = { onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder, onBeatXs };
+    cb.current = { onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder };
   });
 
   useLayoutEffect(() => {
@@ -249,7 +246,6 @@ export function EngravedStripRenderer({
     xs.push(leadingPadPx + prev * scale);
 
     cb.current.onMeasureXs?.(xs);
-    cb.current.onBeatXs?.((w, n) => engine.beatXs(w, n).map((x) => (x == null ? null : leadingPadPx + x * scale)));
 
     const heightPx = Math.ceil((bounds.bottom - bounds.top) * scale);
     cb.current.onPanel?.(heightPx > 0 ? makePanel(engine, scale, dpr, bounds.top, page.height, heightPx, leadingPadPx, rects[0]?.x ?? 0) : null);

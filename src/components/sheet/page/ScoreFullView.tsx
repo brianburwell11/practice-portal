@@ -49,7 +49,10 @@ const isTouchScreen = () => typeof window !== 'undefined' && window.matchMedia('
  * still work while it's open; Escape closes it.
  */
 export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPartIdsChange, transpose, onTransposeChange, onParts, repeatAfterDcDs, onClose }: Props) {
-  const [layout, setLayout] = useState<PageLayoutMode>('page');
+  // Desktop opens on two pages; phones and tablets on pages (their menu has no two-page layout).
+  const [layout, setLayout] = useState<PageLayoutMode>(() => (
+    isTouchScreen() || !window.matchMedia('(min-width: 768px)').matches ? 'page' : 'two-up'
+  ));
   const [touch] = useState(isTouchScreen);
   const zoom = useSheetMusicStore((s) => s.pageZoom);
   const setZoom = useSheetMusicStore((s) => s.setPageZoom);
