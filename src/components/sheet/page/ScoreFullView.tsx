@@ -34,6 +34,7 @@ const LAYOUTS: { value: PageLayoutMode; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'page', label: 'Pages' },
   { value: 'fit-width', label: 'Fit to width' },
+  { value: 'two-up', label: 'Two pages' },
 ];
 
 const isTouchScreen = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
