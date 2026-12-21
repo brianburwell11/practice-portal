@@ -32,6 +32,7 @@ import { useSessionStore } from './store/sessionStore';
 import { copyItemGuestLink } from './utils/guestLink';
 import { confirmDiscard } from './store/dialogStore';
 import { useMarkerEditorStore } from './store/markerEditorStore';
+import { useBackGuard } from './hooks/useBackGuard';
 import { useLyricsEditorStore } from './store/lyricsEditorStore';
 import { usePanelMinimizeStore } from './store/panelMinimizeStore';
 import { useLyricsStore } from './store/lyricsStore';
@@ -90,6 +91,8 @@ export default function App() {
   const openChordsEditor = useChordsEditorStore((s) => s.open);
   const chordsEditorOpen = useChordsEditorStore((s) => s.isOpen);
   const editorChords = useChordsEditorStore((s) => s.chords);
+  const lyricsEditorDirty = useLyricsEditorStore((s) => s.isOpen && s.dirty);
+  const chordsEditorDirty = useChordsEditorStore((s) => s.isOpen && s.dirty);
   // The on-page editors hide the pickers, the ribbon and most transport
   // buttons so a stray tap can't switch songs mid-session.
   // The Sheet Music Editor: 'start' is its on-page start screen (a song with
@@ -137,6 +140,17 @@ export default function App() {
     }
     return true;
   };
+  // Going back (the browser's button, a phone's swipe) asks before unsaved
+  // editor changes are thrown away, then closes the editor on the way out.
+  useBackGuard(
+    (markerEditorOpen && markerEditorDirty) || lyricsEditorDirty || chordsEditorDirty,
+    () => confirmDiscard(lyricsEditorDirty ? LYRICS_UNSAVED : chordsEditorDirty ? CHORDS_UNSAVED : TAPMAP_UNSAVED),
+    () => {
+      closeLyricsEditor();
+      closeMarkerEditor();
+      useChordsEditorStore.getState().close();
+    },
+  );
   // Phones and desktop lay the header out differently (one picker each,
   // so their effects don't run twice).
   const isDesktop = useMediaQuery('(min-width: 768px)');
