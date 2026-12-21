@@ -123,9 +123,11 @@ export default function TimingAndLyrics() {
 
       <HelpSection title="Lining up videos">
         <p>
-          If a song has YouTube videos (added in <Ui>Edit song</Ui>), Owners, Managers and Editors see a <Ui>Sync</Ui>{' '}
-          button on each video. Click it and the video stops following the song, so you can put both at the same
-          moment, like the first downbeat: the video with its own controls, the song with the waveform. Then click{' '}
+          If a song has a YouTube video (added in <Ui>Edit song</Ui>), Owners, Managers and Editors see a <Ui>Sync</Ui>{' '}
+          button on it. Click it and the video stops following the song, so you can put both at the same
+          moment, like the first downbeat: the video with its own controls, the song with the waveform. If the video
+          was synced before, it opens paused where that sync puts it, so you only need to nudge it. <Key>,</Key> and{' '}
+          <Key>.</Key> step the video back or ahead a frame. Then click{' '}
           <Ui>Set sync</Ui>. From then on the video keeps time with the song.
         </p>
       </HelpSection>

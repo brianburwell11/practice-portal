@@ -172,8 +172,9 @@ export default function PracticingASong() {
             iReal Pro has no name for is simplified, and the panel lists them. <Key>Esc</Key> closes it.
           </li>
           <li>
-            Some songs have YouTube videos. They play in a small window that stays in sync with the song, and start
-            muted. Drag the window wherever you like.
+            Some songs have a YouTube video. It plays in a small window that stays in sync with the song, and starts
+            muted. Drag the window by its top bar wherever you like, and drag any corner to resize it. It keeps that
+            size for every song.
           </li>
         </Bullets>
       </HelpSection>

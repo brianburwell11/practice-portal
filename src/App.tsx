@@ -19,7 +19,7 @@ import { PhoneSongs } from './components/phone/PhoneSongs';
 import { PhoneSpeed } from './components/phone/PhoneSpeed';
 import { NoSongState } from './components/song-select/NoSongState';
 import { MinimizedRibbon } from './components/MinimizedRibbon';
-import { YouTubeMiniPlayerStack } from './components/youtube/YouTubeMiniPlayerStack';
+import { SongVideo } from './components/youtube/SongVideo';
 import { MarkerEditorModal } from './components/marker-editor/MarkerEditorModal';
 import { LyricsEditorModal } from './components/lyrics-editor/LyricsEditorModal';
 import { ChordsEditorModal } from './components/chords-editor/ChordsEditorModal';
@@ -539,7 +539,7 @@ export default function App() {
         </Suspense>
       )}
       {selectedSong?.videos && selectedSong.videos.length > 0 && (
-        <YouTubeMiniPlayerStack
+        <SongVideo
           videos={selectedSong.videos}
           admin={canEditContent}
           bandId={currentBand?.id}

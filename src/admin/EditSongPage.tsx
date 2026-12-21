@@ -925,9 +925,9 @@ export default function EditSongPage() {
         {/* Videos */}
         <section className="space-y-4 border-t border-gray-700 pt-6">
           <div>
-            <h2 className="text-xl font-semibold">Videos</h2>
+            <h2 className="text-xl font-semibold">Video</h2>
             <p className="text-sm text-gray-400">
-              YouTube videos that play in sync with the song. Up to 4 per song.
+              A YouTube video that plays in sync with the song.
             </p>
           </div>
 
@@ -982,7 +982,11 @@ export default function EditSongPage() {
             </div>
           ))}
 
-          {(config.videos?.length ?? 0) < 4 ? (
+          {(config.videos?.length ?? 0) > 1 && (
+            <div className="text-xs text-amber-400">Only the first video plays. Remove the others to keep just one.</div>
+          )}
+
+          {(config.videos?.length ?? 0) === 0 && (
             <div className="flex items-center gap-3 bg-gray-800 rounded-lg p-4">
               <input
                 type="url"
@@ -1000,8 +1004,6 @@ export default function EditSongPage() {
                 {addingVideo ? 'Adding…' : 'Add'}
               </button>
             </div>
-          ) : (
-            <div className="text-xs text-gray-500">Maximum of 4 videos per song.</div>
           )}
         </section>
 
