@@ -19,7 +19,7 @@ import { SongWaveform } from '../transport/SongWaveform';
 import { DOCK_BUTTON, LoopButton, PlayPauseButton } from '../transport/TransportButtons';
 import { BookmarkIcon, DotsIcon, MetronomeIcon, MixerIcon, NextIcon, NotesIcon, PreviousIcon } from './icons';
 import { Dock, SongTime } from './Dock';
-import { JumpSheet } from './JumpSheet';
+import { JumpSheet, type JumpTab } from './JumpSheet';
 import { MenuSheet } from './MenuSheet';
 
 const on = 'bg-blue-500 text-on-accent';
@@ -45,6 +45,8 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs }: {
   const tempoRatio = useTransportStore((s) => s.tempoRatio);
   const { prevSong, nextSong, goPrev, goNext } = useSongStepper();
   const jumpOpen = usePhonePanelStore((s) => s.open.jump);
+  // The jump sheet opens on the tab used last: sections, or your passages.
+  const [jumpTab, setJumpTab] = useState<JumpTab>('jump');
   const { show, hide } = usePhonePanelStore.getState();
   // Opened from here, so it goes with the dock.
   useEffect(() => () => usePhonePanelStore.getState().hide('jump'), []);
@@ -55,7 +57,7 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs }: {
       <div data-tour="waveform" className="[@media(max-height:480px)]:hidden"><SongWaveform {...arrival} /></div>
       <TitleRow songMenu={songMenu} onSongs={onSongs} />
       <div className="mt-1 flex items-center justify-between">
-        <button type="button" onClick={() => show('jump')} disabled={!song} aria-label="Jump to a spot" aria-haspopup="dialog" data-tour="phone-position" className={`${DOCK_BUTTON} ${off}`}>
+        <button type="button" onClick={() => show('jump')} disabled={!song} aria-label="Jump to a spot, or your passages" aria-haspopup="dialog" data-tour="phone-position" className={`${DOCK_BUTTON} ${off}`}>
           <BookmarkIcon />
         </button>
         <LoopButton size="dock" verb="Tap" />
@@ -84,9 +86,10 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs }: {
       </div>
       {jumpOpen && song && (
         <PhonePanelContext.Provider value="jump">
-          <JumpSheet onClose={() => hide('jump')} />
+          <JumpSheet tab={jumpTab} onTab={setJumpTab} onClose={() => hide('jump')} />
         </PhonePanelContext.Provider>
       )}
+
     </Dock>
   );
 }

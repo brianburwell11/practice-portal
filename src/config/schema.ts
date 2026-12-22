@@ -125,6 +125,38 @@ export const notesDataSchema = z.object({
   notes: z.array(noteSchema),
 });
 
+/** The longest a practice snippet's name may be. */
+export const SNIPPET_LABEL_MAX = 80;
+/** The most practice snippets one person keeps on one song. */
+export const SNIPPETS_MAX = 100;
+
+const snippetFields = {
+  label: z.string().trim().min(1, 'Give it a name').max(SNIPPET_LABEL_MAX),
+  start: z.number().min(0).max(24 * 60 * 60),
+  end: z.number().min(0).max(24 * 60 * 60),
+  /** Speed it's played at, as the Speed slider's ratio (1 = full speed). Null: not set yet. */
+  tempo: z.number().min(0.25).max(1.5).nullable(),
+};
+
+/**
+ * A personal practice snippet: a stretch of a song one person is working on,
+ * and the speed they can play it at. Kept in `user_song_state.state.snippets`.
+ */
+export const snippetSchema = z.object({
+  id: z.string().min(1),
+  ...snippetFields,
+  updatedAt: z.string(),
+});
+
+const endAfterStart = (s: { start?: number; end?: number }) => s.start === undefined || s.end === undefined || s.end > s.start;
+const END_MESSAGE = { message: 'The end has to come after the start', path: ['end'] };
+
+/** What a client sends to add a snippet. */
+export const snippetCreateSchema = z.object(snippetFields).refine(endAfterStart, END_MESSAGE);
+
+/** What a client sends to change one: any of its fields. */
+export const snippetUpdateSchema = z.object(snippetFields).partial().refine(endAfterStart, END_MESSAGE);
+
 export const navLinkConfigSchema = z.object({
   title: z.string().min(1).max(40),
   url: z.string().url(),

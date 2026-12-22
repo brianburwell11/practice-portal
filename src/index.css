@@ -90,6 +90,7 @@
   .animate-drawer-out,
   .animate-backdrop-out { animation: backdrop-out 0.15s ease-in forwards; }
   .animate-menu-in { animation: backdrop-in 0.15s ease-out; }
+  .animate-toast-in { animation: backdrop-in 0.2s ease-out; }
 }
 
 @keyframes deal-banner-in {
@@ -290,6 +291,90 @@
 
 @keyframes pop {
   40% { transform: scale(1.35); }
+}
+
+/* My passages. The star is the feature's one flourish: saving fills it
+   from the center out, overshooting a touch, while the star swells and
+   glows for a moment. Unsaving drains the fill back, quicker and quiet.
+   The fill is its own shape inside the outline (icons.tsx StarIcon), so
+   the outline never moves. */
+.star-fill {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0);
+  transition: transform 0.14s cubic-bezier(0.4, 0, 1, 1);
+}
+.star-fill[data-on='true'] {
+  transform: scale(1);
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* Two copies, so a second save restarts it (the class swaps between them). */
+@keyframes star-glow-a {
+  35% { transform: scale(1.2); filter: drop-shadow(0 0 5px rgb(253 224 71 / 0.7)); }
+}
+@keyframes star-glow-b {
+  35% { transform: scale(1.2); filter: drop-shadow(0 0 5px rgb(253 224 71 / 0.7)); }
+}
+.star-glow-a { animation: star-glow-a 0.55s cubic-bezier(0.16, 1, 0.3, 1); }
+.star-glow-b { animation: star-glow-b 0.55s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* A number that changed (a count, a speed, a loop end) rolls like an
+   odometer, a full line through a window (Roll clips it): the new one from
+   below when it went up, from above when it went down. */
+@keyframes roll-up {
+  from { transform: translateY(100%); }
+}
+@keyframes roll-down {
+  from { transform: translateY(-100%); }
+}
+.roll-up { animation: roll-up 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
+.roll-down { animation: roll-down 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
+/* The old value leaves the other way at the same time, so the spot is never empty. */
+/* Same length and curve as the new value, so the two stay exactly a line apart. */
+@keyframes roll-out-up {
+  to { transform: translateY(-100%); }
+}
+@keyframes roll-out-down {
+  to { transform: translateY(100%); }
+}
+.roll-out-up { animation: roll-out-up 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.roll-out-down { animation: roll-out-down 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+/* A line swapped for another in place (My passages' status): it starts
+   partly there, so the spot never flashes empty between the two. */
+@keyframes swap-in {
+  from { opacity: 0.4; transform: translateY(0.375rem); }
+}
+.animate-swap-in { animation: swap-in 0.26s cubic-bezier(0.16, 1, 0.3, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .animate-swap-in { animation: backdrop-in 0.2s ease-out; }
+}
+
+/* Something leaving (an Undo that ran out): it fades, quicker than it came. */
+.fade-away {
+  opacity: 0;
+  transition: opacity 0.18s ease-in;
+}
+
+/* Reduce Motion: nothing grows, swells or rolls. The fill and the numbers
+   crossfade, and the glow stays, still, so a save is still plain to see. */
+@media (prefers-reduced-motion: reduce) {
+  .star-fill,
+  .star-fill[data-on='true'] {
+    transform: none;
+    opacity: 0;
+    transition: opacity 0.18s ease-out;
+  }
+  .star-fill[data-on='true'] { opacity: 1; }
+  .star-glow-a,
+  .star-glow-b { animation: star-glow-still 0.6s ease-out; }
+  .roll-up,
+  .roll-down { animation: backdrop-in 0.2s ease-out; }
+  .roll-out-up,
+  .roll-out-down { animation: backdrop-out 0.2s ease-in forwards; }
+}
+@keyframes star-glow-still {
+  35% { filter: drop-shadow(0 0 5px rgb(253 224 71 / 0.7)); }
 }
 
 /* Control labels (onboarding/ControlLabels.tsx) settle in beside their controls. */

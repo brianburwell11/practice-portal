@@ -69,6 +69,7 @@ import {
 } from './billing/handlers';
 import { deleteMixerTemplate, listMixerTemplates, putMixerTemplate, setDefaultMixerTemplate } from './handlers/mixerTemplates';
 import { createNote, deleteNote, updateNote } from './handlers/notes';
+import { createSnippet, deleteSnippet, listSnippets, updateSnippet } from './handlers/snippets';
 import { deleteSetlist, saveSetlist } from './handlers/setlists';
 import { adminBands, adminCosts, adminUsers, emailUser } from './handlers/siteAdmin';
 import { createStemUploads, getStemJobs, presignStemUpload, queueStemUploads, retryStemJob } from './handlers/stems';
@@ -644,6 +645,49 @@ export const routes: RouteDef[] = [
     method: 'DELETE',
     pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/songs\/(?<songId>[^/]+)\/notes\/(?<noteId>[^/]+)$/,
     handler: deleteNote,
+    errorStatus: 400,
+    errorMessage: 'Invalid request',
+  },
+  // Practice snippets: personal, so any signed-in member keeps their own
+  // (handlers/snippets.ts checks they're in the band). Postgres only.
+  {
+    name: 'snippet.list',
+    access: 'signedIn',
+    method: 'GET',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/songs\/(?<songId>[^/]+)\/snippets$/,
+    handler: listSnippets,
+    errorStatus: 500,
+    errorMessage: 'Couldn’t load your snippets',
+  },
+  {
+    name: 'snippet.create',
+    writes: 'self',
+    access: 'signedIn',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/songs\/(?<songId>[^/]+)\/snippets$/,
+    body: 'json',
+    handler: createSnippet,
+    errorStatus: 400,
+    errorMessage: 'Invalid request',
+  },
+  {
+    name: 'snippet.update',
+    writes: 'self',
+    access: 'signedIn',
+    method: 'PUT',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/songs\/(?<songId>[^/]+)\/snippets\/(?<snippetId>[^/]+)$/,
+    body: 'json',
+    handler: updateSnippet,
+    errorStatus: 400,
+    errorMessage: 'Invalid request',
+  },
+  {
+    name: 'snippet.delete',
+    writes: 'self',
+    access: 'signedIn',
+    method: 'DELETE',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/songs\/(?<songId>[^/]+)\/snippets\/(?<snippetId>[^/]+)$/,
+    handler: deleteSnippet,
     errorStatus: 400,
     errorMessage: 'Invalid request',
   },

@@ -11,6 +11,8 @@ import { collectionLabel } from '../../utils/collections';
 import { useLyricsStore } from '../../store/lyricsStore';
 import { useChordsStore } from '../../store/chordsStore';
 import { useNotesStore } from '../../store/notesStore';
+import { useSessionStore } from '../../store/sessionStore';
+import { useSnippetsStore } from '../../store/snippetsStore';
 import { toast } from '../../store/dialogStore';
 import type { SongManifestEntry, SetlistConfig } from '../../audio/types';
 import { warmSongScore } from '../sheet/scoreFiles';
@@ -53,6 +55,7 @@ export function useSongLoader() {
     useLyricsStore.getState().clear();
     useChordsStore.getState().clear();
     useNotesStore.getState().clear();
+    useSnippetsStore.getState().clear();
 
     try {
       const bandId = currentBand?.id;
@@ -71,6 +74,8 @@ export function useSongLoader() {
       const lyricsData = fetchJson('lyrics.json');
       const chordsData = fetchJson('chords.json');
       const notesData = fetchJson('notes.json');
+      // Your own practice snippets: only for someone signed in; the server checks they're in the band.
+      if (bandId && useSessionStore.getState().user) void useSnippetsStore.getState().load(bandId, entry.id);
       warmSongScore(bandId, config);
 
       const audioBase = entry.audioBasePath ?? r2Url(`${bandId}/songs/${entry.id}`);

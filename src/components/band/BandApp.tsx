@@ -7,6 +7,7 @@ import { useSetlistStore } from '../../store/setlistStore';
 import { useLyricsStore } from '../../store/lyricsStore';
 import { useChordsStore } from '../../store/chordsStore';
 import { useNotesStore } from '../../store/notesStore';
+import { useSnippetsStore } from '../../store/snippetsStore';
 import { useMarkerEditorStore } from '../../store/markerEditorStore';
 import { useLyricsEditorStore } from '../../store/lyricsEditorStore';
 import { useChordsEditorStore } from '../../store/chordsEditorStore';
@@ -74,6 +75,7 @@ function resetBandState() {
   useLyricsStore.getState().clear();
   useChordsStore.getState().clear();
   useNotesStore.getState().clear();
+  useSnippetsStore.getState().clear();
   useMarkerEditorStore.getState().close();
   useLyricsEditorStore.getState().close();
   useChordsEditorStore.getState().close();

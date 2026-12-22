@@ -1,16 +1,33 @@
 import { useState } from 'react';
 import { measureBeatAt, measureBeatToTime } from '../../audio/tempoUtils';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
+import { useSnippetsStore } from '../../store/snippetsStore';
 import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
 import { formatTime } from '../../utils/formatTime';
 import { formatTimeInput, parseTimeDigits } from '../../utils/timeInput';
+import { SnippetList } from '../transport/PracticeSnippets';
 import { Sheet } from './Sheet';
 
 const revealCurrent = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'center' });
 
-/** Everywhere in the song to go: a time, a measure, or one of its sections. The music keeps going. */
-export function JumpSheet({ onClose }: { onClose: () => void }) {
+export type JumpTab = 'jump' | 'passages';
+
+/**
+ * Everywhere in the song to go: a time, a measure, or one of its sections.
+ * The music keeps going. For someone signed in, a second tab holds their
+ * passages, with the star that saves the loop as one. `tab` and `onTab`
+ * let the dock remember which tab was used last.
+ */
+export function JumpSheet({ onClose, tab = 'jump', onTab }: { onClose: () => void; tab?: JumpTab; onTab?: (tab: JumpTab) => void }) {
+  const hasPassages = useSnippetsStore((s) => s.loaded);
+  const passageCount = useSnippetsStore((s) => s.snippets.length);
+  const [chosen, setChosen] = useState<JumpTab>(tab);
+  const showing: JumpTab = hasPassages ? chosen : 'jump';
+  const choose = (t: JumpTab) => {
+    setChosen(t);
+    onTab?.(t);
+  };
   const engine = useAudioEngine();
   const tapMap = useSongStore((s) => s.selectedSong?.tapMap) ?? [];
   const duration = useTransportStore((s) => s.duration);
@@ -29,8 +46,27 @@ export function JumpSheet({ onClose }: { onClose: () => void }) {
         return (
           <>
             <div className="sticky top-0 z-10 shrink-0 bg-gray-900 pb-3">
-              <h2 className="px-1 pb-3 pt-1 text-xl font-bold">Jump to</h2>
-              <div className="flex gap-2">
+              {hasPassages ? (
+                <div role="tablist" aria-label="Jump to, or your passages" className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-gray-800 p-1">
+                  {([['jump', 'Jump to'], ['passages', 'My passages']] as const).map(([t, name]) => (
+                    <button
+                      key={t}
+                      type="button"
+                      role="tab"
+                      aria-selected={showing === t}
+                      onClick={() => choose(t)}
+                      className={`min-h-11 rounded-lg text-[15px] font-semibold transition-colors ${showing === t ? 'bg-gray-600 text-gray-50' : 'text-gray-400 active:text-gray-200'}`}
+                    >
+                      {name}
+                      {t === 'passages' && passageCount > 0 && <span className="font-normal text-gray-300 tabular-nums"> ({passageCount})</span>}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <h2 className="px-1 pb-3 pt-1 text-xl font-bold">Jump to</h2>
+              )}
+              {showing === 'jump' && (
+              <div key="jump" className={`flex gap-2 ${hasPassages ? 'animate-fade-in' : ''}`}>
                 <JumpField
                   label="Time"
                   now={now}
@@ -52,9 +88,15 @@ export function JumpSheet({ onClose }: { onClose: () => void }) {
                   />
                 )}
               </div>
+              )}
             </div>
-            {sections.length > 0 && (
-              <div className="flex flex-col gap-1">
+            {showing === 'passages' && (
+              <div key="passages" className="animate-fade-in">
+                <SnippetList phone onPlay={close} />
+              </div>
+            )}
+            {showing === 'jump' && sections.length > 0 && (
+              <div className={`flex flex-col gap-1 ${hasPassages ? 'animate-fade-in' : ''}`}>
                 {sections.map((s, i) => {
                   const on = i === current;
                   return (
