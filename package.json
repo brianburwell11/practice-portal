@@ -26,6 +26,7 @@
     "build:server": "esbuild server/main.ts --bundle --platform=node --target=node22 --format=esm --packages=external --outfile=dist-server/server.js",
     "start": "node dist-server/server.js",
     "smoke:server": "tsx scripts/server-smoke.ts",
+    "deploy": "tsx scripts/deploy.ts",
     "build:smoke": "esbuild scripts/mscz-smoke.ts --bundle --platform=node --target=node22 --format=esm --packages=external --outfile=dist-server/mscz-smoke.js",
     "smoke:als": "tsx scripts/als-smoke.ts"
   },

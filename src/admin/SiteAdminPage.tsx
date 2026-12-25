@@ -13,6 +13,9 @@ import { toast } from '../store/dialogStore';
 import practicePortalMark from '../assets/practice-portal-mark-large.png';
 import { compareTitles } from '../utils/titleSort';
 import { fuzzySearch } from '../utils/fuzzySearch';
+import { VersionSection } from './VersionSection';
+import { When } from './When';
+import { getJson } from './adminFetch';
 
 interface AdminBand {
   id: string;
@@ -94,25 +97,6 @@ function formatBytes(bytes: number | null): string {
   return `${n < 10 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
 }
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-
-/** "3 days ago", with the exact time on hover. */
-function When({ at }: { at: string | null }) {
-  // The page's "now", read once: times don't tick while you look.
-  const [now] = useState(() => Date.now());
-  if (!at) return <span className="text-gray-600">Never</span>;
-  const ms = new Date(at).getTime() - now;
-  const steps: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536e6], ['month', 2592e6], ['day', 864e5], ['hour', 36e5], ['minute', 6e4]];
-  const [unit, size] = steps.find(([, s]) => Math.abs(ms) >= s) ?? ['minute', 6e4];
-  return <span title={new Date(at).toLocaleString()}>{relative.format(Math.round(ms / size), unit)}</span>;
-}
-
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(path);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
-  return data as T;
-}
 
 /**
  * `/admin`: the site admin dashboard. Anyone who isn't in ADMIN_EMAILS gets
@@ -172,6 +156,7 @@ function Dashboard() {
           <h1 className="text-3xl font-bold text-gray-100">Site admin</h1>
         </header>
         {error && <p className="rounded border border-red-700 bg-red-900/30 px-3 py-2 text-sm text-red-300">{error}</p>}
+        <VersionSection />
         <CostsSection costs={costs} />
         <BandsSection
           bands={bands}

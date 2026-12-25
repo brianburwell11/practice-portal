@@ -23,6 +23,7 @@ import { ADMIN_FROM, emailEnabled, escapeHtml, htmlEmail, isBlocked, sendEmail }
 import { HttpError, json } from '../http';
 import { r2StorageBytes } from '../r2';
 import type { CoreRequest, CoreResponse } from '../types';
+import { serverVersion } from '../version';
 import { setStorageByLegacyIds } from '../billing/entitlements';
 import { billingByBand } from '../billing/lifecycle';
 
@@ -100,6 +101,11 @@ function measuredBands(fresh: boolean) {
 
 export async function adminBands(req: CoreRequest): Promise<CoreResponse> {
   return json({ bands: await measuredBands(req.query.get('fresh') === '1') });
+}
+
+/** Which build is running and when it was deployed (version.ts). */
+export async function adminVersion(): Promise<CoreResponse> {
+  return json(serverVersion());
 }
 
 export async function adminCosts(req: CoreRequest): Promise<CoreResponse> {

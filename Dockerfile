@@ -116,6 +116,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm pkg delete scripts.prepare && npm ci
 COPY . .
+# The commit, for the app bundle to know its own build (the site admin page
+# compares it with the server's). Passed by `npm run deploy`; after npm ci so a
+# new commit keeps the dependency layer cached.
+ARG GIT_COMMIT=""
+ENV VITE_GIT_COMMIT=${GIT_COMMIT}
 # build:smoke bundles scripts/mscz-smoke.ts next to the server, so the runtime
 # image can prove its media toolchain with plain `node` — no tsx, no sources.
 RUN npm run build && npm run build:server && npm run build:smoke
@@ -203,6 +208,12 @@ COPY --from=web /app/dist-server ./dist-server
 #   docker run --rm -v "$PWD/docs/public/xml-sample:/fixtures:ro" \
 #     -e FIXTURES_DIR=/fixtures practice-portal node dist-server/mscz-smoke.js
 ENV PORT=8080 NODE_ENV=production
+# Which build this is, for the site admin dashboard (server/core/version.ts).
+# `npm run deploy` (scripts/deploy.ts) passes them; a plain `fly deploy` leaves
+# them empty. Last, so they don't invalidate the layers above.
+ARG GIT_COMMIT="" GIT_SUBJECT="" GIT_DIRTY="" FLY_RELEASE="" BUILT_AT=""
+ENV GIT_COMMIT="${GIT_COMMIT}" GIT_SUBJECT="${GIT_SUBJECT}" GIT_DIRTY="${GIT_DIRTY}" \
+    FLY_RELEASE="${FLY_RELEASE}" BUILT_AT="${BUILT_AT}"
 EXPOSE 8080
 # App files stay root-owned and read-only to the process; it only writes to
 # $HOME, $XDG_RUNTIME_DIR and os.tmpdir().

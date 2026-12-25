@@ -71,7 +71,7 @@ import { deleteMixerTemplate, listMixerTemplates, putMixerTemplate, setDefaultMi
 import { createNote, deleteNote, updateNote } from './handlers/notes';
 import { createSnippet, deleteSnippet, listSnippets, updateSnippet } from './handlers/snippets';
 import { deleteSetlist, saveSetlist } from './handlers/setlists';
-import { adminBands, adminCosts, adminUsers, emailUser } from './handlers/siteAdmin';
+import { adminBands, adminCosts, adminUsers, adminVersion, emailUser } from './handlers/siteAdmin';
 import { createStemUploads, getStemJobs, presignStemUpload, queueStemUploads, retryStemJob } from './handlers/stems';
 import {
   deleteSong,
@@ -509,6 +509,13 @@ export const routes: RouteDef[] = [
     maxBodyBytes: 1024,
     handler: setCompHours,
     errorMessage: 'Couldn’t change the comp’s hours',
+  },
+  {
+    name: 'admin.version',
+    access: 'platformAdmin',
+    method: 'GET',
+    pattern: /^\/api\/admin\/version$/,
+    handler: adminVersion,
   },
   {
     name: 'admin.costs',
