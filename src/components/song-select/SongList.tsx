@@ -76,12 +76,12 @@ export function useSongLoader() {
       const notesData = fetchJson('notes.json');
       // Your own practice snippets: only for someone signed in; the server checks they're in the band.
       if (bandId && useSessionStore.getState().user) void useSnippetsStore.getState().load(bandId, entry.id);
-      warmSongScore(bandId, config);
-
       const audioBase = entry.audioBasePath ?? r2Url(`${bandId}/songs/${entry.id}`);
-      await engine.loadSong(config, audioBase, (loaded, total) => {
+      const audioLoaded = engine.loadSong(config, audioBase, (loaded, total) => {
         setLoadProgress(loaded, total);
       });
+      warmSongScore(bandId, config, audioLoaded);
+      await audioLoaded;
 
       setSelectedSong(config);
 

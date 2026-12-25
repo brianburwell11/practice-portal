@@ -55,7 +55,7 @@ function isRenderedMsczEntry(name: string): boolean {
  * With `modified`, MuseScore's `$M` (file date) macro in the style's headers
  * and footers is filled in, which muse-encore can't do without file info.
  */
-function sanitizeMscz(bytes: Uint8Array, modified?: string): Uint8Array {
+function sanitizeMscz(bytes: Uint8Array, modified?: string): { bytes: Uint8Array; text: string } {
   if (!isZip(bytes)) throw new UnsafeArchiveError('Not a MuseScore (.mscz) file');
   const entries = extractEntries(bytes, isRenderedMsczEntry, MSCZ_MAX_TOTAL_BYTES);
   if (![...entries.keys()].some((n) => /\.mscx$/i.test(n))) {
@@ -69,7 +69,9 @@ function sanitizeMscz(bytes: Uint8Array, modified?: string): Uint8Array {
     );
     entries.set('score_style.mss', new TextEncoder().encode(text));
   }
-  return zipSync(Object.fromEntries(entries), { level: 0 });
+  const decoder = new TextDecoder();
+  const text = [...entries].filter(([n]) => !n.includes('/')).map(([, b]) => decoder.decode(b)).join('\n');
+  return { bytes: zipSync(Object.fromEntries(entries), { level: 0 }), text };
 }
 
 type MuseEncore = typeof import('muse-encore');
@@ -162,19 +164,101 @@ const UNITS_PER_INCH = 1200;
 /** MuseScore's interval table index of a perfect octave. */
 const PERFECT_OCTAVE = 25;
 
-/** What `loadScore` or `importScore` reads, already checked and unzipped. */
-type ScoreInput =
-  | { kind: 'mscz'; bytes: Uint8Array }
-  | { kind: 'musicxml'; bytes: Uint8Array };
+/**
+ * What `loadScore` or `importScore` reads, already checked and unzipped,
+ * with the fonts it needs.
+ */
+interface ScoreInput {
+  kind: 'mscz' | 'musicxml';
+  bytes: Uint8Array;
+  fonts: string[];
+}
 
-function toInput(source: ScoreSource): ScoreInput {
-  return source.kind === 'mscz'
-    ? { kind: 'mscz', bytes: sanitizeMscz(source.bytes, source.modified) }
-    : { kind: 'musicxml', bytes: new TextEncoder().encode(source.xml) };
+function toInput(me: MuseEncore, source: ScoreSource): ScoreInput {
+  if (source.kind === 'mscz') {
+    const { bytes, text } = sanitizeMscz(source.bytes, source.modified);
+    return { kind: 'mscz', bytes, fonts: scoreFonts(me, text) };
+  }
+  return { kind: 'musicxml', bytes: new TextEncoder().encode(source.xml), fonts: scoreFonts(me, source.xml) };
+}
+
+/**
+ * The fonts loaded with the engine: MuseScore's defaults (Edwin for text,
+ * Leland for music), which most scores use and nothing else, and Bravura,
+ * which fills in the symbols Leland lacks (measured once, when Leland is
+ * first used). Any other font is loaded for the score that needs it.
+ */
+const CORE_FONTS = ['Edwin', 'Leland', 'Leland Text', 'Bravura'];
+
+/**
+ * The fonts a score names (its style and text), plus those MuseScore uses by
+ * default for what it has: tablature, fret diagrams, figured bass. Only a
+ * first guess: a font it still asks for is caught after layout
+ * (`takeMissingEngravingFonts`) and the score laid out again, so a miss
+ * here only costs time, never the look.
+ */
+/**
+ * Whether `text` names the font: as a whole value, such as a style's
+ * `<musicalSymbolFont>Petaluma</musicalSymbolFont>`, a text's
+ * `<font face="FreeSerif"/>` or MusicXML's `font-family="Edwin, serif"`.
+ */
+function fontNamed(text: string, name: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`[>"',]\\s*${escaped}\\s*[<"',]`, 'i').test(text);
+}
+
+function scoreFonts(me: MuseEncore, text: string): string[] {
+  // MuseScore's style names the fonts of figured bass, fret diagrams and
+  // tablature whether or not the score has any; those are checked below.
+  const named = text.replace(/<(figuredBass|fretDiagram\w*|tabFretNumber)Font(Face|Family)>[^<]*</g, '<');
+  const fonts = new Set(me.engravingFontNames().filter((name) => fontNamed(named, name)));
+  if (/group="tablature"|<sign>TAB<\/sign>/.test(text)) ['MScoreTabulature', 'FreeSans', 'FreeSerif'].forEach((f) => fonts.add(f));
+  if (/<FretDiagram|<frame[\s>]/.test(text)) fonts.add('FreeSans');
+  if (/<FiguredBass|<figured-bass/.test(text)) fonts.add('MScoreBC');
+  // Leland Text has the tempo, dynamic and accidental symbols; for the rest
+  // (segno, coda, pedal marks...) text falls back to Bravura Text.
+  if ([...text.matchAll(/<sym>([^<]*)<\/sym>/g)].some((m) => !/^(met|dynamic|accidental)/.test(m[1]))
+    || /<segno[\s/>]|<coda[\s/>]/.test(text)) fonts.add('Bravura Text');
+  // Scores from before MuseScore 4 keep their old default style and fonts.
+  const version = /<museScore version="(\d+)\./.exec(text);
+  if (version && Number(version[1]) < 4) ['FreeSerif', 'Emmentaler', 'MScore Text'].forEach((f) => fonts.add(f));
+  CORE_FONTS.forEach((f) => fonts.delete(f));
+  return [...fonts];
 }
 
 function readScore(me: MuseEncore, input: ScoreInput): MasterScore | Promise<MasterScore> {
   return input.kind === 'mscz' ? me.loadScore(input.bytes) : me.importScore(input.bytes, 'score.musicxml');
+}
+
+/**
+ * Reads a score and lays it out (with `layOut`) with every font it uses.
+ * Fonts it asks for that weren't loaded are loaded and the score read and
+ * laid out again, so it looks as it would with every font loaded.
+ */
+async function readAndLayOut(
+  me: MuseEncore,
+  input: ScoreInput,
+  layOut: (score: MasterScore, sourceHidden: ReadonlySet<number>) => void,
+  timings: EngineTimings,
+): Promise<{ score: MasterScore; sourceHidden: ReadonlySet<number> }> {
+  for (let pass = 0; ; pass++) {
+    me.takeMissingEngravingFonts();
+    const t0 = performance.now();
+    const score = await readScore(me, input);
+    const sourceHidden = takeSourceHidden(score);
+    const t1 = performance.now();
+    layOut(score, sourceHidden);
+    timings.importMs += t1 - t0;
+    timings.layoutMs += performance.now() - t1;
+    const missing = me.takeMissingEngravingFonts();
+    // A font that can't be loaded doesn't hold the score up for good.
+    if (missing.length === 0 || pass >= 2) return { score, sourceHidden };
+    const t2 = performance.now();
+    await me.ensureEngravingFonts(missing);
+    timings.scoreFontsMs += performance.now() - t2;
+    timings.passes++;
+    console.info(`[score] fonts asked for during layout: ${missing.join(', ')}; laying out again`);
+  }
 }
 
 /**
@@ -252,9 +336,16 @@ export interface MeasureRect {
 }
 
 export interface EngineTimings {
+  /** Downloading and starting the engine's code (0 when it was already loaded). */
+  codeMs: number;
+  /** Loading the engine's data files and core fonts (0 when already loaded). */
   fontsMs: number;
+  /** Loading the other fonts this score uses (0 when already loaded). */
+  scoreFontsMs: number;
   importMs: number;
   layoutMs: number;
+  /** Times the score was read and laid out: more than 1 when a font was found missing in layout. */
+  passes: number;
 }
 
 // Every font and data file muse-encore asks for, emitted by Vite as hashed
@@ -265,13 +356,21 @@ const FONT_FILES = import.meta.glob('/vendor/muse-encore/fonts/**/*.{otf,ttf,jso
 }) as Record<string, () => Promise<string>>;
 const FONT_ROOT = '/vendor/muse-encore/fonts/';
 
-let enginePromise: Promise<{ me: MuseEncore; fontsMs: number }> | null = null;
+interface LoadedEngine {
+  me: MuseEncore;
+  codeMs: number;
+  fontsMs: number;
+}
+let enginePromise: Promise<LoadedEngine> | null = null;
+/** Whether a score has been opened with the loaded engine: only the first reports its load times. */
+let engineTimingsReported = false;
 
-/** Loads muse-encore and its fonts once per page load. */
-function loadEngine(): Promise<{ me: MuseEncore; fontsMs: number }> {
+/** Loads muse-encore, its data files and the core fonts once per page load. */
+function loadEngine(): Promise<LoadedEngine> {
   enginePromise ??= (async () => {
-    const me = await import('muse-encore');
     const t0 = performance.now();
+    const me = await import('muse-encore');
+    const t1 = performance.now();
     if (!me.fontsInitialized()) {
       await me.initEngravingFonts(async (path) => {
         const urlOf = FONT_FILES[FONT_ROOT + path];
@@ -279,9 +378,9 @@ function loadEngine(): Promise<{ me: MuseEncore; fontsMs: number }> {
         const res = await fetch(await urlOf());
         if (!res.ok) throw new Error(`Score font ${path} failed to load (${res.status})`);
         return res.arrayBuffer();
-      });
+      }, { fonts: CORE_FONTS });
     }
-    return { me, fontsMs: performance.now() - t0 };
+    return { me, codeMs: t1 - t0, fontsMs: performance.now() - t1 };
   })();
   // Let a failed load (offline, say) be retried next time.
   enginePromise.catch(() => { enginePromise = null; });
@@ -326,16 +425,29 @@ export class ScoreEngine {
 
   /** Opens a score, transposed by `semitones` half steps, and lays it out with the parts its file hides hidden. */
   static async open(source: ScoreSource, layout: ScoreLayout, semitones = 0): Promise<ScoreEngine> {
-    const { me, fontsMs } = await loadEngine();
+    const loaded = await loadEngine();
+    const { me } = loaded;
+    const first = !engineTimingsReported;
+    engineTimingsReported = true;
+    const timings: EngineTimings = {
+      codeMs: first ? loaded.codeMs : 0,
+      fontsMs: first ? loaded.fontsMs : 0,
+      scoreFontsMs: 0,
+      importMs: 0,
+      layoutMs: 0,
+      passes: 1,
+    };
     const t0 = performance.now();
-    const input = toInput(source);
-    const score = await readScore(me, input);
-    const sourceHidden = takeSourceHidden(score);
+    const input = toInput(me, source);
+    timings.importMs += performance.now() - t0;
     const t1 = performance.now();
+    await me.ensureEngravingFonts(input.fonts);
+    timings.scoreFontsMs += performance.now() - t1;
     const n = clampTranspose(semitones);
-    ScoreEngine.layOut(me, score, layout, n, sourceHidden, sourceHidden);
-    const t2 = performance.now();
-    const engine = new ScoreEngine(me, input, score, layout, sourceHidden, { fontsMs, importMs: t1 - t0, layoutMs: t2 - t1 });
+    const { score, sourceHidden } = await readAndLayOut(me, input, (s, hidden) => {
+      ScoreEngine.layOut(me, s, layout, n, hidden, hidden);
+    }, timings);
+    const engine = new ScoreEngine(me, input, score, layout, sourceHidden, timings);
     engine.layoutKey = ScoreEngine.keyOf(layout);
     engine.semitones = n;
     engine.wantedSemitones = n;
@@ -388,14 +500,16 @@ export class ScoreEngine {
     const n = clampTranspose(semitones);
     if (n === this.wantedSemitones) return false;
     this.wantedSemitones = n;
-    const t0 = performance.now();
-    const score = await readScore(this.me, this.input);
+    const timings: EngineTimings = { ...this.timings, scoreFontsMs: 0, importMs: 0, layoutMs: 0, passes: 1 };
+    // Transposing can spell something the fonts loaded so far don't have.
+    const { score } = await readAndLayOut(this.me, this.input, (s) => {
+      if (this.wantedSemitones !== n) return;
+      ScoreEngine.layOut(this.me, s, this.layout, n, this.hidden, this.sourceHidden);
+    }, timings);
     if (this.wantedSemitones !== n) return false;
-    takeSourceHidden(score);
-    ScoreEngine.layOut(this.me, score, this.layout, n, this.hidden, this.sourceHidden);
     this.score = score;
     this.semitones = n;
-    this.timings.layoutMs = performance.now() - t0;
+    this.timings.layoutMs = timings.importMs + timings.layoutMs;
     this.invalidate();
     return true;
   }
@@ -660,6 +774,43 @@ export async function fetchSongScore(files: SongScoreFiles): Promise<{ xml: stri
   const xml = scoreBytesToXml(mxl);
   const source: ScoreSource = mscz ? { kind: 'mscz', bytes: mscz, modified: files.modified } : { kind: 'musicxml', xml };
   return { xml, source };
+}
+
+/** How long the score's files and the engine took to arrive, from when both were asked for. */
+export interface SongScoreLoadTimings {
+  startedAt: number;
+  fetchMs: number;
+  engineMs: number;
+}
+
+/**
+ * Fetches a song's score files (`fetchSongScore`) while the engine (code and
+ * core fonts) loads, timing each.
+ */
+export async function loadSongScore(files: SongScoreFiles): Promise<{ xml: string; source: ScoreSource; load: SongScoreLoadTimings }> {
+  const startedAt = performance.now();
+  let fetchMs = 0;
+  let engineMs = 0;
+  const [score] = await Promise.all([
+    fetchSongScore(files).then((r) => { fetchMs = performance.now() - startedAt; return r; }),
+    preloadScoreEngine().then(() => { engineMs = performance.now() - startedAt; }),
+  ]);
+  return { ...score, load: { startedAt, fetchMs, engineMs } };
+}
+
+/**
+ * Logs where the time went opening a score, from asking for its files to
+ * laid out (drawing is not included), so it can be checked on a phone.
+ */
+export function logScoreTimings(view: string, load: SongScoreLoadTimings, engine: ScoreEngine, source: ScoreSource): void {
+  const t = engine.timings;
+  const ms = (n: number) => `${Math.round(n)}ms`;
+  console.info(
+    `[score] ${view} (${source.kind}) ready in ${ms(performance.now() - load.startedAt)}:`
+    + ` files ${ms(load.fetchMs)}, engine ${ms(load.engineMs)} (code ${ms(t.codeMs)}, core fonts ${ms(t.fontsMs)}),`
+    + ` score fonts ${ms(t.scoreFontsMs)}, read ${ms(t.importMs)}, layout ${ms(t.layoutMs)}`
+    + (t.passes > 1 ? `, ${t.passes} passes` : ''),
+  );
 }
 
 /** MusicXML part ids in instrument order (saved hidden parts use them). */

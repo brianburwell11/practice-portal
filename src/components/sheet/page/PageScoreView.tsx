@@ -9,7 +9,7 @@ import { useLoopSpans } from '../useLoopSpans';
 import { LOOP_SHADE, spanEdges } from '../loopSpans';
 import { scoreCanvasDpr } from '../canvasScale';
 import type { PartInfo } from '../EngravedStripRenderer';
-import { fetchSongScore, preloadScoreEngine, ScoreEngine, scorePartIds, type MeasureRect, type SongScoreFiles } from './museEncoreEngine';
+import { loadSongScore, logScoreTimings, ScoreEngine, scorePartIds, type MeasureRect, type SongScoreFiles } from './museEncoreEngine';
 import { useEngineTransposition } from '../useEngineTransposition';
 import { applyScoreJumps } from '../scoreJumps';
 import { useSongStore } from '../../../store/songStore';
@@ -185,7 +185,7 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
     (async () => {
       try {
         // The score and the engine (code and fonts) download together.
-        const [{ xml, source }] = await Promise.all([fetchSongScore(files), preloadScoreEngine()]);
+        const { xml, source, load } = await loadSongScore(files);
         if (cancelled) return;
         try {
           structureRef.current = parseMusicXML(xml);
@@ -198,6 +198,7 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
         // Already transposed (in the strip): drawn that way from the start.
         const e = await ScoreEngine.open(source, { mode: 'page' }, transposeRef.current);
         if (cancelled) return;
+        logScoreTimings('page view', load, e, source);
         const ids = scorePartIds(xml);
         partIdsRef.current = ids;
         onPartsRef.current?.(e.parts().map((p, i) => ({

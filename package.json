@@ -5,8 +5,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "npm run build:sw && vite --open",
-    "build": "tsx scripts/gen-licenses.ts && tsc -b && npm run build:sw && vite build && npm run build:score-editor",
+    "dev": "npm run vendor:patch && npm run build:sw && vite --open",
+    "build": "npm run vendor:patch && tsx scripts/gen-licenses.ts && tsc -b && npm run build:sw && vite build && npm run build:score-editor",
+    "vendor:patch": "tsx scripts/apply-vendor-patches.ts",
     "build:sw": "esbuild sw/sw.ts --bundle --format=iife --target=es2020 --minify --outfile=public/sw.js --log-level=warning",
     "build:score-editor": "VITE_CONFIG_NATIVE_IGNORE_WARNING=true vite build --config score-editor/vite.config.ts --logLevel warn",
     "lint": "eslint .",

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseMusicXML, unfold, type MusicXMLStructure, type UnfoldedStep } from '../../audio/unfoldRepeats';
 import { scoreCanvasDpr } from './canvasScale';
 import { LOOP_SHADE, spanEdges, type LoopSpan } from './loopSpans';
-import { fetchSongScore, preloadScoreEngine, ScoreEngine, scorePartIds, type SongScoreFiles } from './page/museEncoreEngine';
+import { loadSongScore, logScoreTimings, ScoreEngine, scorePartIds, type SongScoreFiles } from './page/museEncoreEngine';
 import { useEngineTransposition } from './useEngineTransposition';
 
 /** Canvas tiles: the continuous line is far wider than one canvas may be. */
@@ -163,7 +163,7 @@ export function EngravedStripRenderer({
     (async () => {
       try {
         // The score and the engine (code and fonts) download together.
-        const [{ xml, source }] = await Promise.all([fetchSongScore(files), preloadScoreEngine()]);
+        const { xml, source, load } = await loadSongScore(files);
         if (cancelled) return;
         try {
           structureRef.current = parseMusicXML(xml);
@@ -176,6 +176,7 @@ export function EngravedStripRenderer({
         // Already transposed (in full screen): drawn that way from the start.
         const e = await ScoreEngine.open(source, { mode: 'line' }, transposeRef.current);
         if (cancelled) return;
+        logScoreTimings('strip', load, e, source);
         const ids = scorePartIds(xml);
         const parts = e.parts().map((p, i) => ({
           id: ids.length === e.parts().length && ids[i] ? ids[i] : `P${i + 1}`,

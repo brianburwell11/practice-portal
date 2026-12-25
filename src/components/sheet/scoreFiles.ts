@@ -42,19 +42,51 @@ export function songScoreFiles(
 /**
  * Starts a song's score downloading while its audio loads, so the score
  * view doesn't wait for it afterwards: the score files go into the HTTP
- * cache, and on desktop (where the strip shows straight away, unless it's
- * minimized) the sheet music engine and its fonts start loading too. Phones
- * only load the engine when sheet music is opened. Never throws.
+ * cache, and the sheet music engine and its core fonts start loading too.
+ * On desktop (where the strip shows straight away, unless it's minimized)
+ * that's at once. On a phone it waits until the audio has loaded and the
+ * page is idle, so it doesn't slow the song down, and it's skipped on a slow
+ * connection or with Data Saver on, where sheet music loads when opened.
+ * Never throws.
  */
-export function warmSongScore(bandId: string | undefined, song: Parameters<typeof songScoreFiles>[1]): void {
+export function warmSongScore(
+  bandId: string | undefined,
+  song: Parameters<typeof songScoreFiles>[1],
+  audioLoaded?: Promise<unknown>,
+): void {
   const files = songScoreFiles(bandId, song);
   if (!files) return;
   for (const url of [files.mxlUrl, files.msczUrl]) {
     if (url) void fetch(url).catch(() => undefined);
   }
-  const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
-  const minimized = usePanelMinimizeStore.getState().items.some((x) => x.kind === 'panel' && x.id === 'sheet');
-  if (wide && !minimized) {
+  const preload = () => {
     void import('./page/museEncoreEngine').then((m) => m.preloadScoreEngine()).catch(() => undefined);
+  };
+  const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
+  if (wide) {
+    const minimized = usePanelMinimizeStore.getState().items.some((x) => x.kind === 'panel' && x.id === 'sheet');
+    if (!minimized) preload();
+    return;
   }
+  if (slowConnection()) return;
+  void Promise.resolve(audioLoaded)
+    .catch(() => undefined)
+    .then(() => whenIdle(preload));
+}
+
+interface NetworkInformationLike {
+  saveData?: boolean;
+  effectiveType?: string;
+}
+
+/** Data Saver on, or a connection the browser rates 3G or slower. Unknown (Safari) counts as fine. */
+function slowConnection(): boolean {
+  const connection = (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
+  return !!connection && (!!connection.saveData || /(^|-)(2g|3g)$/.test(connection.effectiveType ?? ''));
+}
+
+/** Runs `fn` once the page is idle; Safari has no idle callback, so after a short wait there. */
+function whenIdle(fn: () => void): void {
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(fn, { timeout: 5000 });
+  else window.setTimeout(fn, 1500);
 }
