@@ -16,15 +16,15 @@
  * locks a song yet: with `LOCKED_SONGS=dry-run` the schedule is only
  * computed, for /admin; with `on` the sweep writes it to the band.
  */
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { addMonths } from './comps';
-import { entitlementFor, songCount, type Entitlement } from './entitlements';
-import { paidPeriodsFor, type PaidPeriod } from './paidPeriods';
+import { entitlementsFor, songCount, songCounts, type Entitlement } from './entitlements';
+import { paidPeriodsOf, type PaidPeriod } from './paidPeriods';
 import { billingEnabled } from './stripe';
 import { FREE_TIER, TIERS, USAGE_TIER, type TierId } from './tiers';
-import { audioSeconds, planHours } from './usage';
+import { audioSeconds, audioSecondsOf, planHours } from './usage';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -205,29 +205,43 @@ export function allowanceAndDrop(f: BandFacts): { allowance: Allowance; drop: Dr
 
 type BandRow = typeof schema.band.$inferSelect;
 
-/** When the band's latest comp ended (its end date, or earlier if a site admin ended it), if one has. */
-async function compEndedAt(bandId: string, now: Date): Promise<Date | null> {
+/** When each band's latest comp ended (its end date, or earlier if a site admin ended it), if one has. */
+async function compsEndedAt(bandIds: string[], now: Date): Promise<Map<string, Date>> {
   // Compared here, not in SQL: the production driver won't take a Date inside a raw `sql` fragment.
-  const rows = await db().select({ endsAt: schema.bandComp.endsAt, endedAt: schema.bandComp.endedAt })
-    .from(schema.bandComp).where(eq(schema.bandComp.bandId, bandId));
-  const ends = rows
-    .map((r) => (r.endedAt && r.endedAt.getTime() < r.endsAt.getTime() ? r.endedAt : r.endsAt))
-    .filter((d) => d.getTime() <= now.getTime())
-    .sort((a, b) => b.getTime() - a.getTime());
-  return ends[0] ?? null;
+  const rows = await db().select({ bandId: schema.bandComp.bandId, endsAt: schema.bandComp.endsAt, endedAt: schema.bandComp.endedAt })
+    .from(schema.bandComp).where(inArray(schema.bandComp.bandId, bandIds));
+  const out = new Map<string, Date>();
+  for (const r of rows) {
+    const end = r.endedAt && r.endedAt.getTime() < r.endsAt.getTime() ? r.endedAt : r.endsAt;
+    if (end.getTime() > now.getTime()) continue;
+    const prev = out.get(r.bandId);
+    if (!prev || end > prev) out.set(r.bandId, end);
+  }
+  return out;
+}
+
+/** `factsFor` for each of these bands, reading what it needs for all of them at once. */
+export async function factsForBands(bands: BandRow[], now: Date): Promise<Map<string, BandFacts>> {
+  const ids = bands.map((b) => b.id);
+  if (!ids.length) return new Map();
+  const [ents, subs, paid, ended, seconds, songs] = await Promise.all([
+    entitlementsFor(bands, now.getTime()),
+    db().select().from(schema.bandSubscription).where(inArray(schema.bandSubscription.bandId, ids))
+      .then((rows) => new Map(rows.map((r) => [r.bandId, r]))),
+    paidPeriodsOf(ids, 3),
+    compsEndedAt(ids, now),
+    // Everything the band keeps, locked songs too: locking mustn't make it look within its allowance.
+    audioSecondsOf(ids, { includeLocked: true }),
+    songCounts(ids, { includeLocked: true }),
+  ]);
+  return new Map(bands.map((b) => [b.id, {
+    now, ent: ents.get(b.id)!, sub: subs.get(b.id), paid: paid.get(b.id) ?? [], compEndedAt: ended.get(b.id) ?? null,
+    holdings: { seconds: seconds.get(b.id) ?? 0, songs: songs.get(b.id) ?? 0, bytes: b.storageBytes },
+  }]));
 }
 
 export async function factsFor(band: BandRow, now: Date): Promise<BandFacts> {
-  const [ent, [sub], paid, ended, seconds, songs] = await Promise.all([
-    entitlementFor(band, now.getTime()),
-    db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, band.id)),
-    paidPeriodsFor(band.id, 3),
-    compEndedAt(band.id, now),
-    // Everything the band keeps, locked songs too: locking mustn't make it look within its allowance.
-    audioSeconds(band.id, { includeLocked: true }),
-    songCount(band.id, { includeLocked: true }),
-  ]);
-  return { now, ent, sub, paid, compEndedAt: ended, holdings: { seconds, songs, bytes: band.storageBytes } };
+  return (await factsForBands([band], now)).get(band.id)!;
 }
 
 /** The music a band keeps and how much its plan allows, as Edit band shows it. */
@@ -278,9 +292,10 @@ const live = () => and(isNull(schema.band.deletedAt), sql`${schema.band.legacyId
 export async function scheduledLocks(now = new Date()): Promise<(LockSchedule & { bandId: string; band: string; slug: string })[]> {
   if (lockedSongsMode() === 'off') return [];
   const bands = await db().select().from(schema.band).where(live());
+  const facts = await factsForBands(bands, now);
   const out: (LockSchedule & { bandId: string; band: string; slug: string })[] = [];
   for (const b of bands) {
-    const s = await lockScheduleFor(b, now);
+    const s = scheduleFrom(b, facts.get(b.id)!, now);
     if (s.lockAt) out.push({ ...s, bandId: b.id, band: b.name, slug: b.slug });
   }
   return out.sort((a, b) => a.lockAt!.getTime() - b.lockAt!.getTime());
@@ -303,9 +318,13 @@ export interface BandRefresh {
  * Owner has chosen, clear the picks of one back within its allowance, then
  * lock and unlock songs to match (`applyLocks`).
  */
-export async function refreshLocks(band: BandRow, now = new Date()): Promise<BandRefresh> {
+export async function refreshLocks(
+  band: BandRow,
+  now = new Date(),
+  known: { facts?: BandFacts; hasLockedSongs?: boolean } = {},
+): Promise<BandRefresh> {
   const { applyLocks, clearPicks, fillDefaultPicks } = await import('./picks');
-  const facts = await factsFor(band, now);
+  const facts = known.facts ?? await factsFor(band, now);
   const s = scheduleFrom(band, facts, now);
   const same = s.overSince?.getTime() === band.overSince?.getTime() && s.lockAt?.getTime() === band.lockAt?.getTime()
     && s.graceUsedAt?.getTime() === band.graceUsedAt?.getTime();
@@ -322,7 +341,9 @@ export async function refreshLocks(band: BandRow, now = new Date()): Promise<Ban
       change = 'cleared';
     }
   }
-  const { locked, unlocked } = await applyLocks({ ...band, lockAt: s.lockAt }, facts, now);
+  // Before any lock date there's only unlocking to do, and nothing to unlock in a band with no locked songs.
+  const nothingToDo = known.hasLockedSongs === false && (!s.lockAt || s.lockAt.getTime() > now.getTime());
+  const { locked, unlocked } = nothingToDo ? { locked: 0, unlocked: 0 } : await applyLocks({ ...band, lockAt: s.lockAt }, facts, now);
   if (locked || unlocked) console.log(`[locks] ${band.slug}: ${locked} song(s) locked, ${unlocked} unlocked`);
   const { sendLockNotice } = await import('./lockEmails');
   await sendLockNotice(band, s, locked, now);
@@ -341,9 +362,16 @@ export async function sweepLockSchedules(now = new Date()): Promise<LockSweep> {
   const result: LockSweep = { scheduled: 0, cleared: 0, unchanged: 0, locked: 0, unlocked: 0 };
   if (lockedSongsMode() !== 'on') return result;
   const bands = await db().select().from(schema.band).where(live());
+  // Read for every band at once, not band by band.
+  const [facts, locked] = await Promise.all([
+    factsForBands(bands, now),
+    db().selectDistinct({ bandId: schema.song.bandId }).from(schema.song)
+      .where(and(isNotNull(schema.song.lockedAt), isNull(schema.song.deletedAt)))
+      .then((rows) => new Set(rows.map((r) => r.bandId))),
+  ]);
   for (const b of bands) {
     try {
-      const r = await refreshLocks(b, now);
+      const r = await refreshLocks(b, now, { facts: facts.get(b.id), hasLockedSongs: locked.has(b.id) });
       result[r.change]++;
       result.locked += r.locked;
       result.unlocked += r.unlocked;

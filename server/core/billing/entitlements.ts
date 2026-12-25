@@ -16,7 +16,7 @@
  * Nothing here ever deletes or hides content. Limits stop *adding*: songs,
  * uploads and members. Everything is skipped while BILLING is off.
  */
-import { and, count, eq, gt, isNull, lte, sql } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { can, type BandRef } from '../auth/can';
@@ -25,7 +25,7 @@ import { r2StorageBytes } from '../r2';
 import type { Actor } from '../types';
 import { billingEnabled } from './stripe';
 import { FREE_TIER, TIERS, USAGE_TIER, type TierId } from './tiers';
-import { audioSeconds, planHours, usageStorageLimit } from './usage';
+import { audioSeconds, audioSecondsOf, planHours, usageStorageLimit } from './usage';
 
 export type PlanState = 'paid' | 'grace' | 'comp' | 'free' | 'unpaid';
 
@@ -72,23 +72,80 @@ export interface ActiveComp {
   hours: number | null;
 }
 
-/** The comp in effect now: the best by rank, then the most hours, if several overlap. */
-export async function activeComp(bandId: string, now: number): Promise<ActiveComp | null> {
-  const at = new Date(now);
-  const rows = await db().select({ tierId: schema.bandComp.tierId, endsAt: schema.bandComp.endsAt, hours: schema.bandComp.hours })
-    .from(schema.bandComp).where(and(
-      eq(schema.bandComp.bandId, bandId), isNull(schema.bandComp.endedAt),
-      lte(schema.bandComp.startsAt, at), gt(schema.bandComp.endsAt, at),
-    ));
-  const valid = rows.filter((r) => r.tierId in TIERS && r.tierId !== FREE_TIER) as ActiveComp[];
+type SubscriptionRow = typeof schema.bandSubscription.$inferSelect;
+
+/** The best of a band's comps in effect: by rank, then the most hours, then the latest end. */
+function bestComp(rows: ActiveComp[]): ActiveComp | null {
+  const valid = rows.filter((r) => r.tierId in TIERS && r.tierId !== FREE_TIER);
   valid.sort((a, b) => TIERS[b.tierId].rank - TIERS[a.tierId].rank || (b.hours ?? 0) - (a.hours ?? 0) || b.endsAt.getTime() - a.endsAt.getTime());
   return valid[0] ?? null;
 }
 
+/** Each band's comp in effect now (`activeComp`), in one query. Bands without one are left out. */
+async function activeComps(bandIds: string[], now: number): Promise<Map<string, ActiveComp>> {
+  const out = new Map<string, ActiveComp>();
+  if (!bandIds.length) return out;
+  const at = new Date(now);
+  const rows = await db().select({
+    bandId: schema.bandComp.bandId, tierId: schema.bandComp.tierId, endsAt: schema.bandComp.endsAt, hours: schema.bandComp.hours,
+  }).from(schema.bandComp).where(and(
+    inArray(schema.bandComp.bandId, bandIds), isNull(schema.bandComp.endedAt),
+    lte(schema.bandComp.startsAt, at), gt(schema.bandComp.endsAt, at),
+  ));
+  const byBand = new Map<string, ActiveComp[]>();
+  for (const { bandId, ...c } of rows) byBand.set(bandId, [...(byBand.get(bandId) ?? []), c as ActiveComp]);
+  for (const [bandId, comps] of byBand) {
+    const best = bestComp(comps);
+    if (best) out.set(bandId, best);
+  }
+  return out;
+}
+
+/** The comp in effect now: the best by rank, then the most hours, if several overlap. */
+export async function activeComp(bandId: string, now: number): Promise<ActiveComp | null> {
+  return (await activeComps([bandId], now)).get(bandId) ?? null;
+}
+
+/** Each band's subscription row, in one query. */
+async function subscriptions(bandIds: string[]): Promise<Map<string, SubscriptionRow>> {
+  if (!bandIds.length) return new Map();
+  const rows = await db().select().from(schema.bandSubscription).where(inArray(schema.bandSubscription.bandId, bandIds));
+  return new Map(rows.map((r) => [r.bandId, r]));
+}
+
 /** A paid subscription or a comp: the band doesn't need (or hold) the Free slot. */
 async function hasPlan(bandId: string, now: number): Promise<boolean> {
-  const [row] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, bandId));
-  return paidTier(row, now) !== null || (await activeComp(bandId, now)) !== null;
+  const [subs, comps] = await Promise.all([subscriptions([bandId]), activeComps([bandId], now)]);
+  return paidTier(subs.get(bandId), now) !== null || comps.has(bandId);
+}
+
+/**
+ * What deciding plans for a set of bands needs, read for all of them at once:
+ * their subscriptions and comps, and each Owner's Free Band Portal slot (with
+ * the subscription and comp of the band in it, which can be another band).
+ */
+async function planFacts(bandIds: string[], ownerIds: string[], now: number) {
+  const users = ownerIds.length
+    ? await db().select({ id: schema.appUser.id, freeBandId: schema.appUser.freeBandId }).from(schema.appUser)
+      .where(inArray(schema.appUser.id, ownerIds))
+    : [];
+  const slots = new Map(users.filter((u) => u.freeBandId).map((u) => [u.id, u.freeBandId!]));
+  const slotIds = [...new Set(slots.values())];
+  // A slot only holds a live band its Owner still owns.
+  const owned = slotIds.length
+    ? await db().select({ id: schema.band.id, ownerUserId: schema.band.ownerUserId }).from(schema.band)
+      .where(and(inArray(schema.band.id, slotIds), isNull(schema.band.deletedAt)))
+    : [];
+  const ids = [...new Set([...bandIds, ...owned.map((b) => b.id)])];
+  const [subs, comps] = await Promise.all([subscriptions(ids), activeComps(ids, now)]);
+  const freeBand = new Map<string, string | null>();
+  for (const ownerId of ownerIds) {
+    const id = slots.get(ownerId);
+    const live = !!id && owned.some((b) => b.id === id && b.ownerUserId === ownerId);
+    // A slot band that has since bought a plan (or been comped) counts as empty.
+    freeBand.set(ownerId, live && paidTier(subs.get(id), now) === null && !comps.has(id) ? id : null);
+  }
+  return { subs, comps, freeBand };
 }
 
 /**
@@ -97,39 +154,52 @@ async function hasPlan(bandId: string, now: number): Promise<boolean> {
  * handed to someone else, or one that has since bought a plan counts as empty.
  */
 export async function freeBandOf(ownerUserId: string, now = Date.now()): Promise<string | null> {
-  const [user] = await db().select({ freeBandId: schema.appUser.freeBandId }).from(schema.appUser)
-    .where(eq(schema.appUser.id, ownerUserId));
-  const id = user?.freeBandId;
-  if (!id) return null;
-  const [band] = await db().select({ id: schema.band.id }).from(schema.band).where(and(
-    eq(schema.band.id, id), eq(schema.band.ownerUserId, ownerUserId), isNull(schema.band.deletedAt),
-  ));
-  if (!band || (await hasPlan(id, now))) return null;
-  return id;
+  const { freeBand } = await planFacts([], [ownerUserId], now);
+  return freeBand.get(ownerUserId) ?? null;
 }
 
-/**
- * A Paid-plan comp beside a Paid-plan subscription (a paying band comped, its
- * subscription set to end): the comp wins if it gives at least the hours the
- * band pays for, so it's never cut short by the plan it's replacing.
- */
-async function compBeatsPaidHours(comp: ActiveComp, paidTierId: TierId, row: typeof schema.bandSubscription.$inferSelect, bandId: string): Promise<boolean> {
-  if (comp.tierId !== USAGE_TIER || paidTierId !== USAGE_TIER) return false;
-  if (comp.hours === null) return true;
-  return comp.hours >= planHours(row, await audioSeconds(bandId)).limit;
-}
-
-export async function entitlementFor(band: BandLike, now = Date.now()): Promise<Entitlement> {
-  const [row] = await db().select().from(schema.bandSubscription).where(eq(schema.bandSubscription.bandId, band.id));
+/** The plan a band is on, from what `planFacts` read. */
+function decide(band: BandLike, facts: Awaited<ReturnType<typeof planFacts>>, now: number, compBeatsPaid: (bandId: string) => boolean): Entitlement {
+  const row = facts.subs.get(band.id);
   const paid = paidTier(row, now);
-  const comp = await activeComp(band.id, now);
-  const freeBandId = await freeBandOf(band.ownerUserId, now);
-  if (comp && (!paid || TIERS[comp.tierId].rank > TIERS[paid.tierId].rank || await compBeatsPaidHours(comp, paid.tierId, row!, band.id))) {
+  const comp = facts.comps.get(band.id) ?? null;
+  const freeBandId = facts.freeBand.get(band.ownerUserId) ?? null;
+  if (comp && (!paid || TIERS[comp.tierId].rank > TIERS[paid.tierId].rank || compBeatsPaid(band.id))) {
     return { state: 'comp', tierId: comp.tierId, graceEndsAt: null, comp, freeBandId };
   }
   if (paid) return { ...paid, comp, freeBandId };
   const free = freeBandId === null || freeBandId === band.id;
   return { state: free ? 'free' : 'unpaid', tierId: FREE_TIER, graceEndsAt: null, comp: null, freeBandId };
+}
+
+/**
+ * Whether a Paid-plan comp beside a Paid-plan subscription (a paying band
+ * comped, its subscription set to end) wins: if it gives at least the hours
+ * the band pays for, so it's never cut short by the plan it's replacing.
+ * Needs the band's music only then.
+ */
+function needsHours(comp: ActiveComp | undefined, row: SubscriptionRow | undefined, now: number): boolean {
+  const paid = paidTier(row, now);
+  return !!comp && !!paid && comp.tierId === USAGE_TIER && paid.tierId === USAGE_TIER
+    && comp.hours !== null && !(TIERS[comp.tierId].rank > TIERS[paid.tierId].rank);
+}
+
+/** Each band's plan (`entitlementFor`), reading what it needs for all of them at once. */
+export async function entitlementsFor(bands: BandLike[], now = Date.now()): Promise<Map<string, Entitlement>> {
+  const facts = await planFacts(bands.map((b) => b.id), [...new Set(bands.map((b) => b.ownerUserId))], now);
+  const timed = bands.filter((b) => needsHours(facts.comps.get(b.id), facts.subs.get(b.id), now)).map((b) => b.id);
+  const seconds = timed.length ? await audioSecondsOf(timed) : new Map<string, number>();
+  const compBeatsPaid = (bandId: string) => {
+    const comp = facts.comps.get(bandId)!;
+    if (comp.tierId !== USAGE_TIER || paidTier(facts.subs.get(bandId), now)?.tierId !== USAGE_TIER) return false;
+    if (comp.hours === null) return true;
+    return comp.hours >= planHours(facts.subs.get(bandId)!, seconds.get(bandId) ?? 0).limit;
+  };
+  return new Map(bands.map((b) => [b.id, decide(b, facts, now, compBeatsPaid)]));
+}
+
+export async function entitlementFor(band: BandLike, now = Date.now()): Promise<Entitlement> {
+  return (await entitlementsFor([band], now)).get(band.id)!;
 }
 
 /**
@@ -185,6 +255,27 @@ export async function songCount(bandId: string, { includeLocked = false } = {}):
   const [r] = await db().select({ n: count() }).from(schema.song)
     .where(and(eq(schema.song.bandId, bandId), isNull(schema.song.deletedAt), includeLocked ? undefined : isNull(schema.song.lockedAt)));
   return r.n;
+}
+
+/** `songCount` for each of these bands, in one query. Every band is in the result. */
+export async function songCounts(bandIds: string[], { includeLocked = false } = {}): Promise<Map<string, number>> {
+  const out = new Map(bandIds.map((id) => [id, 0]));
+  if (!bandIds.length) return out;
+  const rows = await db().select({ bandId: schema.song.bandId, n: count() }).from(schema.song)
+    .where(and(inArray(schema.song.bandId, bandIds), isNull(schema.song.deletedAt), includeLocked ? undefined : isNull(schema.song.lockedAt)))
+    .groupBy(schema.song.bandId);
+  for (const r of rows) out.set(r.bandId, r.n);
+  return out;
+}
+
+/** `memberCount` for each of these bands, in one query. Every band is in the result. */
+export async function memberCounts(bandIds: string[]): Promise<Map<string, number>> {
+  const out = new Map(bandIds.map((id) => [id, 1]));
+  if (!bandIds.length) return out;
+  const rows = await db().select({ bandId: schema.membership.bandId, n: count() }).from(schema.membership)
+    .where(inArray(schema.membership.bandId, bandIds)).groupBy(schema.membership.bandId);
+  for (const r of rows) out.set(r.bandId, r.n + 1);
+  return out;
 }
 
 /** The Owner plus every membership row. Guests never count. */
@@ -321,6 +412,15 @@ export async function addStorageByLegacyId(legacyId: string, bytes: number): Pro
 export async function setStorageByLegacyId(legacyId: string, bytes: number): Promise<void> {
   await db().update(schema.band).set({ storageBytes: Math.max(0, Math.round(bytes)) })
     .where(eq(schema.band.legacyId, legacyId));
+}
+
+/** `setStorageByLegacyId` for many bands, as one statement. */
+export async function setStorageByLegacyIds(bytesByLegacyId: Map<string, number>): Promise<void> {
+  if (!bytesByLegacyId.size) return;
+  const whens = [...bytesByLegacyId].map(([id, bytes]) => sql`when ${id} then ${Math.max(0, Math.round(bytes))}::bigint`);
+  await db().update(schema.band)
+    .set({ storageBytes: sql`case ${schema.band.legacyId} ${sql.join(whens, sql` `)} end` })
+    .where(inArray(schema.band.legacyId, [...bytesByLegacyId.keys()]));
 }
 
 /** Recount a band's storage from R2. Best effort: a failure keeps the old count. */

@@ -20,7 +20,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../db/client';
 import * as schema from '../db/schema';
-import { documentRev, mirrorDelete, mirrorWrite, parseKey, readDocument, readDocumentUnchecked, type Db } from './documents';
+import {
+  documentRev, mirrorDelete, mirrorWrite, parseKey, readDocument, readDocumentUnchecked, readSetlistDocumentsUnchecked, type Db,
+} from './documents';
 import {
   r2CopyKey as rawCopy,
   r2DeleteKey as rawDelete,
@@ -118,11 +120,15 @@ export async function afterCommit(what: string, fn: () => Promise<void>): Promis
   ctx.afterCommit.push({ what, run: fn });
 }
 
-/** Delete a document or a media object. Inside a request, R2 deletes wait for the commit. */
-export async function deleteObject(key: string): Promise<void> {
+/**
+ * Delete a document or a media object. Inside a request, R2 deletes wait for
+ * the commit. `inPostgres: false` skips the document's row, for one its band's
+ * deletion already took with it (deleting `band.json` cascades).
+ */
+export async function deleteObject(key: string, { inPostgres = true } = {}): Promise<void> {
   const ctx = current();
   if (!ctx) return rawDelete(key);
-  if (parseKey(key)) await mirrorDelete(key, ctx.tx);
+  if (inPostgres && parseKey(key)) await mirrorDelete(key, ctx.tx);
   ctx.afterCommit.push({ what: `delete ${key}`, run: () => rawDelete(key) });
 }
 
@@ -146,6 +152,28 @@ export async function listSetlistKeys(bandLegacyId: string): Promise<string[]> {
   }
   const index = await readDocumentUnchecked(`${bandLegacyId}/setlists/index.json`, ctx.tx) as { setlists: { id: string }[] } | null;
   return (index?.setlists ?? []).map((s) => `${bandLegacyId}/setlists/${s.id}.json`);
+}
+
+/**
+ * Every setlist document of a band, with its key: in one query inside a
+ * request; outside one (scripts), read from R2 one by one as before. A
+ * setlist R2 can't read is left out. Copies, safe to change and write back.
+ */
+export async function readSetlists<T>(bandLegacyId: string): Promise<{ key: string; data: T }[]> {
+  const ctx = current();
+  if (ctx) {
+    const docs = await readSetlistDocumentsUnchecked(bandLegacyId, ctx.tx);
+    return docs.map(({ id, config }) => ({ key: `${bandLegacyId}/setlists/${id}.json`, data: structuredClone(config) as T }));
+  }
+  const out: { key: string; data: T }[] = [];
+  for (const key of await listSetlistKeys(bandLegacyId)) {
+    try {
+      out.push({ key, data: await rawRead<T>(key) });
+    } catch {
+      // skip setlists that can't be read
+    }
+  }
+  return out;
 }
 
 /**

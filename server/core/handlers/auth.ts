@@ -12,11 +12,10 @@ import { HttpError, json, ok } from '../http';
 import type { CoreRequest, CoreResponse } from '../types';
 import { TERMS_VERSION } from '../../../src/config/legal';
 import { billingEnabled as billingOn } from '../billing/stripe';
-import { entitlementFor } from '../billing/entitlements';
+import { entitlementsFor, type Entitlement } from '../billing/entitlements';
 import { TIERS } from '../billing/tiers';
 
-async function planView(band: { id: string; ownerUserId: string }) {
-  const ent = await entitlementFor(band);
+function planView(ent: Entitlement) {
   return { tierId: ent.tierId, name: TIERS[ent.tierId].name, state: ent.state };
 }
 
@@ -249,6 +248,8 @@ export async function me(req: CoreRequest): Promise<CoreResponse> {
     for (const caps of Object.values(roleCapabilities)) caps.sort();
   }
   const supportCapabilities = roleCapabilities.owner ?? [];
+  // Every band's plan, read together rather than band by band.
+  const plans = billingEnabled ? await entitlementsFor(bands.map(({ uuid, ownerUserId }) => ({ id: uuid, ownerUserId }))) : null;
 
   return json({
     signInEnabled,
@@ -257,12 +258,13 @@ export async function me(req: CoreRequest): Promise<CoreResponse> {
     platformAdmin,
     supportCapabilities,
     ...(platformAdmin ? { roleCapabilities, viewAs: req.actor.viewAs ?? null } : {}),
-    bands: await Promise.all(bands.map(async ({ uuid, ownerUserId, ...b }) => ({
+    bands: bands.map(({ uuid, ...b }) => ({
       ...b,
+      ownerUserId: undefined, // read for the plan, not sent
       capabilities: (capsByRole.get(b.role) ?? []).sort(),
       // For display only (the server checks limits itself): the band's plan.
-      ...(billingEnabled ? { plan: await planView({ id: uuid, ownerUserId }) } : {}),
-    }))),
+      ...(plans ? { plan: planView(plans.get(uuid)!) } : {}),
+    })),
     guest,
   });
 }

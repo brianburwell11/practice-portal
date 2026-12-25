@@ -222,6 +222,19 @@ export async function readDocumentUnchecked(key: string, d: Db): Promise<unknown
 }
 
 /**
+ * Every live setlist document of a band, in the setlist index's order, in
+ * one query: for write handlers that rewrite all of them (a song renamed or
+ * deleted). Unchecked, like `readDocumentUnchecked`. Empty for no such band.
+ */
+export async function readSetlistDocumentsUnchecked(bandLegacyId: string, d: Db): Promise<{ id: string; config: unknown }[]> {
+  const rows = await d.select({ config: schema.setlist.config }).from(schema.setlist)
+    .innerJoin(schema.band, eq(schema.band.id, schema.setlist.bandId))
+    .where(and(eq(schema.band.legacyId, bandLegacyId), isNull(schema.band.deletedAt), isNull(schema.setlist.deletedAt)))
+    .orderBy(asc(schema.setlist.position), asc(schema.setlist.createdAt));
+  return rows.map(({ config }) => ({ id: (config as { id: string }).id, config }));
+}
+
+/**
  * A song's notes as the app shows them: deleted ones left out (they're kept
  * a while for Undo), and each note's author by name and picture.
  */
@@ -422,6 +435,19 @@ async function freeSlug(
   }
 }
 
+/**
+ * `position` for every row whose `key` is listed, by its place in the list,
+ * as one CASE: a reorder is one statement, not one per row. An id listed
+ * twice takes its last place, as writing them one by one did.
+ */
+function positionsByKey(key: SQL | typeof schema.band.legacyId, ids: string[]): { position: SQL; ids: string[] } | null {
+  const last = new Map<string, number>();
+  ids.forEach((id, position) => last.set(id, position));
+  if (!last.size) return null;
+  const whens = [...last].map(([id, position]) => sql`when ${id} then ${position}::integer`);
+  return { position: sql`case ${key} ${sql.join(whens, sql` `)} end`, ids: [...last.keys()] };
+}
+
 const songLegacyId = (r: { mediaPrefix?: string | null }) => r.mediaPrefix!.split('/').pop()!;
 const setlistLegacyId = (r: { config: unknown }) => (r.config as { id: string }).id;
 
@@ -443,9 +469,8 @@ export async function mirrorWrite(
   await d.transaction(async (tx) => {
     if (k.kind === 'registry') {
       const entries = (data as { bands?: { id: string }[] }).bands ?? [];
-      for (const [position, e] of entries.entries()) {
-        await tx.update(schema.band).set({ position }).where(eq(schema.band.legacyId, e.id));
-      }
+      const order = positionsByKey(schema.band.legacyId, entries.map((e) => e.id));
+      if (order) await tx.update(schema.band).set({ position: order.position }).where(inArray(schema.band.legacyId, order.ids));
       return;
     }
 
@@ -522,8 +547,11 @@ export async function mirrorWrite(
 
       case 'setlistIndex': {
         const entries = (data as { setlists?: { id: string }[] }).setlists ?? [];
-        for (const [position, e] of entries.entries()) {
-          await tx.update(schema.setlist).set({ position }).where(setlistById(band.id, e.id));
+        const configId = sql<string>`${schema.setlist.config}->>'id'`;
+        const order = positionsByKey(configId, entries.map((e) => e.id));
+        if (order) {
+          await tx.update(schema.setlist).set({ position: order.position })
+            .where(and(liveSetlists(band.id), inArray(configId, order.ids)));
         }
         return;
       }

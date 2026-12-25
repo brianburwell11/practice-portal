@@ -165,9 +165,22 @@ export async function deleteBand(req: CoreRequest): Promise<CoreResponse> {
   // 1. Delete all R2 keys under the band's prefix (songs, setlists, assets, etc.)
   try {
     const keys = await r2ListKeys(`${bandId}/`);
-    for (const key of keys) {
+    // The band's row first: it cascades to its songs and setlists, so their
+    // documents then need only their R2 copies deleted, not a query each.
+    const bandKey = `${bandId}/band.json`;
+    let bandGone = false;
+    if (keys.includes(bandKey)) {
       try {
-        await deleteObject(key);
+        await deleteObject(bandKey);
+        bandGone = true;
+      } catch {
+        // individual key failure shouldn't abort the cascade
+      }
+    }
+    for (const key of keys) {
+      if (key === bandKey) continue;
+      try {
+        await deleteObject(key, { inPostgres: !bandGone });
       } catch {
         // individual key failure shouldn't abort the cascade
       }
