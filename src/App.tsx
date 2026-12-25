@@ -318,7 +318,9 @@ export default function App() {
     <AudioEngineContext.Provider value={engine}>
       <SetupActionsContext.Provider value={setupActions}>
       <div
-        className={`flex flex-col overflow-hidden ${phoneHome || phoneEditor || phoneBandEditor ? 'h-dvh' : 'h-screen'}`}
+        // dvh, not vh: a phone in landscape gets this layout, and iOS's 100vh there is
+        // taller than the visible screen, which scrolls the page and throws taps off.
+        className="flex h-dvh flex-col overflow-hidden"
         style={{
           ...(theme?.vars as CSSProperties | undefined),
           backgroundColor: 'var(--band-bg, var(--color-page))',
