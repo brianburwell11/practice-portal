@@ -23,6 +23,8 @@ const { entitlementFor, entitlementsFor, setStorageByLegacyIds } = await import(
 const { factsFor, factsForBands } = await import('./billing/allowance');
 const { mirrorWrite, readSetlistDocumentsUnchecked } = await import('./documents');
 const { inRequestTransaction, readSetlists } = await import('./store');
+const { bandByLegacyId, roleHas, roleRank } = await import('./auth/can');
+const { asRead, clearCache } = await import('./cache');
 type Db = NonNullable<Parameters<typeof mirrorWrite>[2]>;
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -169,5 +171,55 @@ describe('documents written and read in one statement', () => {
     expect(rows.find((r) => r.id === p.id)!.bytes).toBe(1234);
     expect(rows.find((r) => r.id === q.id)!.bytes).toBe(0);
     expect(n).toBe(1);
+  });
+});
+
+describe('rarely changing rows, cached', () => {
+  it('reads the role tables once for every permission check', async () => {
+    clearCache();
+    const first = await counted(() => roleHas('owner', 'song.create'));
+    expect(first.result).toBe(true);
+    expect(first.queries).toBe(2);
+    const more = await counted(async () => [
+      await roleHas('member', 'song.create'), await roleHas('editor', 'song.content.write'), await roleRank('manager'),
+    ]);
+    expect(more.result).toEqual([false, true, 1]);
+    expect(more.queries).toBe(0);
+  });
+
+  it('a read request takes a band from the cache, a write reads it fresh', async () => {
+    const b = await band(await user());
+    clearCache();
+    await asRead(() => bandByLegacyId(b.legacyId!));
+    const again = await counted(() => asRead(() => bandByLegacyId(b.legacyId!)));
+    expect(again.queries).toBe(0);
+
+    await testDb.update(schema.band).set({ name: 'Renamed' }).where(eq(schema.band.id, b.id));
+    // A write never sees the copy from before its change...
+    expect((await bandByLegacyId(b.legacyId!)).name).toBe('Renamed');
+    // ...and once it's done (the API clears the cache after every write), neither does a read.
+    clearCache();
+    expect((await asRead(() => bandByLegacyId(b.legacyId!))).name).toBe('Renamed');
+
+    await testDb.update(schema.band).set({ deletedAt: new Date() }).where(eq(schema.band.id, b.id));
+    clearCache();
+    await expect(asRead(() => bandByLegacyId(b.legacyId!))).rejects.toThrow('Band not found');
+  });
+
+  it('a read request takes plans from the cache; a write, or a caller with its own clock, decides afresh', async () => {
+    const owner = await user();
+    const [x, y] = [await band(owner), await band(owner)];
+    await testDb.update(schema.appUser).set({ freeBandId: x.id }).where(eq(schema.appUser.id, owner));
+    clearCache();
+    const states = async () => [...(await entitlementsFor([x, y])).values()].map((e) => e.state);
+    expect(await asRead(states)).toEqual(['free', 'unpaid']);
+    const again = await counted(() => asRead(states));
+    expect(again.queries).toBe(0);
+
+    await subscribe(y.id, 'active', { currentPeriodEnd: new Date(Date.now() + 10 * DAY) });
+    expect(await states()).toEqual(['free', 'paid']);
+    expect((await asRead(() => entitlementsFor([x, y], Date.now()))).get(y.id)!.state).toBe('paid');
+    clearCache();
+    expect(await asRead(states)).toEqual(['free', 'paid']);
   });
 });

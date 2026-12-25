@@ -49,4 +49,14 @@ describe('the API clears the read cache on writes', () => {
     await send('GET', '/api/bands/b/members');
     expect(cacheForTests.size()).toBe(1);
   });
+
+  it('not after GET /api/me, which every app load calls', async () => {
+    expect(await send('GET', '/api/me')).toBe(200);
+    expect(cacheForTests.size()).toBe(1);
+  });
+
+  it('after the sign-in routes, which write on GET', async () => {
+    await send('GET', '/api/auth/google/callback?code=x&state=y');
+    expect(cacheForTests.size()).toBe(0);
+  });
 });

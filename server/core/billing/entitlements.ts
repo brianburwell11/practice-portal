@@ -20,6 +20,7 @@ import { and, count, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { can, type BandRef } from '../auth/can';
+import { memoOnRead } from '../cache';
 import { HttpError } from '../http';
 import { r2StorageBytes } from '../r2';
 import type { Actor } from '../types';
@@ -184,8 +185,23 @@ function needsHours(comp: ActiveComp | undefined, row: SubscriptionRow | undefin
     && comp.hours !== null && !(TIERS[comp.tierId].rank > TIERS[paid.tierId].rank);
 }
 
-/** Each band's plan (`entitlementFor`), reading what it needs for all of them at once. */
-export async function entitlementsFor(bands: BandLike[], now = Date.now()): Promise<Map<string, Entitlement>> {
+/**
+ * Each band's plan (`entitlementFor`), reading what it needs for all of them at once.
+ *
+ * Read requests take it from the cache (`memoOnRead`): pages ask for the same
+ * bands' plans several times per load. A plan changes on a write (a Stripe
+ * webhook, a checkout, a comp), which clears the cache, or with the clock (a
+ * grace period or comp ending), which a cached answer shows up to 30 s late.
+ * Writes, plan-limit checks and jobs always decide afresh, as does a caller
+ * that passes its own `now`.
+ */
+export async function entitlementsFor(bands: BandLike[], now?: number): Promise<Map<string, Entitlement>> {
+  if (now !== undefined) return decidePlans(bands, now);
+  const key = `plans:${bands.map((b) => `${b.id}/${b.ownerUserId}`).sort().join(',')}`;
+  return memoOnRead(key, () => decidePlans(bands, Date.now()));
+}
+
+async function decidePlans(bands: BandLike[], now: number): Promise<Map<string, Entitlement>> {
   const facts = await planFacts(bands.map((b) => b.id), [...new Set(bands.map((b) => b.ownerUserId))], now);
   const timed = bands.filter((b) => needsHours(facts.comps.get(b.id), facts.subs.get(b.id), now)).map((b) => b.id);
   const seconds = timed.length ? await audioSecondsOf(timed) : new Map<string, number>();
@@ -198,7 +214,7 @@ export async function entitlementsFor(bands: BandLike[], now = Date.now()): Prom
   return new Map(bands.map((b) => [b.id, decide(b, facts, now, compBeatsPaid)]));
 }
 
-export async function entitlementFor(band: BandLike, now = Date.now()): Promise<Entitlement> {
+export async function entitlementFor(band: BandLike, now?: number): Promise<Entitlement> {
   return (await entitlementsFor([band], now)).get(band.id)!;
 }
 

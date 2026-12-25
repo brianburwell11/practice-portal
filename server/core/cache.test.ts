@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cacheForTests, clearCache, memo, TTL_MS, viewerKey } from './cache';
+import { asRead, cacheForTests, clearCache, memo, memoOnRead, TTL_MS, viewerKey } from './cache';
 
 let t = 0;
 beforeEach(() => { clearCache(); t = 1_000_000; cacheForTests.setClock(() => t); });
@@ -77,5 +77,29 @@ describe('viewerKey', () => {
     expect(viewerKey({ guestItems: [song] })).not.toBe(viewerKey({ guestItems: [setlist] }));
     expect(viewerKey({ guestItems: [song, setlist] })).toBe(viewerKey({ guestItems: [setlist, song] }));
     expect(viewerKey({ guestItems: [] })).toBe(viewerKey({}));
+  });
+});
+
+describe('memoOnRead', () => {
+  it('caches only while serving a read', async () => {
+    let loads = 0;
+    const load = async () => ++loads;
+    expect(await memoOnRead('r', load)).toBe(1);
+    expect(await memoOnRead('r', load)).toBe(2); // a write, a job or a script: fresh each time
+    expect(cacheForTests.size()).toBe(0);
+    expect(await asRead(() => memoOnRead('r', load))).toBe(3);
+    expect(await asRead(() => memoOnRead('r', load))).toBe(3);
+    expect(await memoOnRead('r', load)).toBe(4); // outside a read it never takes the cached copy
+  });
+
+  it('keeps the read scope across awaits within the request', async () => {
+    let loads = 0;
+    const load = async () => ++loads;
+    await asRead(async () => {
+      await new Promise((r) => setTimeout(r, 1));
+      await memoOnRead('s', load);
+      await Promise.resolve();
+      expect(await memoOnRead('s', load)).toBe(1);
+    });
   });
 });
