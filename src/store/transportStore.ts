@@ -11,6 +11,8 @@ interface TransportState {
   followPlayhead: boolean;
   /** Bumps whenever the engine's waveform changes (mix, offsets, new song) */
   peaksVersion: number;
+  /** Master volume past which the recent mix clips (`AudioEngine.masterClipAt`) */
+  masterClipAt: number;
   setPlaying: (p: boolean) => void;
   setPosition: (p: number) => void;
   setDuration: (d: number) => void;
@@ -22,6 +24,7 @@ interface TransportState {
   toggleFollowPlayhead: () => void;
   clearLoop: () => void;
   setPeaksVersion: (v: number) => void;
+  setMasterClipAt: (v: number) => void;
 }
 
 export const useTransportStore = create<TransportState>((set) => ({
@@ -34,6 +37,7 @@ export const useTransportStore = create<TransportState>((set) => ({
   loopEnabled: true,
   followPlayhead: true,
   peaksVersion: 0,
+  masterClipAt: Infinity,
   setPlaying: (playing) => set({ playing }),
   setPosition: (position) => set({ position }),
   setDuration: (duration) => set({ duration }),
@@ -45,4 +49,5 @@ export const useTransportStore = create<TransportState>((set) => ({
   toggleFollowPlayhead: () => set((s) => ({ followPlayhead: !s.followPlayhead })),
   clearLoop: () => set({ loopA: null, loopB: null, loopEnabled: true }),
   setPeaksVersion: (peaksVersion) => set({ peaksVersion }),
+  setMasterClipAt: (masterClipAt) => set({ masterClipAt }),
 }));

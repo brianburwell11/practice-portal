@@ -10,7 +10,7 @@ import type { SetlistConfig, SongManifestEntry } from '../../audio/types';
 import { SetlistOfflineToggle } from '../../offline/OfflineToggle';
 import { collectionLabel } from '../../utils/collections';
 import { useCan, useSessionStore } from '../../store/sessionStore';
-import { copyGuestLink } from '../../utils/guestLink';
+import { copyItemGuestLink } from '../../utils/guestLink';
 import { LinkIcon } from '../ui/LinkIcon';
 
 export type Row =
@@ -112,8 +112,9 @@ function SetlistEditButton({ onEdit }: { onEdit: () => void }) {
 }
 
 /**
- * Copies the band's guest link, opening on this setlist. Only for those who
- * can manage the band's sharing, like the ribbon's Setlist → Copy guest link.
+ * Copies this setlist's guest link: its songs and nothing else of the band's.
+ * Only for those who can manage the band's sharing, like the ribbon's
+ * Setlist → Copy guest link.
  */
 function SetlistShareButton({ setlist }: { setlist: SetlistConfig }) {
   const bandId = useBandStore((s) => s.currentBand?.id);
@@ -121,7 +122,7 @@ function SetlistShareButton({ setlist }: { setlist: SetlistConfig }) {
   if (!bandId || !canInvite) return null;
   return (
     <button
-      onClick={() => void copyGuestLink(bandId, setlist.slug ?? setlist.id)}
+      onClick={() => void copyItemGuestLink(bandId, 'setlist', setlist.id)}
       aria-label="Share this setlist"
       title="Copy a guest link to this setlist"
       data-help="Copy a guest link to this setlist"

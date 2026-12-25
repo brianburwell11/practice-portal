@@ -1,4 +1,4 @@
-import { listSetlistKeys, readJson, writeJson } from './store';
+import { readSetlists, writeJson } from './store';
 
 export interface SetlistEntry {
   type: string;
@@ -15,11 +15,9 @@ export type SetlistEntryTransform = (entry: SetlistEntry) => SetlistEntry | null
  * when a song is renamed or deleted.
  */
 export async function updateSetlistEntries(bandId: string, transform: SetlistEntryTransform): Promise<void> {
-  const setlistKeys = await listSetlistKeys(bandId);
-
-  for (const key of setlistKeys) {
+  // Every setlist at once, not one read each.
+  for (const { key, data: setlist } of await readSetlists<{ entries?: SetlistEntry[] }>(bandId)) {
     try {
-      const setlist = await readJson<{ entries?: SetlistEntry[] }>(key);
       if (!Array.isArray(setlist.entries)) continue;
 
       const updated = setlist.entries

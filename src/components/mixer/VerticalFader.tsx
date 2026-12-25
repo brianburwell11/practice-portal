@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as Slider from '@radix-ui/react-slider';
 import { formatDb } from '../../audio/db';
+import { CLIP_STRIPES } from './clip';
 
 /** Top of the fader, as linear gain (+3.5 dB). */
 export const MAX_GAIN = 1.5;
@@ -35,6 +36,8 @@ interface VerticalFaderProps {
   help?: string;
   /** Where that label prefers to sit (`data-help-at`). */
   helpAt?: string;
+  /** The level where the track starts clipping; past it the fill above it turns to warning stripes. */
+  clipAt?: number;
 }
 
 /**
@@ -83,7 +86,8 @@ const GAIN_PER_PX = 0.0003;
 /** Pixels per `deltaMode` unit: pixels, lines (Firefox), pages. */
 const DELTA_MODE_PX = [1, 33, 800];
 
-export function VerticalFader({ value, onChange, resetValue, onReset, color, label, help, helpAt }: VerticalFaderProps) {
+export function VerticalFader({ value, onChange, resetValue, onReset, color, label, help, helpAt, clipAt = Infinity }: VerticalFaderProps) {
+  const clipping = value > clipAt;
   const root = useRef<HTMLSpanElement>(null);
   const latest = useRef({ value, onChange });
   useEffect(() => { latest.current = { value, onChange }; });
@@ -126,12 +130,20 @@ export function VerticalFader({ value, onChange, resetValue, onReset, color, lab
       >
         <Slider.Track className="relative grow w-1.5 tab:w-2 rounded-full bg-gray-900">
           <Slider.Range className="absolute w-full rounded-full" style={{ backgroundColor: color }} />
+          {/* Same percentages Radix gives the range, so it covers the range's top. */}
+          {clipping && (
+            <span
+              aria-hidden
+              className="absolute w-full rounded-full"
+              style={{ bottom: `${(clipAt / MAX_GAIN) * 100}%`, top: `${(1 - value / MAX_GAIN) * 100}%`, background: CLIP_STRIPES }}
+            />
+          )}
         </Slider.Track>
         {/* The label goes on the thumb, the element with role="slider";
             on Root it would name a wrapper, leaving the slider unnamed. */}
         <Slider.Thumb
           aria-label={label}
-          aria-valuetext={`${formatDb(value)} dB`}
+          aria-valuetext={`${formatDb(value)} dB${clipping ? ', clipping' : ''}`}
           className="block w-7 h-4 tab:w-11 tab:h-6 rounded-sm bg-gradient-to-b from-gray-200 to-gray-400 shadow-md border border-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
           <span aria-hidden className="block mx-1 mt-[7px] tab:mt-[11px] h-px bg-gray-600" />

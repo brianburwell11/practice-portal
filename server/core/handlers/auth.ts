@@ -1,5 +1,6 @@
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import { isPlatformAdmin } from '../access';
+import { roleTables } from '../auth/can';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { clearCookie, setCookie } from '../auth/cookies';
@@ -12,11 +13,10 @@ import { HttpError, json, ok } from '../http';
 import type { CoreRequest, CoreResponse } from '../types';
 import { TERMS_VERSION } from '../../../src/config/legal';
 import { billingEnabled as billingOn } from '../billing/stripe';
-import { entitlementFor } from '../billing/entitlements';
+import { entitlementsFor, type Entitlement } from '../billing/entitlements';
 import { TIERS } from '../billing/tiers';
 
-async function planView(band: { id: string; ownerUserId: string }) {
-  const ent = await entitlementFor(band);
+function planView(ent: Entitlement) {
   return { tierId: ent.tierId, name: TIERS[ent.tierId].name, state: ent.state };
 }
 
@@ -228,12 +228,8 @@ export async function me(req: CoreRequest): Promise<CoreResponse> {
   // Each band's capabilities, from the same role tables the server enforces
   // with, so the UI shows exactly the controls a request would be allowed.
   const roles = [...new Set(bands.map((b) => b.role))];
-  const grants = roles.length
-    ? await db().select({ role: schema.roleCapability.roleKey, cap: schema.roleCapability.capabilityKey })
-      .from(schema.roleCapability).where(inArray(schema.roleCapability.roleKey, roles))
-    : [];
-  const capsByRole = new Map<string, string[]>();
-  for (const g of grants) capsByRole.set(g.role, [...(capsByRole.get(g.role) ?? []), g.cap]);
+  const tables = await roleTables();
+  const capsByRole = new Map(roles.map((r) => [r, tables.capabilities.get(r) ?? []]));
 
   // A site admin acts as the Owner in bands they aren't in (support access):
   // the Owner's capabilities, for the app to show the same controls.
@@ -242,13 +238,11 @@ export async function me(req: CoreRequest): Promise<CoreResponse> {
   const platformAdmin = isPlatformAdmin(req.actor);
   const roleCapabilities: Record<string, string[]> = {};
   if (platformAdmin) {
-    const rows = await db().select({ role: schema.roleCapability.roleKey, cap: schema.roleCapability.capabilityKey })
-      .from(schema.roleCapability).where(inArray(schema.roleCapability.roleKey, [...VIEW_AS_ROLES]));
-    for (const role of VIEW_AS_ROLES) roleCapabilities[role] = [];
-    for (const r of rows) roleCapabilities[r.role].push(r.cap);
-    for (const caps of Object.values(roleCapabilities)) caps.sort();
+    for (const role of VIEW_AS_ROLES) roleCapabilities[role] = [...(tables.capabilities.get(role) ?? [])].sort();
   }
   const supportCapabilities = roleCapabilities.owner ?? [];
+  // Every band's plan, read together rather than band by band.
+  const plans = billingEnabled ? await entitlementsFor(bands.map(({ uuid, ownerUserId }) => ({ id: uuid, ownerUserId }))) : null;
 
   return json({
     signInEnabled,
@@ -257,12 +251,13 @@ export async function me(req: CoreRequest): Promise<CoreResponse> {
     platformAdmin,
     supportCapabilities,
     ...(platformAdmin ? { roleCapabilities, viewAs: req.actor.viewAs ?? null } : {}),
-    bands: await Promise.all(bands.map(async ({ uuid, ownerUserId, ...b }) => ({
+    bands: bands.map(({ uuid, ...b }) => ({
       ...b,
+      ownerUserId: undefined, // read for the plan, not sent
       capabilities: (capsByRole.get(b.role) ?? []).sort(),
       // For display only (the server checks limits itself): the band's plan.
-      ...(billingEnabled ? { plan: await planView({ id: uuid, ownerUserId }) } : {}),
-    }))),
+      ...(plans ? { plan: planView(plans.get(uuid)!) } : {}),
+    })),
     guest,
   });
 }

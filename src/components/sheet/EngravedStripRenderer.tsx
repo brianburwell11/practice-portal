@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseMusicXML, unfold, type MusicXMLStructure, type UnfoldedStep } from '../../audio/unfoldRepeats';
 import { scoreCanvasDpr } from './canvasScale';
 import { LOOP_SHADE, spanEdges, type LoopSpan } from './loopSpans';
-import { fetchSongScore, preloadScoreEngine, ScoreEngine, scorePartIds, type SongScoreFiles } from './page/museEncoreEngine';
+import { loadSongScore, logScoreTimings, ScoreEngine, scorePartIds, type SongScoreFiles } from './page/museEncoreEngine';
 import { useEngineTransposition } from './useEngineTransposition';
 
 /** Canvas tiles: the continuous line is far wider than one canvas may be. */
@@ -71,8 +71,6 @@ interface Props {
   transpose?: number;
   /** The A/B loop's measures, shaded gold. */
   loopSpans?: readonly LoopSpan[];
-  /** Where a written measure's `beats` even parts start, in scroll-host content px (null where unknown). */
-  onBeatXs?: (beatXs: ((written: number, beats: number) => (number | null)[]) | null) => void;
 }
 
 interface Layout {
@@ -111,7 +109,6 @@ export function EngravedStripRenderer({
   onPanel,
   onParts,
   onUnfoldedOrder,
-  onBeatXs,
   visiblePartIds,
   repeatAfterDcDs = false,
   transpose = 0,
@@ -133,9 +130,9 @@ export function EngravedStripRenderer({
   useLayoutEffect(() => { transposeRef.current = transpose; });
 
   // Keep the latest callbacks without re-running effects when they change.
-  const cb = useRef({ onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder, onBeatXs });
+  const cb = useRef({ onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder });
   useLayoutEffect(() => {
-    cb.current = { onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder, onBeatXs };
+    cb.current = { onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder };
   });
 
   useLayoutEffect(() => {
@@ -166,7 +163,7 @@ export function EngravedStripRenderer({
     (async () => {
       try {
         // The score and the engine (code and fonts) download together.
-        const [{ xml, source }] = await Promise.all([fetchSongScore(files), preloadScoreEngine()]);
+        const { xml, source, load } = await loadSongScore(files);
         if (cancelled) return;
         try {
           structureRef.current = parseMusicXML(xml);
@@ -179,6 +176,7 @@ export function EngravedStripRenderer({
         // Already transposed (in full screen): drawn that way from the start.
         const e = await ScoreEngine.open(source, { mode: 'line' }, transposeRef.current);
         if (cancelled) return;
+        logScoreTimings('strip', load, e, source);
         const ids = scorePartIds(xml);
         const parts = e.parts().map((p, i) => ({
           id: ids.length === e.parts().length && ids[i] ? ids[i] : `P${i + 1}`,
@@ -249,7 +247,6 @@ export function EngravedStripRenderer({
     xs.push(leadingPadPx + prev * scale);
 
     cb.current.onMeasureXs?.(xs);
-    cb.current.onBeatXs?.((w, n) => engine.beatXs(w, n).map((x) => (x == null ? null : leadingPadPx + x * scale)));
 
     const heightPx = Math.ceil((bounds.bottom - bounds.top) * scale);
     cb.current.onPanel?.(heightPx > 0 ? makePanel(engine, scale, dpr, bounds.top, page.height, heightPx, leadingPadPx, rects[0]?.x ?? 0) : null);

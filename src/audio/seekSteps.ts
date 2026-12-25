@@ -9,6 +9,9 @@ const BACK_GRACE_SEC = 0.75;
 /** Without a beat map, the arrow keys move this far. */
 export const STEP_SEC = 5;
 
+/** While paused, , and . move this far: about one frame of a 30fps video. */
+export const FRAME_SEC = 1 / 30;
+
 /** Start times of every bar in the beat map (sections start bars too), in order. */
 export function barStarts(tapMap: TapMapEntry[] | undefined): number[] {
   return (tapMap ?? [])

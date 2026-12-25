@@ -5,6 +5,8 @@ import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useMixerStore } from '../../store/mixerStore';
 import { useCan } from '../../store/sessionStore';
 import { useSongStore } from '../../store/songStore';
+import { CLIP_READOUT, CLIP_TITLE, MASTER_CLIP_TITLE } from '../mixer/clip';
+import { useTransportStore } from '../../store/transportStore';
 import { LinkedMuteSolo } from '../mixer/LinkedMuteSolo';
 import { MixerTemplateMenu } from '../mixer/MixerTemplateMenu';
 import { GroupMuteSolo, StemMuteSolo } from '../mixer/MuteSoloButtons';
@@ -155,14 +157,21 @@ function MasterRow() {
     setMasterVolume(v);
     engine.setMasterVolume(v);
   };
+  const clipAt = useTransportStore((s) => s.masterClipAt);
+  const clipping = volume > clipAt;
   const words = `${Math.round(volume * 100)}%`;
   return (
     <div className="border-b border-gray-700 pt-1.5">
       <div className="flex h-7 items-center justify-between gap-2">
         <span className="text-base font-bold">Master volume</span>
-        <span className="text-sm tabular-nums text-gray-300">{words}</span>
+        <span
+          className={`text-sm tabular-nums text-gray-300 ${clipping ? `rounded px-1 ${CLIP_READOUT}` : ''}`}
+          title={clipping ? MASTER_CLIP_TITLE : undefined}
+        >
+          {words}
+        </span>
       </div>
-      <PhoneSlider min={0} max={1.5} value={volume} onChange={change} resetTo={1} label="Master volume" valueText={words} className={SLIDER} />
+      <PhoneSlider min={0} max={1.5} value={volume} onChange={change} resetTo={1} label="Master volume" valueText={`${words}${clipping ? ', clipping' : ''}`} clipAt={clipAt} className={SLIDER} />
     </div>
   );
 }
@@ -231,7 +240,12 @@ function StemRow({ stem }: { stem: StemConfig }) {
               {!panOpen && !stereo && pan !== 0 && <span className="block text-xs tabular-nums text-gray-400">{panWords}</span>}
             </span>
           </button>
-          <span className={VALUE}>{Math.round(volume * 100)}</span>
+          <span
+            className={`${VALUE} ${c.clipping ? `rounded px-1 ${CLIP_READOUT}` : ''}`}
+            title={c.clipping ? CLIP_TITLE : undefined}
+          >
+            {Math.round(volume * 100)}
+          </span>
           <StemMuteSolo
             label={stem.label}
             muted={muted}
@@ -243,7 +257,7 @@ function StemRow({ stem }: { stem: StemConfig }) {
             buttonClassName={MUTE_SOLO}
           />
         </div>
-        <PhoneSlider min={0} max={1.5} value={volume} onChange={c.setVolume} resetTo={stem.defaultVolume} label={`${stem.label} volume`} valueText={`${Math.round(volume * 100)}%`} quiet={quiet} className={SLIDER} />
+        <PhoneSlider min={0} max={1.5} value={volume} onChange={c.setVolume} resetTo={stem.defaultVolume} label={`${stem.label} volume`} valueText={`${Math.round(volume * 100)}%${c.clipping ? ', clipping' : ''}`} quiet={quiet} clipAt={c.clipAt} className={SLIDER} />
       </div>
       {panOpen && (
         <div

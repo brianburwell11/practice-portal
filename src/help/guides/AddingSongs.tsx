@@ -88,7 +88,7 @@ export default function AddingSongs() {
           <li>rename, recolor, reorder or remove stems, or add one with <Ui>+ Add stem</Ui>;</li>
           <li>change its groups and mixer order;</li>
           <li>add <Ui>Nav links</Ui>: links everyone finds in the <Ui>Song</Ui> menu while the song is open, like a chart or a recording;</li>
-          <li>add up to four YouTube videos, which play in sync with the song.</li>
+          <li>add a YouTube video, which plays in sync with the song.</li>
         </Bullets>
         <p>
           <Ui>Align stems</Ui> at the top lines the stems up (see below). To mark the song’s sections and measures or add

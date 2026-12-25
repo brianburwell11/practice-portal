@@ -11,7 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { parseCookies } from '../core/auth/cookies';
 import { GUEST_COOKIE, guestTokens, resolveGuests, type GuestGrant } from '../core/auth/guests';
 import { hashToken, resolveSession, SESSION_COOKIE } from '../core/auth/sessions';
-import { clearCache, memo } from '../core/cache';
+import { asRead, clearCache, memo } from '../core/cache';
 import { maybeFlushUptime } from '../core/costs/uptime';
 import { matchRoute, runRoute } from '../core/router';
 import { clientIp, hit, limitFor } from '../core/rateLimit';
@@ -90,6 +90,11 @@ async function resolveActor(cookies: Record<string, string>): Promise<Actor | un
     console.error('[auth] session lookup failed:', err);
     throw new IdentityUnavailable();
   }
+}
+
+/** GET routes that write: the sign-in routes, except `/api/me`, which only reads. */
+export function writesOnGet(routeName: string): boolean {
+  return routeName.startsWith('auth.') && routeName !== 'auth.me';
 }
 
 /** The session or guest link couldn't be checked (the database is unreachable). */
@@ -236,9 +241,12 @@ export function createApiHandler() {
       : undefined;
 
     try {
-      const response = await runRoute(route, { params, query, cookies, origin, actor, guests, headers: req.headers, ip }, () =>
+      const run = () => runRoute(route, { params, query, cookies, origin, actor, guests, headers: req.headers, ip }, () =>
         loadBody(req, route, tmpDir),
       );
+      // A read may take rarely changing rows from the cache (memoOnRead).
+      const reads = (req.method === 'GET' || req.method === 'HEAD') && !writesOnGet(route.name);
+      const response = reads ? await asRead(run) : await run();
       if (route.method === 'GET' && response.status === 200) {
         sendCacheableJson(req, res, response, !!(cookies[SESSION_COOKIE] || cookies[GUEST_COOKIE]));
       } else {
@@ -248,8 +256,10 @@ export function createApiHandler() {
       if (tmpDir) removeScratchDir(tmpDir);
       // Anything that may have written makes every cached read stale: every
       // non-GET request, and the sign-in routes, which create sessions and
-      // accept invites on GET.
-      if ((req.method !== 'GET' && req.method !== 'HEAD') || route.name.startsWith('auth.')) clearCache();
+      // accept invites on GET. Not `auth.me` (GET /api/me), which only reads:
+      // the app calls it on every load, and clearing there emptied the cache
+      // for everyone each time anyone opened the app.
+      if ((req.method !== 'GET' && req.method !== 'HEAD') || writesOnGet(route.name)) clearCache();
       // The database is awake now, so it's a cheap moment to record uptime.
       maybeFlushUptime();
     }

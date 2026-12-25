@@ -91,13 +91,6 @@ export function playedNear(written: number, near: number, unfolded: readonly Unf
   return best >= 0 ? best : written;
 }
 
-/** Which beat of a measure `x` falls in: the last beat starting at or before it (`beatXs` null where unknown). */
-export function beatAtX(x: number, beatXs: readonly (number | null)[]): number {
-  let k = 0;
-  beatXs.forEach((bx, i) => { if (bx != null && bx <= x) k = i; });
-  return k;
-}
-
 /** The beat playing at `seconds`. `beatTimes` is each played measure's tap times (`measureBeatTimes`). */
 export function beatPointAt(seconds: number, beatTimes: readonly number[][]): BeatPoint {
   const played = currentMeasureIndex(seconds, beatTimes.map((m) => m[0]));
@@ -149,4 +142,16 @@ export function beatLoop(
   }
   if (songEnd > a) b = Math.min(b, songEnd);
   return b > a ? { a, b } : null;
+}
+
+/**
+ * The A/B loop a click on one measure and a shift-click on another make:
+ * from the start of the earlier through the end of the later, in seconds,
+ * either order (played measure indexes). Null without timing.
+ */
+export function measureLoop(fromPlayed: number, toPlayed: number, beatTimes: readonly number[][], songEnd: number): { a: number; b: number } | null {
+  if (beatTimes.length === 0) return null;
+  const lo = Math.min(fromPlayed, toPlayed);
+  const hi = Math.max(0, Math.min(Math.max(fromPlayed, toPlayed), beatTimes.length - 1));
+  return beatLoop({ played: lo, beat: 0 }, { played: hi, beat: beatTimes[hi].length - 1 }, beatTimes, songEnd);
 }

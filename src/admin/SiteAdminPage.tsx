@@ -5,12 +5,17 @@ import { Link } from 'react-router-dom';
 import { ROLES } from '../config/capabilities';
 import { NotFound } from '../components/NotFound';
 import { Avatar } from '../components/account/AccountMenu';
+import { HomeMenu } from '../components/phone/HomeMenu';
+import { PageBar } from '../components/phone/PageBar';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useSessionStore } from '../store/sessionStore';
 import { toast } from '../store/dialogStore';
 import practicePortalMark from '../assets/practice-portal-mark-large.png';
 import { compareTitles } from '../utils/titleSort';
 import { fuzzySearch } from '../utils/fuzzySearch';
+import { VersionSection } from './VersionSection';
+import { When } from './When';
+import { getJson } from './adminFetch';
 
 interface AdminBand {
   id: string;
@@ -92,25 +97,6 @@ function formatBytes(bytes: number | null): string {
   return `${n < 10 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
 }
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-
-/** "3 days ago", with the exact time on hover. */
-function When({ at }: { at: string | null }) {
-  // The page's "now", read once: times don't tick while you look.
-  const [now] = useState(() => Date.now());
-  if (!at) return <span className="text-gray-600">Never</span>;
-  const ms = new Date(at).getTime() - now;
-  const steps: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536e6], ['month', 2592e6], ['day', 864e5], ['hour', 36e5], ['minute', 6e4]];
-  const [unit, size] = steps.find(([, s]) => Math.abs(ms) >= s) ?? ['minute', 6e4];
-  return <span title={new Date(at).toLocaleString()}>{relative.format(Math.round(ms / size), unit)}</span>;
-}
-
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(path);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
-  return data as T;
-}
 
 /**
  * `/admin`: the site admin dashboard. Anyone who isn't in ADMIN_EMAILS gets
@@ -160,8 +146,9 @@ function Dashboard() {
 
   return (
     <div className="min-h-screen bg-page text-gray-300">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-10">
-        <header className="space-y-3">
+      <PageBar lead={<HomeMenu />} title="Site admin" />
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-8 md:pt-8 space-y-10">
+        <header className="space-y-3 max-md:hidden">
           <Link to="/" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-300">
             <img src={practicePortalMark} alt="" className="h-5 w-auto" />
             Practice Portal
@@ -169,6 +156,7 @@ function Dashboard() {
           <h1 className="text-3xl font-bold text-gray-100">Site admin</h1>
         </header>
         {error && <p className="rounded border border-red-700 bg-red-900/30 px-3 py-2 text-sm text-red-300">{error}</p>}
+        <VersionSection />
         <CostsSection costs={costs} />
         <BandsSection
           bands={bands}

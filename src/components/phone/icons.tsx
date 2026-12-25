@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 /** The phone layout's drawn icons: one 2px stroke, 22px. */
@@ -49,7 +50,29 @@ export const BookmarkIcon = () => <Stroke><path d="M6 3h12v18l-6-4-6 4z" /></Str
 export const LoopIcon = () => <Stroke><path d="M17 2l3 3-3 3" /><path d="M4 11V9a4 4 0 0 1 4-4h12" /><path d="M7 22l-3-3 3-3" /><path d="M20 13v2a4 4 0 0 1-4 4H4" /></Stroke>;
 export const MixerIcon = () => <Stroke><path d="M6 4v16M12 4v16M18 4v16" /><path d="M4 14h4M10 8h4M16 16h4" /></Stroke>;
 export const SaveIcon = () => <Stroke><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /><path d="M7 3v5h8V3M7 21v-8h10v8" /></Stroke>;
-export const MetronomeIcon = () => <Stroke><path d="M9.5 3h5L19 21H5z" /><path d="M6.2 16h11.6M12 16l6.5-10" /></Stroke>;
+export const MetronomeIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M9.5 3h5L19 21H5z" /><path d="M6.2 16h11.6M12 16l6.5-10" /></Stroke>;
+/** Sound waves beside the speaker: none when silent, one up to 50%, two up to 100%, three above. */
+export function volumeWaves(volume: number): number {
+  if (volume <= 0) return 0;
+  return volume <= 0.5 ? 1 : volume <= 1 ? 2 : 3;
+}
+
+const VOLUME_WAVES = [
+  'M17.97 9.53A3.5 3.5 0 0 1 17.97 14.47',
+  'M21.07 6.98A7.5 7.5 0 0 1 21.07 17.02',
+  'M24.56 4.92A11.5 11.5 0 0 1 24.56 19.08',
+];
+/**
+ * Volume: a speaker centered in its box, with up to three sound waves for
+ * `waves`. The waves reach a little past the box on the right, so the
+ * speaker stays where it is however loud.
+ */
+export const VolumeIcon = ({ className = 'h-[22px] w-[22px]', waves = 0 }: { className?: string; waves?: number }) => (
+  <svg className={`shrink-0 overflow-visible ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M16 5l-5 4H8v6h3l5 4V5z" />
+    {VOLUME_WAVES.slice(0, waves).map((d) => <path key={d} d={d} />)}
+  </svg>
+);
 
 const Solid = ({ d }: { d: string }) => (
   <svg className="h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={d} /></svg>
@@ -58,3 +81,39 @@ export const PreviousIcon = () => <Solid d="M7 5h2v14H7zM20 5v14L10 12z" />;
 export const NextIcon = () => <Solid d="M15 5h2v14h-2zM4 5v14l10-7z" />;
 export const PlayIcon = () => <Solid d="M8 5v14l11-7z" />;
 export const PauseIcon = () => <Solid d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />;
+export const TrashIcon = ({ className }: { className?: string }) => (
+  <Stroke className={className}><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></Stroke>
+);
+/** Rename: a text cursor. */
+export const RenameIcon = ({ className }: { className?: string }) => (
+  <Stroke className={className}><path d="M4 7V5h10v2M9 5v14M7 19h4M16 9h4M18 9v10M16 19h4" /></Stroke>
+);
+/** More actions, upright: the kebab. */
+export const KebabIcon = ({ className = 'h-5 w-5' }: { className?: string }) => (
+  <svg className={`shrink-0 ${className}`} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+);
+/** Nudge a loop end earlier or later. */
+export const NudgeEarlierIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M15 6l-6 6 6 6" /></Stroke>;
+export const NudgeLaterIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M9 6l6 6-6 6" /></Stroke>;
+/**
+ * A passage: outline when the loop isn't saved, filled once it is. The fill
+ * is a second shape that grows out of the center (index.css .star-fill), and
+ * the star glows as it fills, but only for a change, never on first show.
+ */
+export function StarIcon({ filled = false, className = 'h-[22px] w-[22px]' }: { filled?: boolean; className?: string }) {
+  // Counted in render (React's "previous value" pattern): each new fill gets a fresh glow.
+  const [was, setWas] = useState(filled);
+  const [fills, setFills] = useState(0);
+  if (was !== filled) {
+    setWas(filled);
+    if (filled) setFills((n) => n + 1);
+  }
+  const glow = filled && fills > 0 ? (fills % 2 ? 'star-glow-a' : 'star-glow-b') : '';
+  return (
+    <svg className={`shrink-0 ${glow} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+      <path className="star-fill" data-on={filled} d={STAR} fill="currentColor" stroke="none" />
+      <path d={STAR} />
+    </svg>
+  );
+}
+const STAR = 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z';

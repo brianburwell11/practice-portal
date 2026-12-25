@@ -9,8 +9,8 @@ const MAX_RATE = 2;
  *  namespace into a non-iframe-owning module. */
 const YT_PLAYING = 1;
 const YT_BUFFERING = 3;
-/** Position deltas larger than this (forward jump) or any backward
- *  jump are treated as user-initiated seeks. Smaller deltas are normal
+/** During playback, position deltas larger than this (forward jump) or
+ *  any backward jump are treated as user-initiated seeks. Smaller deltas are normal
  *  RAF-driven progression and would cause constant rebuffering if we
  *  re-seeked YT on each one. */
 const SEEK_FORWARD_THRESHOLD = 0.5;
@@ -56,7 +56,10 @@ export function useYouTubeSync(
     const last = lastPosRef.current;
     const delta = position - last;
     lastPosRef.current = position;
-    if (delta > -SEEK_BACKWARD_THRESHOLD && delta < SEEK_FORWARD_THRESHOLD) return;
+    // While paused nothing moves on its own, so every change is a seek, even
+    // a single frame step. While playing, small deltas are just playback.
+    if (delta === 0) return;
+    if (playing && delta > -SEEK_BACKWARD_THRESHOLD && delta < SEEK_FORWARD_THRESHOLD) return;
 
     const target = position + offsetSeconds;
     if (target < 0) {
@@ -65,7 +68,9 @@ export function useYouTubeSync(
       player.seekTo(0, true);
     } else {
       player.seekTo(target, true);
+      // A seek starts a video that hasn't played yet, so a paused song pauses it again.
       if (playing) player.play();
+      else player.pause();
     }
   }, [position, ready, player, offsetSeconds, playing, disabled]);
 

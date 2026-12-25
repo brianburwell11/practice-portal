@@ -110,13 +110,13 @@ export async function sweepLockedSongs(now = Date.now(), maxDeletes = MAX_LOCKED
   ));
   if (!songs.length) return result;
   const bandIds = [...new Set(songs.map((s) => s.bandId))];
-  const bands = await db().select().from(schema.band).where(inArray(schema.band.id, bandIds));
+  const bands = await db().select({ band: schema.band, owner: { email: schema.appUser.email, deletedAt: schema.appUser.deletedAt } })
+    .from(schema.band).leftJoin(schema.appUser, eq(schema.appUser.id, schema.band.ownerUserId))
+    .where(inArray(schema.band.id, bandIds));
 
-  for (const band of bands) {
+  for (const { band, owner } of bands) {
     try {
       if (band.deletedAt || !band.legacyId) continue;
-      const [owner] = await db().select({ email: schema.appUser.email, deletedAt: schema.appUser.deletedAt })
-        .from(schema.appUser).where(eq(schema.appUser.id, band.ownerUserId));
       if (!owner || owner.deletedAt) continue;
 
       const warn: { title: string; deleteAt: Date }[] = [];

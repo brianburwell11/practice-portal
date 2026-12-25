@@ -27,6 +27,7 @@ import { MixerOrderEditor, shouldShowMixerOrderEditor } from './components/Mixer
 import { confirmDiscard, toast } from '../store/dialogStore';
 import { fetchDoc, saveDoc } from '../utils/docRevs';
 import { reportLimit } from '../utils/planLimit';
+import { CloseButton, PageBar } from '../components/phone/PageBar';
 import { onlineOrSay } from '../offline/connectivity';
 
 const groupColors = [
@@ -525,20 +526,29 @@ export default function EditSongPage() {
     return <PageLoader caption="Loading the song" />;
   }
 
+  const openAlign = async () => {
+    if ((isDirty(state) || newSheetMusicFile) && !(await confirmDiscard())) return;
+    navigate(`/${bandSlug}/admin/align/${config.id}`);
+  };
+
   return (
     <div className="min-h-screen bg-page text-gray-100">
+      <PageBar
+        center
+        lead={<CloseButton label="Back to the band" onClick={handleBack} />}
+        title="Edit song"
+        subtitle={config.title}
+        trail={<button type="button" onClick={openAlign} className="h-11 shrink-0 rounded-full bg-gray-800 px-4 text-[15px] font-semibold active:bg-gray-700">Align</button>}
+      />
       {/* Header */}
-      <header className="px-4 py-3 border-b border-gray-700 flex items-center gap-4">
+      <header className="px-4 py-3 border-b border-gray-700 flex items-center gap-4 max-md:hidden">
         <button onClick={handleBack} className="text-sm text-gray-400 hover:text-gray-200">
           &larr; Back to app
         </button>
         <h1 className="text-lg font-semibold">Edit song</h1>
         <span className="text-sm text-gray-500 font-mono">{config.id}</span>
         <button
-          onClick={async () => {
-            if ((isDirty(state) || newSheetMusicFile) && !(await confirmDiscard())) return;
-            navigate(`/${bandSlug}/admin/align/${config.id}`);
-          }}
+          onClick={openAlign}
           className="ml-auto text-sm px-3 py-1 bg-gray-800 border border-gray-700 hover:bg-gray-700 rounded text-gray-200"
         >
           Align stems
@@ -915,9 +925,9 @@ export default function EditSongPage() {
         {/* Videos */}
         <section className="space-y-4 border-t border-gray-700 pt-6">
           <div>
-            <h2 className="text-xl font-semibold">Videos</h2>
+            <h2 className="text-xl font-semibold">Video</h2>
             <p className="text-sm text-gray-400">
-              YouTube videos that play in sync with the song. Up to 4 per song.
+              A YouTube video that plays in sync with the song.
             </p>
           </div>
 
@@ -972,7 +982,11 @@ export default function EditSongPage() {
             </div>
           ))}
 
-          {(config.videos?.length ?? 0) < 4 ? (
+          {(config.videos?.length ?? 0) > 1 && (
+            <div className="text-xs text-amber-400">Only the first video plays. Remove the others to keep just one.</div>
+          )}
+
+          {(config.videos?.length ?? 0) === 0 && (
             <div className="flex items-center gap-3 bg-gray-800 rounded-lg p-4">
               <input
                 type="url"
@@ -990,8 +1004,6 @@ export default function EditSongPage() {
                 {addingVideo ? 'Adding…' : 'Add'}
               </button>
             </div>
-          ) : (
-            <div className="text-xs text-gray-500">Maximum of 4 videos per song.</div>
           )}
         </section>
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeStemEnvelope, mixEnvelopes, maxOf } from './mixPeaks';
+import { channelPeak, clipVolume, computeStemEnvelope, mixEnvelopes, maxOf, panPeakGain } from './mixPeaks';
 
 function fakeBuffer(channels: number[][], sampleRate: number): AudioBuffer {
   return {
@@ -86,5 +86,38 @@ describe('maxOf', () => {
   it('finds the largest value', () => {
     expect(maxOf(env(0.1, 0.7, 0.3))).toBeCloseTo(0.7);
     expect(maxOf(env())).toBe(0);
+  });
+});
+
+describe('channelPeak', () => {
+  it('takes the loudest sample on any one channel, negatives included', () => {
+    expect(channelPeak(fakeBuffer([[0.2, -0.5], [0.9, -1.2]], 2))).toBeCloseTo(1.2);
+  });
+});
+
+describe('panPeakGain', () => {
+  it('follows the equal-power law', () => {
+    expect(panPeakGain(0)).toBeCloseTo(Math.SQRT1_2);
+    expect(panPeakGain(-1)).toBeCloseTo(1);
+    expect(panPeakGain(1)).toBeCloseTo(1);
+  });
+});
+
+describe('clipVolume', () => {
+  it('is where peak times gain reaches full scale', () => {
+    // Full-scale stem in stereo: anything over unity clips.
+    expect(clipVolume({ peak: 1, groupVolume: 1, pan: 0, stereo: true })).toBeCloseTo(1);
+    // Centered mono loses 3 dB to the panner, so it has that much headroom.
+    expect(clipVolume({ peak: 1, groupVolume: 1, pan: 0, stereo: false })).toBeCloseTo(Math.SQRT2);
+    // Hard panned, the full peak lands on one side.
+    expect(clipVolume({ peak: 1, groupVolume: 1, pan: 1, stereo: false })).toBeCloseTo(1);
+  });
+
+  it('comes down as the group goes up', () => {
+    expect(clipVolume({ peak: 0.5, groupVolume: 1.5, pan: 0, stereo: true })).toBeCloseTo(4 / 3);
+  });
+
+  it('never clips silence', () => {
+    expect(clipVolume({ peak: 0, groupVolume: 1, pan: 0, stereo: true })).toBe(Infinity);
   });
 });

@@ -13,7 +13,7 @@ import {
   initialHiddenPartIds, loadSheetMusicSongState, saveSheetMusicSongState, type SavedSheetMusicSongState,
 } from '../../utils/sheetMusicSongStorage';
 import type { UnfoldedStep } from '../../audio/unfoldRepeats';
-import { beatAtX, beatLoop, beatPointAt, beatStart, firstPlayedIndex, PAST_END, playedNear, type BeatPoint } from './scorePosition';
+import { beatPointAt, beatStart, firstPlayedIndex, measureLoop, PAST_END, playedNear } from './scorePosition';
 import { useScorePosition } from './useScorePosition';
 import { useLoopSpans } from './useLoopSpans';
 import { applyScoreJumps, tapScoreMeasures } from './scoreJumps';
@@ -239,10 +239,9 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
   const draggingRef = useRef(false);
   const suppressClickRef = useRef(false);
   /** The beat last clicked: the in point a shift-click loops from. */
-  const loopAnchorRef = useRef<BeatPoint | null>(null);
+  /** The last clicked measure (played index): a shift-click loops from it. */
+  const loopAnchorRef = useRef<number | null>(null);
   /** Where a measure's beats sit on the strip, from the renderer. */
-  const beatXsRef = useRef<((written: number, beats: number) => (number | null)[]) | null>(null);
-  const handleBeatXs = useCallback((fn: ((written: number, beats: number) => (number | null)[]) | null) => { beatXsRef.current = fn; }, []);
 
   // The song's score files (bare filenames in its own folder only, so a song
   // config can't point the player at another host). The original MuseScore
@@ -680,24 +679,20 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
       // shift-click.
       const desktop = window.matchMedia('(pointer: fine)').matches;
       const looping = e.shiftKey && desktop;
-      const anchor = looping ? (loopAnchorRef.current ?? beatPointAt(eng.clock.currentTime, bt)) : null;
+      const anchor = looping ? (loopAnchorRef.current ?? beatPointAt(eng.clock.currentTime, bt).played) : null;
       const played = Math.max(0, Math.min(
-        anchor ? playedNear(writtenIdx, anchor.played, uf) : firstPlayedIndex(writtenIdx, uf),
+        anchor !== null ? playedNear(writtenIdx, anchor, uf) : firstPlayedIndex(writtenIdx, uf),
         bt.length - 1,
       ));
-      // Desktop: down to the tapped beat under the pointer. Touch keeps
-      // jumping to the measure's downbeat.
-      const beatXs = beatXsRef.current;
-      const beat = desktop && beatXs ? beatAtX(contentX, beatXs(writtenIdx, bt[played].length)) : 0;
-      const point = { played, beat };
-      if (anchor) {
-        // Loop from the last clicked beat (or the playhead's) through this one.
-        const loop = beatLoop(anchor, point, bt, eng.clock.duration);
+      if (anchor !== null) {
+        // Loop from the last clicked measure (or the playhead's) through this one.
+        const loop = measureLoop(anchor, played, bt, eng.clock.duration);
         if (loop) eng.setLoop(loop.a, loop.b);
         return;
       }
-      loopAnchorRef.current = point;
-      const t = beatStart(point, bt);
+      // To the start of the measure.
+      loopAnchorRef.current = played;
+      const t = beatStart({ played, beat: 0 }, bt);
       if (t !== null) eng.seek(t);
     };
     scrollHost.addEventListener('pointerdown', onPointerDown);
@@ -976,7 +971,6 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
               onPanel={setPanel}
               onParts={handleParts}
               onUnfoldedOrder={handleUnfoldedOrder}
-              onBeatXs={handleBeatXs}
               visiblePartIds={visiblePartIds}
               repeatAfterDcDs={song?.repeatAfterDcDs ?? false}
               transpose={stripTranspose}

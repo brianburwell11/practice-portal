@@ -6,12 +6,16 @@
  * several bands at once — and every request resolves that cookie back to the
  * links that are still live.
  *
- * A guest is not an `Actor`. A live link reads its band the way a Member
+ * A guest is not an `Actor`. A live band link reads its band the way a Member
  * does — every song and setlist — and nothing more: write routes all require
  * a signed-in user, so they refuse a guest without knowing guests exist.
+ *
+ * A song or setlist link (docs: song-setlist-guest-links-plan) reads less: the
+ * band's look, and that song, or that setlist and its songs. It doesn't list
+ * the band in `registry.json`, so the band never joins the holder's home screen.
  */
 import { randomBytes } from 'node:crypto';
-import { and, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { hashToken } from './sessions';
@@ -25,11 +29,26 @@ const MAX_TOKENS = 10;
 /** Don't write `last_used_at` on every request. */
 const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 
+export type GuestScope = 'band' | 'song' | 'setlist';
+
+/** What a song or setlist link opens, as the app names it: the legacy id, slug, and title. */
+export interface GuestTarget {
+  /** The song's or setlist's `config.id`. */
+  id: string;
+  slug: string | null;
+  name: string;
+}
+
 export interface GuestGrant {
   linkId: string;
   /** `band.id` — the uuid, not the legacy id. */
   bandId: string;
   band: { id: string; slug: string; name: string };
+  scope: GuestScope;
+  /** The song's or setlist's row id; the band's id for a band link. */
+  targetId: string;
+  /** Null for a band link. */
+  target: GuestTarget | null;
   /** Null: no expiry. */
   expiresAt: Date | null;
 }
@@ -67,14 +86,34 @@ export function addGuestToken(existing: string[], token: string): string {
   return [...existing.filter((t) => t !== token), token].slice(-MAX_TOKENS).join('.');
 }
 
-/** A link that hasn't been turned off, reset, or reached its expiry. */
+/** A link, of any scope, that hasn't been turned off, reset, or reached its expiry. */
 export const liveLink = () => and(
-  eq(schema.grantLink.scope, 'band'),
   isNull(schema.grantLink.revokedAt),
   or(isNull(schema.grantLink.expiresAt), gt(schema.grantLink.expiresAt, new Date())),
 );
 
-/** The live links among `tokens`, bands not deleted. Unknown and dead tokens are simply absent. */
+/**
+ * The live songs and setlists among `ids` (row ids), by row id. A link whose
+ * song or setlist is deleted opens nothing, so it's left out like a dead one.
+ */
+export async function liveTargets(songIds: string[], setlistIds: string[]): Promise<Map<string, GuestTarget>> {
+  const out = new Map<string, GuestTarget>();
+  if (songIds.length) {
+    const rows = await db().select({
+      id: schema.song.id, legacyId: sql<string>`${schema.song.config}->>'id'`, slug: sql<string | null>`${schema.song.config}->>'slug'`, name: schema.song.title,
+    }).from(schema.song).where(and(inArray(schema.song.id, songIds), isNull(schema.song.deletedAt)));
+    for (const r of rows) out.set(r.id, { id: r.legacyId, slug: r.slug, name: r.name });
+  }
+  if (setlistIds.length) {
+    const rows = await db().select({
+      id: schema.setlist.id, legacyId: sql<string>`${schema.setlist.config}->>'id'`, slug: sql<string | null>`${schema.setlist.config}->>'slug'`, name: schema.setlist.name,
+    }).from(schema.setlist).where(and(inArray(schema.setlist.id, setlistIds), isNull(schema.setlist.deletedAt)));
+    for (const r of rows) out.set(r.id, { id: r.legacyId, slug: r.slug, name: r.name });
+  }
+  return out;
+}
+
+/** The live links among `tokens`, bands (and songs and setlists) not deleted. Unknown and dead tokens are simply absent. */
 export async function resolveGuests(tokens: string[]): Promise<GuestGrant[]> {
   if (tokens.length === 0) return [];
   const rows = await db().select({
@@ -99,15 +138,36 @@ export async function resolveGuests(tokens: string[]): Promise<GuestGrant[]> {
     ));
   }
 
-  return rows.map(({ link, band }) => ({
-    linkId: link.id,
-    bandId: link.bandId,
-    band: { id: band.id ?? '', slug: band.slug, name: band.name },
-    expiresAt: link.expiresAt,
-  }));
+  const targets = await liveTargets(
+    rows.filter((r) => r.link.scope === 'song').map((r) => r.link.targetId),
+    rows.filter((r) => r.link.scope === 'setlist').map((r) => r.link.targetId),
+  );
+
+  return rows.flatMap(({ link, band }): GuestGrant[] => {
+    const scope = link.scope as GuestScope;
+    const target = scope === 'band' ? null : targets.get(link.targetId);
+    if (target === undefined) return [];
+    return [{
+      linkId: link.id,
+      bandId: link.bandId,
+      band: { id: band.id ?? '', slug: band.slug, name: band.name },
+      scope,
+      targetId: link.targetId,
+      target,
+      expiresAt: link.expiresAt,
+    }];
+  });
 }
 
 /** What the SPA is told about a guest link it holds — never the token or its hash. */
 export function guestView(g: GuestGrant) {
-  return { band: g.band, expiresAt: g.expiresAt };
+  return { band: g.band, expiresAt: g.expiresAt, scope: g.scope, ...(g.target ? { target: g.target } : {}) };
 }
+
+/** The bands this device may read in full: its band links. */
+export const fullGuestBandIds = (grants: GuestGrant[] | undefined) =>
+  (grants ?? []).filter((g) => g.scope === 'band').map((g) => g.bandId);
+
+/** Its song and setlist links, which read only part of a band. */
+export const scopedGuestItems = (grants: GuestGrant[] | undefined) =>
+  (grants ?? []).filter((g) => g.scope !== 'band').map((g) => ({ bandId: g.bandId, scope: g.scope as 'song' | 'setlist', targetId: g.targetId }));

@@ -16,7 +16,7 @@
  * gone is never touched; at most MAX_LAPSE_DELETES_PER_SWEEP go per sweep;
  * and it all runs only while BILLING is on, unless LAPSED_BAND_DELETION=off.
  */
-import { and, eq, gt, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
 import { emailLinkOrigin, escapeHtml, htmlEmail, sendEmailLater } from '../email';
@@ -24,7 +24,7 @@ import { deleteObject, inRequestTransaction } from '../store';
 import type { CoreRequest } from '../types';
 import { lastActivity } from './activity';
 import { addMonths } from './comps';
-import { entitlementFor, memberCount, recountStorage, songCount } from './entitlements';
+import { entitlementsFor, memberCount, memberCounts, recountStorage, songCount, songCounts } from './entitlements';
 import { LIVE_STATUSES } from './handlers';
 import { billingEnabled } from './stripe';
 import { FREE_TIER, TIERS } from './tiers';
@@ -63,27 +63,44 @@ function fitsFreeCounts(): boolean {
   return process.env.LOCKED_SONGS === 'on';
 }
 
-/** What a band holds beyond the Free limits, with the counts. */
-export async function overFree(band: Pick<BandRow, 'id' | 'storageBytes'>): Promise<{ over: OverKind[]; songs: number; members: number }> {
-  const [songs, members] = await Promise.all([songCount(band.id, { includeLocked: true }), memberCount(band.id)]);
+/** What a band with these counts holds beyond the Free limits. */
+function overFreeBy(band: Pick<BandRow, 'storageBytes'>, { songs, members }: { songs: number; members: number }): OverKind[] {
   const over: OverKind[] = [];
   if (free.songs !== null && songs > free.songs) over.push('songs');
   if (members > free.members) over.push('members');
   if (band.storageBytes > free.storageBytes) over.push('storage');
-  return { over, songs, members };
+  return over;
 }
 
-/** No plan of any kind: no live subscription, no comp that hasn't ended, no grace. */
-async function hasNoPlan(band: Pick<BandRow, 'id' | 'ownerUserId'>, now: number): Promise<boolean> {
-  const [sub] = await db().select({ status: schema.bandSubscription.status }).from(schema.bandSubscription)
-    .where(eq(schema.bandSubscription.bandId, band.id));
-  if (sub && LIVE_STATUSES.has(sub.status)) return false;
-  const [comp] = await db().select({ id: schema.bandComp.id }).from(schema.bandComp).where(and(
-    eq(schema.bandComp.bandId, band.id), isNull(schema.bandComp.endedAt), gt(schema.bandComp.endsAt, new Date(now)),
-  ));
-  if (comp) return false;
-  const ent = await entitlementFor(band, now);
-  return ent.state === 'free' || ent.state === 'unpaid';
+/** What a band holds beyond the Free limits, with the counts. */
+export async function overFree(band: Pick<BandRow, 'id' | 'storageBytes'>): Promise<{ over: OverKind[]; songs: number; members: number }> {
+  const [songs, members] = await Promise.all([songCount(band.id, { includeLocked: true }), memberCount(band.id)]);
+  return { over: overFreeBy(band, { songs, members }), songs, members };
+}
+
+/**
+ * Which of these bands have no plan of any kind: no live subscription, no
+ * comp that hasn't ended, no grace. Read for all of them at once.
+ */
+async function withoutPlan(bands: Pick<BandRow, 'id' | 'ownerUserId'>[], now: number): Promise<Set<string>> {
+  const ids = bands.map((b) => b.id);
+  if (!ids.length) return new Set();
+  const [subs, comps, ents] = await Promise.all([
+    db().select({ bandId: schema.bandSubscription.bandId, status: schema.bandSubscription.status }).from(schema.bandSubscription)
+      .where(inArray(schema.bandSubscription.bandId, ids)),
+    db().select({ bandId: schema.bandComp.bandId }).from(schema.bandComp).where(and(
+      inArray(schema.bandComp.bandId, ids), isNull(schema.bandComp.endedAt), gt(schema.bandComp.endsAt, new Date(now)),
+    )),
+    entitlementsFor(bands, now),
+  ]);
+  const planned = new Set([
+    ...subs.filter((s) => LIVE_STATUSES.has(s.status)).map((s) => s.bandId),
+    ...comps.map((c) => c.bandId),
+  ]);
+  return new Set(ids.filter((id) => {
+    const state = ents.get(id)?.state;
+    return !planned.has(id) && (state === 'free' || state === 'unpaid');
+  }));
 }
 
 interface Evaluation {
@@ -91,28 +108,55 @@ interface Evaluation {
   counts: { songs: number; members: number };
 }
 
-/**
- * Whether a band is on its way to deletion, and when. Null schedule: it
- * isn't (in use, has a plan, within the limits, or more than 60 days off).
- */
-async function evaluate(band: BandRow, lastActiveAt: Date, now: number): Promise<Evaluation> {
-  const none = { schedule: null, counts: { songs: 0, members: 0 } };
-  if (band.deletedAt || !band.legacyId) return none;
+const NONE: Evaluation = { schedule: null, counts: { songs: 0, members: 0 } };
+
+/** When an unused band would be deleted, if that's close enough to look at (60 days or less), from its dates alone. */
+function nearDeletion(band: BandRow, lastActiveAt: Date, now: number): Date | null {
+  if (band.deletedAt || !band.legacyId) return null;
   const natural = addMonths(lastActiveAt, LAPSE_MONTHS);
-  const first = LAPSE_WARNINGS[0] * DAY;
-  if (natural.getTime() - now > first) return none;
+  if (natural.getTime() - now > LAPSE_WARNINGS[0] * DAY) return null;
   // Used since the date was set: the clock starts again.
-  if (band.lapseDeletesAt && natural > band.lapseDeletesAt) return none;
-  const [owner] = await db().select({ deletedAt: schema.appUser.deletedAt }).from(schema.appUser)
-    .where(eq(schema.appUser.id, band.ownerUserId));
-  if (!owner || owner.deletedAt) return none;
-  if (!(await hasNoPlan(band, now))) return none;
-  const { over, songs, members } = await overFree(band);
-  // With locked songs on (docs: locked-songs-plan), fitting the Free plan no
-  // longer saves an unused band; before that, only a band over it goes.
-  if (!over.length && !fitsFreeCounts()) return none;
-  const deletesAt = band.lapseDeletesAt ?? new Date(Math.max(natural.getTime(), now + first));
-  return { schedule: { deletesAt, lastActiveAt, over, notified: band.lapseNotified }, counts: { songs, members } };
+  if (band.lapseDeletesAt && natural > band.lapseDeletesAt) return null;
+  return natural;
+}
+
+/**
+ * Whether each band is on its way to deletion, and when. Null schedule: it
+ * isn't (in use, has a plan, within the limits, or more than 60 days off).
+ * What the bands near deletion need is read for all of them at once.
+ */
+async function evaluateAll(bands: { band: BandRow; lastActiveAt: Date }[], now: number): Promise<Map<string, Evaluation>> {
+  const out = new Map<string, Evaluation>(bands.map(({ band }) => [band.id, NONE]));
+  const near = bands.flatMap(({ band, lastActiveAt }) => {
+    const natural = nearDeletion(band, lastActiveAt, now);
+    return natural ? [{ band, lastActiveAt, natural }] : [];
+  });
+  if (!near.length) return out;
+  const ids = near.map(({ band }) => band.id);
+  const ownerIds = [...new Set(near.map(({ band }) => band.ownerUserId))];
+  const [owners, noPlan, songs, members] = await Promise.all([
+    db().select({ id: schema.appUser.id, deletedAt: schema.appUser.deletedAt }).from(schema.appUser)
+      .where(inArray(schema.appUser.id, ownerIds)),
+    withoutPlan(near.map(({ band }) => band), now),
+    songCounts(ids, { includeLocked: true }),
+    memberCounts(ids),
+  ]);
+  const liveOwners = new Set(owners.filter((o) => !o.deletedAt).map((o) => o.id));
+  for (const { band, lastActiveAt, natural } of near) {
+    if (!liveOwners.has(band.ownerUserId) || !noPlan.has(band.id)) continue;
+    const counts = { songs: songs.get(band.id) ?? 0, members: members.get(band.id) ?? 1 };
+    const over = overFreeBy(band, counts);
+    // With locked songs on (docs: locked-songs-plan), fitting the Free plan no
+    // longer saves an unused band; before that, only a band over it goes.
+    if (!over.length && !fitsFreeCounts()) continue;
+    const deletesAt = band.lapseDeletesAt ?? new Date(Math.max(natural.getTime(), now + LAPSE_WARNINGS[0] * DAY));
+    out.set(band.id, { schedule: { deletesAt, lastActiveAt, over, notified: band.lapseNotified }, counts });
+  }
+  return out;
+}
+
+async function evaluate(band: BandRow, lastActiveAt: Date, now: number): Promise<Evaluation> {
+  return (await evaluateAll([{ band, lastActiveAt }], now)).get(band.id)!;
 }
 
 /** Bands that might be due: unused for nearly a year, or already scheduled. */
@@ -142,9 +186,10 @@ export async function scheduledDeletions(now = Date.now()): Promise<(DeletionSch
   if (!lapseDeletionEnabled()) return [];
   const bands = await candidates(now);
   const last = await lastActivity(bands.map((b) => b.id));
+  const evaluations = await evaluateAll(bands.map((band) => ({ band, lastActiveAt: last.get(band.id) ?? band.lastActiveAt })), now);
   const out: (DeletionSchedule & { bandId: string; band: string; slug: string })[] = [];
   for (const b of bands) {
-    const { schedule } = await evaluate(b, last.get(b.id) ?? b.lastActiveAt, now);
+    const { schedule } = evaluations.get(b.id)!;
     if (schedule) out.push({ ...schedule, bandId: b.id, band: b.name, slug: b.slug });
   }
   return out.sort((a, b) => a.deletesAt.getTime() - b.deletesAt.getTime());
@@ -237,10 +282,12 @@ export async function sweepLapsedBands(now = Date.now(), maxDeletes = MAX_LAPSE_
   if (!lapseDeletionEnabled()) return result;
   const bands = await candidates(now);
   const last = await lastActivity(bands.map((b) => b.id));
+  // Evaluated together up front: one band's turn never changes another's evaluation.
+  const evaluations = await evaluateAll(bands.map((band) => ({ band, lastActiveAt: last.get(band.id) ?? band.lastActiveAt })), now);
   for (let band of bands) {
     try {
       let lastActiveAt = last.get(band.id) ?? band.lastActiveAt;
-      let { schedule, counts } = await evaluate(band, lastActiveAt, now);
+      let { schedule, counts } = evaluations.get(band.id)!;
       // About to act on a band over only on storage: count its R2 files for real first.
       if (schedule && nextStep(schedule, now) && schedule.over.length === 1 && schedule.over[0] === 'storage') {
         await recountStorage(band.legacyId!);
