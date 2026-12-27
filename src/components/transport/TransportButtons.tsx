@@ -43,7 +43,8 @@ export function StopButton({ size = 'md' }: { size?: TransportButtonSize }) {
 export function PlayPauseButton({ size = 'md', longPressStops = false }: { size?: TransportButtonSize; longPressStops?: boolean }) {
   const engine = useAudioEngine();
   const playing = useTransportStore((s) => s.playing);
-  const disabled = !useSongStore((s) => s.selectedSong);
+  const songId = useSongStore((s) => s.selectedSong?.id);
+  const disabled = !songId;
   const toggle = useCallback(() => { if (playing) engine.pause(); else engine.play(); }, [engine, playing]);
   const stop = useCallback(() => engine.stop(), [engine]);
   const longPress = useLongPress(toggle, stop);
@@ -51,9 +52,11 @@ export function PlayPauseButton({ size = 'md', longPressStops = false }: { size?
   const hint = longPressStops ? ' (long-press to stop)' : '';
   return (
     <button
-      className={size === 'dock'
+      // A new one for each song, so it pulses once when that song is ready to play.
+      key={songId}
+      className={`${size === 'dock'
         ? `${BASE} h-14 w-14 shrink-0 rounded-full bg-blue-500 text-on-accent active:brightness-90`
-        : `${SIZE[size]} bg-blue-600 hover:bg-blue-500 text-accent-ink`}
+        : `${SIZE[size]} bg-blue-600 hover:bg-blue-500 text-accent-ink`} ${songId ? 'animate-ready-pulse' : ''}`}
       disabled={disabled}
       {...handlers}
       data-help={longPressStops ? 'Play, hold to stop' : 'Play or pause {Space}'}

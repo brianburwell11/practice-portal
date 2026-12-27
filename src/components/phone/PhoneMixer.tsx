@@ -15,6 +15,7 @@ import { useGroupControls } from '../mixer/useGroupControls';
 import { useMixerActions } from '../mixer/useMixerActions';
 import { formatPan, useStemControls } from '../mixer/useStemControls';
 import { Skeleton } from '../ui/Loading';
+import { StemLoadMark } from '../mixer/StemLoadMark';
 import { DotsIcon, MixerIcon, SaveIcon } from './icons';
 import { useViewFocus } from '../../hooks/useViewFocus';
 import { InPlace } from './InPlace';
@@ -62,8 +63,13 @@ function MixerRows() {
   const loading = useSongStore((s) => s.loading);
   const items = useMemo(() => resolveMixerOrder(song), [song]);
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]" data-tour="mixer">
-      {loading || !song ? <RowsSkeleton /> : (
+    <div
+      // While the next song loads, this song's rows rest, dimmed and inert, until it replaces them.
+      inert={loading && !!song}
+      className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-opacity duration-200 ${loading && song ? 'opacity-50' : ''}`}
+      data-tour="mixer"
+    >
+      {!song ? <RowsSkeleton /> : (
         <>
           <MasterRow />
           {items.map((item) => (item.kind === 'group' ? (
@@ -301,7 +307,26 @@ function StemRow({ stem }: { stem: StemConfig }) {
   );
 }
 
+/** The rows' shape while the first song loads; once its config is here, its stems, each checking off as it arrives. */
 function RowsSkeleton() {
+  const stems = useSongStore((s) => s.pendingConfig?.stems);
+  if (stems) {
+    return (
+      <div role="status">
+        <span className="sr-only">Loading the song</span>
+        {stems.map((stem) => (
+          <div key={stem.id} className={ROW}>
+            <div className="flex h-9 items-center gap-2">
+              <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: stem.color }} />
+              <span className="min-w-0 flex-1 truncate text-base text-gray-300">{stem.label}</span>
+              <StemLoadMark stemId={stem.id} className="h-6 w-6" />
+            </div>
+            <div className="flex h-9 items-center"><Skeleton className="h-1.5 flex-1 rounded-full" /></div>
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div role="status">
       <span className="sr-only">Loading the song</span>

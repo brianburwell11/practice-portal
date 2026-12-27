@@ -8,7 +8,6 @@ import { DesktopGroupStrip } from './DesktopGroupStrip';
 import { DesktopMasterStrip } from './DesktopMasterStrip';
 import { usePanelShortcut } from '../../hooks/usePanelShortcut';
 import { MINIMIZED_RIBBON_HEIGHT } from '../MinimizedRibbon';
-import { MixerSkeleton } from './MixerSkeleton';
 import { MixerTemplateMenu } from './MixerTemplateMenu';
 import { LinkedMuteSolo } from './LinkedMuteSolo';
 import { useMixerActions } from './useMixerActions';
@@ -69,8 +68,6 @@ export function MixerPanel() {
 
   // `NoSongState` (App.tsx) has the screen until a song loads.
   if (!selectedSong) return null;
-  // Switching songs: the next song's shape, not the last song's strips.
-  if (songLoading) return minimized ? null : <MixerSkeleton />;
 
   const strips = mixerItems.map((item) => {
     if (item.kind !== 'group') return <DesktopChannelStrip key={item.id} stemConfig={item.stem} />;
@@ -85,10 +82,12 @@ export function MixerPanel() {
     {/* Desktop: pinned to the bottom left, clear of the minimized ribbon. */}
     <div
       ref={panelRef}
+      // While the next song loads, this song's strips rest, dimmed and inert, until it replaces them.
+      inert={songLoading}
       // Desktop: grows to fill leftover height (so it sits at the bottom)
       // but never shrinks below its content, so a tall score pushes it down
       // the page's scroll instead of squeezing it away.
-      className={`editor-slot mixer-surfaces flex-[1_0_auto] p-4 flex-col justify-end ${minimized ? 'hidden' : 'flex'}`}
+      className={`editor-slot mixer-surfaces flex-[1_0_auto] p-4 flex-col justify-end transition-opacity duration-200 ${songLoading ? 'opacity-50' : ''} ${minimized ? 'hidden' : 'flex'}`}
       style={ribbonVisible ? { paddingBottom: `calc(1rem + ${MINIMIZED_RIBBON_HEIGHT}px)` } : undefined}
     >
       {/* Global mute/solo + save defaults. On desktop, indented past the

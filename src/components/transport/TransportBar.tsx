@@ -16,15 +16,17 @@ import { LoopButton, PlayPauseButton, StopButton } from './TransportButtons';
 export function TransportBar() {
   useTransportKeys();
   const arrival = useSongArrival();
-  const { songLoading, arrived } = arrival;
+  const { songLoading, switching, arrived } = arrival;
+  // While the next song loads, the controls rest dimmed; they're for the song that's leaving.
+  const resting = `transition-opacity duration-200 ${switching ? 'opacity-50' : ''}`;
   const touch = useMediaQuery('(pointer: coarse)');
 
   return (
-    <div className="flex flex-col md:flex-row md:items-center md:gap-4 tab:gap-5 px-4 py-3 border-b border-gray-700">
+    <div inert={switching} className="flex flex-col md:flex-row md:items-center md:gap-4 tab:gap-5 px-4 py-3 border-b border-gray-700">
       {/* Desktop: controls cluster (buttons + sliders grouped together, shrink-0).
           The waveform's left edge is the reading point the lyrics, chords and
           score line up on, so this cluster keeps it off the screen's edge. */}
-      <div className="hidden md:flex md:flex-col md:gap-1 tab:gap-2 md:shrink-0">
+      <div className={`hidden md:flex md:flex-col md:gap-1 tab:gap-2 md:shrink-0 ${resting}`}>
         {/* Transport buttons — centered over sliders */}
         <div className="flex items-center justify-center gap-2 tab:gap-3">
           <StopButton />
@@ -54,7 +56,7 @@ export function TransportBar() {
         ) : (
         // Where you are, then where to go: the readout leads, the two menus share one width under it.
         <div
-          className={`hidden md:flex md:w-48 md:flex-col md:gap-2.5 shrink-0 tab:w-56 tab:gap-3 ${arrived ? 'animate-ready-in' : ''}`}
+          className={`hidden md:flex md:w-48 md:flex-col md:gap-2.5 shrink-0 tab:w-56 tab:gap-3 ${resting} ${arrived ? 'animate-ready-in' : ''}`}
           // Lands as the waveform's sweep reaches it.
           style={arrived ? { animationDelay: '0.25s' } : undefined}
         >
@@ -76,7 +78,7 @@ export function TransportBar() {
       </div>
 
       {/* Phones, under an editor: play, with volume and speed beside it. */}
-      <div className="flex items-center gap-1.5 mt-2 md:hidden">
+      <div className={`flex items-center gap-1.5 mt-2 md:hidden ${resting}`}>
         <PlayPauseButton size="lg" longPressStops />
         <MasterSliders className="flex-1 min-w-0 ml-1" />
       </div>

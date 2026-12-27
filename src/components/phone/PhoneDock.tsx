@@ -16,6 +16,7 @@ import { ChordsIcon } from '../chords/ChordsIcon';
 import { LyricsIcon } from '../lyrics/LyricsIcon';
 import { useSongStepper } from '../song-select/SongList';
 import { SongWaveform } from '../transport/SongWaveform';
+import { useLoadCaption } from '../../hooks/useLoadCaption';
 import { DOCK_BUTTON, LoopButton, PlayPauseButton } from '../transport/TransportButtons';
 import { BookmarkIcon, DotsIcon, MetronomeIcon, MixerIcon, NextIcon, NotesIcon, PreviousIcon } from './icons';
 import { Dock, SongTime } from './Dock';
@@ -56,7 +57,8 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs }: {
       {/* A phone on its side has no height to spare: the list or mixer gets it. */}
       <div data-tour="waveform" className="[@media(max-height:480px)]:hidden"><SongWaveform {...arrival} /></div>
       <TitleRow songMenu={songMenu} onSongs={onSongs} />
-      <div className="mt-1 flex items-center justify-between">
+      {/* While the next song loads, the controls rest; they're for the song that's leaving. */}
+      <div inert={arrival.switching} className={`mt-1 flex items-center justify-between transition-opacity duration-200 ${arrival.switching ? 'opacity-50' : ''}`}>
         <button type="button" onClick={() => show('jump')} disabled={!song} aria-label="Jump to a spot, or your passages" aria-haspopup="dialog" data-tour="phone-position" className={`${DOCK_BUTTON} ${off}`}>
           <BookmarkIcon />
         </button>
@@ -97,6 +99,9 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs }: {
 function TitleRow({ songMenu, onSongs }: { songMenu?: Menu; onSongs?: () => void }) {
   const song = useSongStore((s) => s.selectedSong);
   const loading = useSongStore((s) => s.loading);
+  // The tapped song's name shows at once, with how its load is going under it.
+  const pending = useSongStore((s) => s.pendingSong);
+  const caption = useLoadCaption();
   const hasLyrics = useLyricsStore((s) => s.lines.length > 0);
   const lyricsOn = useLyricsStore((s) => s.mobileVisible);
   const toggleLyrics = useLyricsStore((s) => s.toggleMobileVisible);
@@ -121,9 +126,9 @@ function TitleRow({ songMenu, onSongs }: { songMenu?: Menu; onSongs?: () => void
       <div className="relative min-w-0 flex-1">
         {/* While the lyrics or chords have the list's place, the title brings it back over them. */}
         {onSongs && <button type="button" onClick={onSongs} aria-label="Choose another song" aria-haspopup="dialog" className="absolute -inset-x-2 -inset-y-1 rounded-lg active:bg-gray-50/10" />}
-        <div className="truncate text-base font-semibold">{loading ? 'Loading…' : song?.title}</div>
+        <div className="truncate text-base font-semibold">{loading ? (pending?.title ?? 'Loading…') : song?.title}</div>
         <div className="mt-0.5 flex gap-1.5 text-[13px] text-gray-300 tabular-nums">
-          {loading || !song ? ' ' : <SongTime />}
+          {loading ? <span className="truncate text-gray-400">{caption ?? 'Loading'}</span> : !song ? ' ' : <SongTime />}
           {speed !== 100 && !loading && <span>· {speed}%</span>}
         </div>
       </div>
