@@ -20,7 +20,7 @@ export function CompactTransport({ touch = false }: { touch?: boolean }) {
       <PlayPauseButton size={size} longPressStops={touch} />
       <LoopButton size={size} verb={touch ? 'Tap' : 'Click'} />
       <div className="hidden md:block shrink-0 mx-1">
-        <MasterSliders />
+        <MasterSliders tapAt="above" />
       </div>
       <div
         className="min-w-0 flex-1"

@@ -13,8 +13,10 @@ interface TapPadButtonProps {
   pulse?: number;
   /** Tailwind classes for the resting background/text colors. */
   color?: string;
-  /** `md` is a shorter pad for desktop layouts. */
-  size?: 'lg' | 'md';
+  /** `md` is a shorter pad for desktop layouts; `sm` a button's height, for a row of controls. */
+  size?: 'lg' | 'md' | 'sm';
+  /** Hover text: what else fires it, when there's no room to say. */
+  title?: string;
   onFire: () => void;
   disabled?: boolean;
   className?: string;
@@ -37,6 +39,7 @@ export function TapPadButton({
   onFire,
   disabled,
   className = '',
+  title,
 }: TapPadButtonProps) {
   const { active, flash } = useFlash();
 
@@ -70,11 +73,12 @@ export function TapPadButton({
       }}
       onContextMenu={(e) => e.preventDefault()}
       style={{ touchAction: 'manipulation' }}
-      className={`${size === 'md' ? 'min-h-[52px]' : 'min-h-[72px]'} w-full rounded-xl px-2 py-2 flex flex-col items-center justify-center select-none transition-[filter,transform] duration-75 disabled:opacity-40 ${color} ${
+      title={title}
+      className={`${size === 'sm' ? 'min-h-10 rounded-lg py-1' : size === 'md' ? 'min-h-[52px] rounded-xl py-2' : 'min-h-[72px] rounded-xl py-2'} w-full px-2 flex flex-col items-center justify-center select-none transition-[filter,transform] duration-75 disabled:opacity-40 ${color} ${
         active ? 'brightness-150 scale-[0.97]' : ''
       } ${className}`}
     >
-      <span className={`${size === 'md' ? 'text-base' : 'text-lg'} font-semibold leading-tight`}>
+      <span className={`${size === 'lg' ? 'text-lg' : 'text-base'} font-semibold leading-tight`}>
         {label}
         {shortcut && <span className="ml-1 font-mono font-normal opacity-70">({shortcut})</span>}
       </span>

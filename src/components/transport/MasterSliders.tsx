@@ -4,14 +4,16 @@ import { useMixerStore } from '../../store/mixerStore';
 import { useTransportStore } from '../../store/transportStore';
 import { CLIP_READOUT, MASTER_CLIP_TITLE } from '../mixer/clip';
 import { TouchSlider } from '../ui/TouchSlider';
-import { TempoControl } from './TempoControl';
+import { TapTempoButton, TempoControl } from './TempoControl';
 import { VolumeIcon, volumeWaves } from '../phone/icons';
 
 interface Props {
   className?: string;
+  /** Where the tap tempo popover opens: over the row when it's docked at the bottom. */
+  tapAt?: 'below' | 'above';
 }
 
-export function MasterSliders({ className = '' }: Props) {
+export function MasterSliders({ className = '', tapAt }: Props) {
   const engine = useAudioEngine();
   const { masterVolume, setMasterVolume } = useMixerStore();
   const clipping = masterVolume > useTransportStore((s) => s.masterClipAt);
@@ -35,7 +37,7 @@ export function MasterSliders({ className = '' }: Props) {
   return (
     <div
       data-tour="speed"
-      className={`grid grid-cols-[2rem_1fr_2.5rem] md:grid-cols-[2rem_6rem_2.5rem] tab:grid-cols-[2.5rem_6rem_2.5rem] gap-x-2 gap-y-0.5 tab:gap-y-1.5 items-center ${className}`}
+      className={`grid grid-cols-[2rem_1fr_2.5rem_auto] md:grid-cols-[2rem_6rem_2.5rem_auto] tab:grid-cols-[2.5rem_6rem_2.5rem_auto] gap-x-2 gap-y-0.5 tab:gap-y-1.5 items-center ${className}`}
     >
       <span className="flex h-5 md:h-4 tab:h-8 items-center justify-center text-gray-400" aria-hidden="true"><VolumeIcon className="h-5 w-5 tab:h-6 tab:w-6" waves={volumeWaves(masterVolume)} /></span>
       <TouchSlider
@@ -76,6 +78,8 @@ export function MasterSliders({ className = '' }: Props) {
           {Math.round(masterVolume * 100)}%
         </button>
       )}
+      {/* Beside both rows, so the block stays square: more for them, the tap tempo pad. */}
+      <TapTempoButton at={tapAt} />
       <TempoControl />
     </div>
   );
