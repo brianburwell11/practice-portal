@@ -101,6 +101,32 @@ export function prefetchBand(bandId: string): void {
     .catch(() => {});
 }
 
+/** A song's config, started when a finger touches its row, so it's on its way before the tap lands. */
+export function prefetchSongConfig(bandId: string, songId: string): void {
+  const key = `${bandId}/songs/${songId}/config.json`;
+  if (pending.has(key)) return;
+  start(key, () => fetchDoc(key));
+}
+
+interface ConnectionLike {
+  saveData?: boolean;
+  type?: string;
+}
+
+/**
+ * Whether songs may be downloaded before they're opened: only where the
+ * service worker will keep them, on Wi-Fi (or a wire), with Data Saver off.
+ * Where the browser doesn't say what the connection is, a computer counts as
+ * on Wi-Fi and a phone or tablet doesn't (so iPhones never do).
+ */
+export function canPrefetchMedia(): boolean {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.controller) return false;
+  const connection = (navigator as Navigator & { connection?: ConnectionLike }).connection;
+  if (connection?.saveData) return false;
+  if (connection?.type) return connection.type === 'wifi' || connection.type === 'ethernet';
+  return !window.matchMedia('(pointer: coarse)').matches;
+}
+
 /** Called once at startup: on a band page, start its documents now. */
 export function prefetchFromUrl(): void {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');

@@ -181,17 +181,23 @@ async function media(event: FetchEvent, req: Request, url: URL): Promise<Respons
   // plain URL instead. Rebuilt as a fresh response (no redirect, no signed URL).
   const res = await fetch(req);
   if (res.status !== 200) return res;
-  const blob = await res.blob();
-  const headers = {
+  const headers: Record<string, string> = {
     'Content-Type': res.headers.get('Content-Type') ?? 'application/octet-stream',
-    'Content-Length': String(blob.size),
   };
-  if (fresh) {
-    event.waitUntil((async () => {
-      await cache.put(key, new Response(blob, { headers }));
-      await putEntry({ key, bytes: blob.size, band: id.band, song: id.song, lastUsed: Date.now() });
-      await enforceCap(id.song);
-    })().catch((err) => console.warn('[sw] could not keep', key, err)));
-  }
-  return new Response(blob, { headers });
+  // Passed on only when it's the real size, so the page can show progress.
+  const length = res.headers.get('Content-Length');
+  if (length && !res.headers.get('Content-Encoding')) headers['Content-Length'] = length;
+  if (!fresh || !res.body) return new Response(res.body, { headers });
+
+  // The page reads one copy as it streams in while the other is kept.
+  const [toPage, toCache] = res.body.tee();
+  event.waitUntil((async () => {
+    const blob = await new Response(toCache).blob();
+    await cache.put(key, new Response(blob, {
+      headers: { 'Content-Type': headers['Content-Type'], 'Content-Length': String(blob.size) },
+    }));
+    await putEntry({ key, bytes: blob.size, band: id.band, song: id.song, lastUsed: Date.now() });
+    await enforceCap(id.song);
+  })().catch((err) => console.warn('[sw] could not keep', key, err)));
+  return new Response(toPage, { headers });
 }
