@@ -5,6 +5,12 @@ import { useTransportStore } from '../../store/transportStore';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { FRAME_SEC } from '../../audio/seekSteps';
 
+interface PlayerError {
+  message: string;
+  /** Show the "Are you using a VPN?" line under the message. */
+  vpnHint?: boolean;
+}
+
 interface Props {
   videoId: string;
   title?: string;
@@ -90,7 +96,7 @@ export function YouTubeMiniPlayer({
   const [calibrating, setCalibrating] = useState(false);
   const [savingSync, setSavingSync] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [playerError, setPlayerError] = useState<string | null>(null);
+  const [playerError, setPlayerError] = useState<PlayerError | null>(null);
   const playerRef = useRef<YouTubeIframeHandle>(null);
   const dragRef = useRef<{ startX: number; startY: number; baseX: number; baseY: number } | null>(null);
   const resizeRef = useRef<{ sx: number; sy: number; startX: number; startY: number; baseX: number; baseY: number; baseW: number } | null>(null);
@@ -119,19 +125,24 @@ export function YouTubeMiniPlayer({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const mapPlayerError = (code: number): string => {
+  const mapPlayerError = (code: number): PlayerError => {
     switch (code) {
       case 2:
-        return 'Invalid video';
+        return { message: 'Invalid video' };
       case 5:
-        return 'Playback error';
+        return { message: 'Playback error' };
       case 100:
-        return 'Video not found';
+        return { message: 'Video not found' };
+      // YouTube also answers with these when it distrusts the connection,
+      // which a VPN often triggers, so they get the VPN hint too.
       case 101:
       case 150:
-        return 'Embedding disabled';
+        return { message: 'Embedding disabled', vpnHint: true };
+      case 152:
+      case 153:
+        return { message: 'YouTube refused to play this video', vpnHint: true };
       default:
-        return `Error ${code}`;
+        return { message: `Error ${code}` };
     }
   };
 
@@ -447,7 +458,7 @@ export function YouTubeMiniPlayer({
         onReady={handleReady}
         onStateChange={handleStateChange}
         onError={(code) => setPlayerError(mapPlayerError(code))}
-        onLoadError={() => setPlayerError('YouTube unavailable')}
+        onLoadError={() => setPlayerError({ message: 'YouTube unavailable', vpnHint: true })}
       />
       {playerError && (
         <div
@@ -475,7 +486,10 @@ export function YouTubeMiniPlayer({
             <line x1="12" y1="8" x2="12" y2="12" />
             <line x1="12" y1="16" x2="12.01" y2="16" />
           </svg>
-          <span>{playerError}</span>
+          <span>{playerError.message}</span>
+          {playerError.vpnHint && (
+            <span style={{ color: '#d1d5db', fontSize: 11 }}>Are you using a VPN? Try turning it off.</span>
+          )}
           <span style={{ color: '#6b7280', fontSize: 10, fontFamily: 'monospace' }}>{videoId}</span>
         </div>
       )}
