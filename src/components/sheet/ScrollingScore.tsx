@@ -283,6 +283,10 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
     if (!scrollHost) return;
     panelWidthRef.current = 0;
     setPanelBox(placePanel(panel, scrollHost.scrollLeft, focusLeftPxRef.current, panelWidthRef));
+    // It's drawn in the score worker: place it again when an answer changes its width.
+    return panel?.subscribe(() => {
+      setPanelBox(placePanel(panel, scrollHost.scrollLeft, focusLeftPxRef.current, panelWidthRef));
+    });
   }, [panel, scrollHost]);
 
   // Reset the window anchor whenever the song changes

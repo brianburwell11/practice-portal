@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { ScoreEngine } from './page/museEncoreEngine';
+import type { RemoteScore } from './page/scoreClient';
 
 /**
  * Clicks closer together than this after a transposition finishes are
- * combined into one. Transposing re-reads and lays out the whole score (most
- * of a second on a long one, blocking the page), so pressing + three times
- * should cost one transposition, not three.
+ * combined into one. Transposing re-reads and lays out the whole score (a
+ * second or two on a long one, in the score worker), so pressing + three
+ * times should cost one transposition, not three.
  */
 const SETTLE_MS = 300;
 
@@ -16,7 +16,7 @@ const SETTLE_MS = 300;
  * The first change starts at once (after the new amount is shown); changes
  * that come while that's busy, or just after, wait until they stop.
  */
-export function useEngineTransposition(engine: ScoreEngine | null, semitones: number, onChanged: () => void): void {
+export function useEngineTransposition(engine: RemoteScore | null, semitones: number, onChanged: () => void): void {
   const onChangedRef = useRef(onChanged);
   useLayoutEffect(() => { onChangedRef.current = onChanged; });
   /** When the last transposition finished (performance.now()). */

@@ -12,7 +12,7 @@ import type { PartInfo } from '../EngravedStripRenderer';
 import { PartsMenu } from '../PartsMenu';
 import { TransposeControl } from '../TransposeControl';
 import { PageScoreView, type PageLayoutMode } from './PageScoreView';
-import type { SongScoreFiles } from './museEncoreEngine';
+import type { SongScoreFiles } from './scoreLoad';
 import { PhonePartsSheet, PhoneScoreHeader, PhoneScoreOptions, PhoneScorePlayer } from './PhoneScoreChrome';
 
 interface Props {

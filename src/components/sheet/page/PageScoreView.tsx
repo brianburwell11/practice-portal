@@ -9,7 +9,9 @@ import { useLoopSpans } from '../useLoopSpans';
 import { LOOP_SHADE, spanEdges } from '../loopSpans';
 import { scoreCanvasDpr } from '../canvasScale';
 import type { PartInfo } from '../EngravedStripRenderer';
-import { loadSongScore, logScoreTimings, ScoreEngine, scorePartIds, type MeasureRect, type SongScoreFiles } from './museEncoreEngine';
+import type { MeasureRect } from './museEncoreEngine';
+import { RemoteScore } from './scoreClient';
+import { loadSongScore, logScoreTimings, scorePartIds, type SongScoreFiles } from './scoreLoad';
 import { useEngineTransposition } from '../useEngineTransposition';
 import { applyScoreJumps } from '../scoreJumps';
 import { useSongStore } from '../../../store/songStore';
@@ -69,6 +71,8 @@ interface MeasureBox {
 }
 
 interface Geometry {
+  /** The engine's layout this was measured from: tiles are drawn at it. */
+  rev: number;
   mode: 'page' | 'fit-width' | 'two-up';
   /** CSS px per inch. */
   scale: number;
@@ -132,7 +136,9 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
   const transposeRef = useRef(transpose);
   useEffect(() => { transposeRef.current = transpose; }, [transpose]);
 
-  const [engine, setEngine] = useState<ScoreEngine | null>(null);
+  const [engine, setEngine] = useState<RemoteScore | null>(null);
+  /** Bumped when beat positions for the loop arrive. */
+  const [beatsRev, setBeatsRev] = useState(0);
   /** The score's own playing order, repeats unfolded (empty without repeats). */
   const [scoreOrder, setUnfolded] = useState<UnfoldedStep[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -196,9 +202,9 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
           setUnfolded([]);
         }
         // Already transposed (in the strip): drawn that way from the start.
-        const e = await ScoreEngine.open(source, { mode: 'page' }, transposeRef.current);
-        if (cancelled) return;
-        logScoreTimings('page view', load, e, source);
+        const e = await RemoteScore.open(source, { mode: 'page' }, transposeRef.current);
+        if (cancelled) { e.close(); return; }
+        logScoreTimings('page view', load, e.timings, source.kind, e.inWorker);
         const ids = scorePartIds(xml);
         partIdsRef.current = ids;
         onPartsRef.current?.(e.parts().map((p, i) => ({
@@ -220,6 +226,9 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filesKey]);
 
+  // Free the score in the worker when it's replaced or this goes away.
+  useEffect(() => () => engine?.close(), [engine]);
+
   // Show only the parts not hidden (at least one always stays).
   const hiddenKey = hiddenPartIds ? Array.from(hiddenPartIds).sort().join('|') : '';
   useEffect(() => {
@@ -232,7 +241,12 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
       if (hiddenPartIds?.has(id)) hidden.add(i);
     }
     if (hidden.size >= count) hidden.clear();
-    if (engine.setHiddenParts(hidden)) setScoreLayout((n) => n + 1);
+    let cancelled = false;
+    engine.setHiddenParts(hidden).then(
+      (changed) => { if (changed && !cancelled) setScoreLayout((n) => n + 1); },
+      (err) => console.error('Hiding parts failed', err),
+    );
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, hiddenKey]);
 
@@ -264,65 +278,69 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
     if (!engine || width <= 0 || !viewport) return;
     const mode: Geometry['mode'] = resolvedMode;
     const usable = Math.max(100, width - 2 * GUTTER_PX);
-
-    let scale: number;
-    let columns = 1;
-    if (mode === 'fit-width') {
-      scale = CSS_DPI * zoom;
-      engine.relayout({ mode: 'fit-width', widthInches: usable / scale });
-    } else {
-      engine.relayout({ mode: 'page' });
-      const first = engine.pageSize(0);
-      if (turns) {
-        // Two whole pages, as big as fit.
-        const fitHeight = Math.max(1, spreadHeight - 2 * GUTTER_PX) / first.height;
-        scale = Math.min(fitHeight, (usable - PAGE_GAP_PX) / 2 / first.width) * zoom;
-      } else if (spreads) {
-        // The whole page as tall as fits, side by side, scrolling sideways
-        // past the view's width.
-        const fitHeight = Math.max(1, spreadHeight - 2 * GUTTER_PX) / first.height;
-        scale = Math.min(fitHeight, usable / first.width) * zoom;
-        columns = engine.pageCount();
+    const fitScale = CSS_DPI * zoom;
+    let cancelled = false;
+    // Laid out again in the score worker (when anything changed), then measured.
+    engine.relayout(mode === 'fit-width' ? { mode: 'fit-width', widthInches: usable / fitScale } : { mode: 'page' }).then(() => {
+      if (cancelled) return;
+      let scale: number;
+      let columns = 1;
+      if (mode === 'fit-width') {
+        scale = fitScale;
       } else {
-        scale = Math.min(usable / first.width, MAX_FIT_SCALE) * zoom;
+        const first = engine.pageSize(0);
+        if (turns) {
+          // Two whole pages, as big as fit.
+          const fitHeight = Math.max(1, spreadHeight - 2 * GUTTER_PX) / first.height;
+          scale = Math.min(fitHeight, (usable - PAGE_GAP_PX) / 2 / first.width) * zoom;
+        } else if (spreads) {
+          // The whole page as tall as fits, side by side, scrolling sideways
+          // past the view's width.
+          const fitHeight = Math.max(1, spreadHeight - 2 * GUTTER_PX) / first.height;
+          scale = Math.min(fitHeight, usable / first.width) * zoom;
+          columns = engine.pageCount();
+        } else {
+          scale = Math.min(usable / first.width, MAX_FIT_SCALE) * zoom;
+        }
       }
-    }
 
-    const sizes = Array.from({ length: engine.pageCount() }, (_, p) => {
-      const s = engine.pageSize(p);
-      return { width: Math.ceil(s.width * scale), height: Math.ceil(s.height * scale) };
-    });
-    let { pages, width: contentWidth, height: y } = layoutSpread(sizes, columns, width, GUTTER_PX, PAGE_GAP_PX);
-    if (turns) {
-      // Two slots, the even pages on the left and the odd on the right, all at
-      // the top. Each page its own row, so none is pinned.
-      const slots = layoutSpread(sizes.slice(0, 2), 2, width, GUTTER_PX, PAGE_GAP_PX);
-      const slotOf = (p: number) => slots.pages[p % 2] ?? slots.pages[0];
-      pages = sizes.map((sz, p) => ({ top: GUTTER_PX, left: slotOf(p).left, width: sz.width, height: sz.height, row: p }));
-      contentWidth = slots.width;
-      y = GUTTER_PX + Math.max(0, ...sizes.map((sz) => sz.height)) + GUTTER_PX;
-    }
-
-    const beats = engine.measureBeatStarts();
-    const measures = engine.measureRects().map((r: MeasureRect | null, i): MeasureBox | null => {
-      const page = r ? pages[r.page] : undefined;
-      if (!r || !page) return null;
-      const left = page.left + r.x * scale;
-      const right = left + r.width * scale;
-      const beatIn = beats[i];
-      const beat = beatIn == null ? left : Math.min(right - 2, Math.max(left, page.left + beatIn * scale));
-      return { left, top: page.top + r.y * scale, width: right - left, height: r.height * scale, beat, page: r.page };
-    });
-
-    setGeometry((old) => {
-      // Remember the measure at the top of the view, to put it back after
-      // (unless a zoom gesture already chose the one under the fingers).
-      if (old && !anchorRef.current) {
-        anchorRef.current = anchorAt(old, viewport.scrollLeft + viewport.clientWidth / 2, viewport.scrollTop, viewport.scrollLeft, viewport.scrollTop);
+      const sizes = Array.from({ length: engine.pageCount() }, (_, p) => {
+        const s = engine.pageSize(p);
+        return { width: Math.ceil(s.width * scale), height: Math.ceil(s.height * scale) };
+      });
+      let { pages, width: contentWidth, height: y } = layoutSpread(sizes, columns, width, GUTTER_PX, PAGE_GAP_PX);
+      if (turns) {
+        // Two slots, the even pages on the left and the odd on the right, all at
+        // the top. Each page its own row, so none is pinned.
+        const slots = layoutSpread(sizes.slice(0, 2), 2, width, GUTTER_PX, PAGE_GAP_PX);
+        const slotOf = (p: number) => slots.pages[p % 2] ?? slots.pages[0];
+        pages = sizes.map((sz, p) => ({ top: GUTTER_PX, left: slotOf(p).left, width: sz.width, height: sz.height, row: p }));
+        contentWidth = slots.width;
+        y = GUTTER_PX + Math.max(0, ...sizes.map((sz) => sz.height)) + GUTTER_PX;
       }
-      const independent = turns || spreads;
-      return { mode, scale, pages, width: contentWidth, height: independent ? Math.max(1, spreadHeight) : y, measures, independent };
-    });
+
+      const beats = engine.measureBeatStarts();
+      const measures = engine.measureRects().map((r: MeasureRect | null, i): MeasureBox | null => {
+        const page = r ? pages[r.page] : undefined;
+        if (!r || !page) return null;
+        const left = page.left + r.x * scale;
+        const right = left + r.width * scale;
+        const beatIn = beats[i];
+        const beat = beatIn == null ? left : Math.min(right - 2, Math.max(left, page.left + beatIn * scale));
+        return { left, top: page.top + r.y * scale, width: right - left, height: r.height * scale, beat, page: r.page };
+      });
+
+      setGeometry((old) => {
+        // Remember the measure at the top of the view, to put it back after
+        // (unless a zoom gesture already chose the one under the fingers).
+        if (old && !anchorRef.current) {
+          anchorRef.current = anchorAt(old, viewport.scrollLeft + viewport.clientWidth / 2, viewport.scrollTop, viewport.scrollLeft, viewport.scrollTop);
+        }
+        const independent = turns || spreads;
+        return { rev: engine.rev, mode, scale, pages, width: contentWidth, height: independent ? Math.max(1, spreadHeight) : y, measures, independent };
+      });
+    }, (err) => console.error('Laying out the score failed', err));
+    return () => { cancelled = true; };
   }, [engine, width, spreadHeight, zoom, resolvedMode, spreads, turns, scoreLayout]);
 
   // After a re-layout, put the measure that was in view back where it was.
@@ -339,15 +357,15 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
     viewport.scrollLeft = Math.max(0, box.left - anchor.viewX);
   }, [geometry]);
 
-  // Draw the tiles near the view, one per frame; clear far ones.
+  // Draw the tiles near the view (in the score worker); clear far ones.
   useEffect(() => {
     const viewport = viewportRef.current;
     const layer = pagesLayerRef.current;
     if (!engine || !geometry || !viewport || !layer) return;
     const dpr = scoreCanvasDpr();
     const dpi = geometry.scale * dpr;
-    const queue = new Set<HTMLElement>();
-    let frame = 0;
+    /** Tiles asked for and not drawn yet. */
+    const drawing = new Map<HTMLElement, AbortController>();
 
     const draw = (el: HTMLElement) => {
       const p = Number(el.dataset.page);
@@ -355,39 +373,53 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
       const page = geometry.pages[p];
       if (!page) return;
       const h = Math.min(TILE_PX, page.height - t * TILE_PX);
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.ceil(page.width * dpr);
-      canvas.height = Math.ceil(h * dpr);
-      canvas.style.cssText = `display:block;width:${page.width}px;height:${h}px`;
-      const ctx = canvas.getContext('2d');
-      if (ctx) engine.draw(ctx, p, dpi, { x: 0, y: Math.round(t * TILE_PX * dpr), width: canvas.width, height: canvas.height });
-      el.replaceChildren(canvas);
+      const width = Math.ceil(page.width * dpr);
+      const height = Math.ceil(h * dpr);
+      const abort = new AbortController();
+      drawing.set(el, abort);
       el.dataset.drawn = '1';
+      engine.drawTile(geometry.rev, p, dpi, { x: 0, y: Math.round(t * TILE_PX * dpr), width, height }, abort.signal).then((bitmap) => {
+        if (drawing.get(el) === abort) drawing.delete(el);
+        if (!bitmap) return;
+        if (!abort.signal.aborted) {
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          // Sized by its tile, so after a zoom it stretches until it's replaced.
+          canvas.style.cssText = 'display:block;width:100%;height:100%';
+          canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+          el.replaceChildren(canvas);
+        }
+        bitmap.close();
+      }, (err) => console.error('Drawing the score failed', err));
     };
-    const pump = () => {
-      frame = 0;
-      const next = queue.values().next();
-      if (next.done) return;
-      queue.delete(next.value);
-      draw(next.value);
-      if (queue.size > 0) frame = requestAnimationFrame(pump);
+    const clear = (el: HTMLElement) => {
+      drawing.get(el)?.abort();
+      drawing.delete(el);
+      el.replaceChildren();
+      delete el.dataset.drawn;
     };
     const io = new IntersectionObserver((entries) => {
-      for (const e of entries) {
+      // Those in view first, then the ones near it.
+      const sorted = [...entries].sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+      for (const e of sorted) {
         const el = e.target as HTMLElement;
         if (e.isIntersecting) {
-          if (el.dataset.drawn !== '1') queue.add(el);
-        } else {
-          queue.delete(el);
-          if (el.dataset.drawn === '1') { el.replaceChildren(); delete el.dataset.drawn; }
+          if (el.dataset.drawn !== '1') draw(el);
+        } else if (el.dataset.drawn === '1' || el.firstChild) {
+          clear(el);
         }
       }
-      if (queue.size > 0 && !frame) frame = requestAnimationFrame(pump);
     }, { root: viewport, rootMargin: '150% 50%' });
 
+    // A new layout: the old tiles in view stay (stretched) until the new
+    // ones replace them, rather than going blank; far ones are cleared.
     const tiles = Array.from(layer.querySelectorAll<HTMLElement>('[data-tile]'));
-    for (const el of tiles) { el.replaceChildren(); delete el.dataset.drawn; io.observe(el); }
-    return () => { io.disconnect(); if (frame) cancelAnimationFrame(frame); };
+    for (const el of tiles) { delete el.dataset.drawn; io.observe(el); }
+    return () => {
+      io.disconnect();
+      for (const abort of drawing.values()) abort.abort();
+    };
   }, [engine, geometry]);
 
   // The cursor: the current measure from its first beat, and a line through it.
@@ -409,12 +441,24 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
       const rect = rects[span.written];
       const page = rect ? geometry.pages[rect.page] : undefined;
       if (!box || !page) continue;
-      const xs = engine.beatXs(span.written, span.beats).map((x) => (x == null ? null : page.left + x * geometry.scale));
+      const xs = engine.cachedBeatXs(span.written, span.beats)?.map((x) => (x == null ? null : page.left + x * geometry.scale)) ?? null;
       const { x0, x1 } = spanEdges(span, box.left, box.beat, box.left + box.width, xs);
       out.push({ key: span.written, page: box.page, left: x0, top: box.top, width: x1 - x0, height: box.height, isStart: span.isStart, isEnd: span.isEnd });
     }
     return out;
-  }, [geometry, engine, spans]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geometry, engine, spans, beatsRev]);
+
+  // Where the loop's beats are (from the worker); shaded evenly until they arrive.
+  useEffect(() => {
+    if (!engine || !geometry || spans.length === 0) return;
+    let cancelled = false;
+    engine.loadBeatXs(spans.map((span) => [span.written, span.beats])).then(
+      (arrived) => { if (arrived && !cancelled) setBeatsRev((n) => n + 1); },
+      () => undefined,
+    );
+    return () => { cancelled = true; };
+  }, [engine, geometry, spans]);
   const shade = invert ? LOOP_SHADE.dark : LOOP_SHADE.light;
 
   // Each page's written measures (first index and count), for how far through its page playback is.

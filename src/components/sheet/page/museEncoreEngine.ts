@@ -4,7 +4,10 @@
  * MuseScore Studio's layout engine. The scrolling strip uses MuseScore's
  * continuous view ('line'); the page view uses pages or a reflow.
  *
- * Loaded on demand (dynamic import), so first paint never pays for it.
+ * Runs in the score worker (`score.worker.ts`, through `scoreHost.ts`), so
+ * reading, laying out and drawing never hold up the page; on the page only
+ * where the browser can't draw in a worker. Loaded on demand (dynamic
+ * import), so first paint never pays for it.
  *
  * Two sources:
  * - MuseScore files (.mscz) render exactly as MuseScore lays them out: their
@@ -21,7 +24,7 @@
  */
 import type { MasterScore } from 'muse-encore';
 import { zipSync } from 'fflate';
-import { extractEntries, isZip, scoreBytesToXml, UnsafeArchiveError } from '../../../utils/safeUnzip';
+import { extractEntries, isZip, UnsafeArchiveError } from '../../../utils/safeUnzip';
 import { splitMultiMeasureRests } from './multiMeasureRests';
 import { partDisplayName } from './partName';
 import { clampTranspose, MAX_TRANSPOSE, transposedKey } from '../transpose';
@@ -75,6 +78,15 @@ function sanitizeMscz(bytes: Uint8Array, modified?: string): { bytes: Uint8Array
 }
 
 type MuseEncore = typeof import('muse-encore');
+
+/** A canvas to draw into: an OffscreenCanvas in a worker (or wherever there is one), else an element. */
+export function makeCanvas(width: number, height: number): OffscreenCanvas | HTMLCanvasElement {
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
 
 /** muse-encore internals used for the header position (not part of its public API). */
 interface InternalItem {
@@ -479,6 +491,11 @@ export class ScoreEngine {
     me.layoutScore(score);
   }
 
+  /** How the score is laid out now. */
+  get layoutMode(): ScoreLayout['mode'] {
+    return this.layout.mode;
+  }
+
   /** Half steps the score is shown transposed by. */
   get transposition(): number {
     return this.semitones;
@@ -563,10 +580,8 @@ export class ScoreEngine {
     const fallback = { top: 0, bottom: size.height };
     const w = Math.min(16000, Math.ceil(size.width * PROBE_DPI));
     const h = Math.ceil(size.height * PROBE_DPI);
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const canvas = makeCanvas(w, h);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
     if (!ctx || w === 0 || h === 0) return (this.bounds = fallback);
     this.me.drawPage(this.score, 0, ctx, { dpi: PROBE_DPI, region: { x: 0, y: 0, width: w, height: h } });
     const data = ctx.getImageData(0, 0, w, h).data;
@@ -746,77 +761,4 @@ export class ScoreEngine {
     this.invalidate();
     return true;
   }
-}
-
-/** Where a song's score files are, as resolved URLs. */
-export interface SongScoreFiles {
-  /** The MusicXML (.mxl) score: the repeat structure, and what's drawn without a .mscz. */
-  mxlUrl: string;
-  /** The original MuseScore file, drawn when present. */
-  msczUrl?: string;
-  /** YYYY-MM-DD date of the MuseScore file, for `$M`. */
-  modified?: string;
-}
-
-/**
- * Fetches a song's score files: the MusicXML text (always, for the repeat
- * structure) and what to draw (the .mscz when there is one). A .mscz that
- * fails to download falls back to drawing the MusicXML.
- */
-export async function fetchSongScore(files: SongScoreFiles): Promise<{ xml: string; source: ScoreSource }> {
-  const fetchBytes = async (url: string) => {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
-    return new Uint8Array(await res.arrayBuffer());
-  };
-  const [mxl, mscz] = await Promise.all([
-    fetchBytes(files.mxlUrl),
-    files.msczUrl ? fetchBytes(files.msczUrl).catch((e) => { console.warn('MuseScore file failed to load, drawing the MusicXML', e); return null; }) : null,
-  ]);
-  const xml = scoreBytesToXml(mxl);
-  const source: ScoreSource = mscz ? { kind: 'mscz', bytes: mscz, modified: files.modified } : { kind: 'musicxml', xml };
-  return { xml, source };
-}
-
-/** How long the score's files and the engine took to arrive, from when both were asked for. */
-export interface SongScoreLoadTimings {
-  startedAt: number;
-  fetchMs: number;
-  engineMs: number;
-}
-
-/**
- * Fetches a song's score files (`fetchSongScore`) while the engine (code and
- * core fonts) loads, timing each.
- */
-export async function loadSongScore(files: SongScoreFiles): Promise<{ xml: string; source: ScoreSource; load: SongScoreLoadTimings }> {
-  const startedAt = performance.now();
-  let fetchMs = 0;
-  let engineMs = 0;
-  const [score] = await Promise.all([
-    fetchSongScore(files).then((r) => { fetchMs = performance.now() - startedAt; return r; }),
-    preloadScoreEngine().then(() => { engineMs = performance.now() - startedAt; }),
-  ]);
-  return { ...score, load: { startedAt, fetchMs, engineMs } };
-}
-
-/**
- * Logs where the time went opening a score, from asking for its files to
- * laid out (drawing is not included), so it can be checked on a phone.
- */
-export function logScoreTimings(view: string, load: SongScoreLoadTimings, engine: ScoreEngine, source: ScoreSource): void {
-  const t = engine.timings;
-  const ms = (n: number) => `${Math.round(n)}ms`;
-  console.info(
-    `[score] ${view} (${source.kind}) ready in ${ms(performance.now() - load.startedAt)}:`
-    + ` files ${ms(load.fetchMs)}, engine ${ms(load.engineMs)} (code ${ms(t.codeMs)}, core fonts ${ms(t.fontsMs)}),`
-    + ` score fonts ${ms(t.scoreFontsMs)}, read ${ms(t.importMs)}, layout ${ms(t.layoutMs)}`
-    + (t.passes > 1 ? `, ${t.passes} passes` : ''),
-  );
-}
-
-/** MusicXML part ids in instrument order (saved hidden parts use them). */
-export function scorePartIds(xml: string): string[] {
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  return Array.from(doc.querySelectorAll('score-part')).map((el) => el.getAttribute('id') ?? '');
 }

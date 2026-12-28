@@ -1,7 +1,7 @@
 import { MSCZ_FILENAME, SCORE_FILENAME } from '../../config/schema';
 import { usePanelMinimizeStore } from '../../store/panelMinimizeStore';
 import { r2Url } from '../../utils/url';
-import type { SongScoreFiles } from './page/museEncoreEngine';
+import type { SongScoreFiles } from './page/scoreLoad';
 
 /**
  * Where a song's score files are: the MusicXML (`sheetMusicUrl`) and, when
@@ -42,7 +42,8 @@ export function songScoreFiles(
 /**
  * Starts a song's score downloading while its audio loads, so the score
  * view doesn't wait for it afterwards: the score files go into the HTTP
- * cache, and the sheet music engine and its core fonts start loading too.
+ * cache, and the sheet music engine and its core fonts start loading in the
+ * score worker too.
  * On desktop (where the strip shows straight away, unless it's minimized)
  * that's at once. On a phone it waits until the audio has loaded and the
  * page is idle, so it doesn't slow the song down, and it's skipped on a slow
@@ -60,7 +61,7 @@ export function warmSongScore(
     if (url) void fetch(url).catch(() => undefined);
   }
   const preload = () => {
-    void import('./page/museEncoreEngine').then((m) => m.preloadScoreEngine()).catch(() => undefined);
+    void import('./page/scoreClient').then((m) => m.preloadScoreEngine()).catch(() => undefined);
   };
   const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
   if (wide) {
