@@ -62,6 +62,12 @@
   --animate-drawer-out: drawer-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
   /* A menu grows out of the button that opened it (set the origin there). */
   --animate-menu-in: menu-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  /* And sinks back into it, faster, accelerating away. */
+  --animate-menu-out: menu-out 0.13s cubic-bezier(0.4, 0, 1, 1) forwards;
+  /* A tray over the sheet music (the mixer) slides in from the right edge,
+     and back out the same way. */
+  --animate-tray-in: tray-in 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-tray-out: tray-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 @keyframes sheet-in {
@@ -82,13 +88,26 @@
 @keyframes menu-in {
   from { opacity: 0; transform: scale(0.95); }
 }
+@keyframes menu-out {
+  to { opacity: 0; transform: scale(0.95); }
+}
+/* Its shadow comes and goes with it: past the edge, it would still show. */
+@keyframes tray-in {
+  from { transform: translateX(calc(100% + 0.75rem)); box-shadow: 0 0 0 transparent; }
+}
+@keyframes tray-out {
+  to { transform: translateX(calc(100% + 0.75rem)); box-shadow: 0 0 0 transparent; }
+}
 /* Reduce Motion: nothing travels or grows; the sheet and menus fade instead. */
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet-in,
-  .animate-drawer-in { animation: backdrop-in 0.2s ease-out; }
+  .animate-drawer-in,
+  .animate-tray-in { animation: backdrop-in 0.2s ease-out; }
   .animate-sheet-out,
   .animate-drawer-out,
+  .animate-tray-out,
   .animate-backdrop-out { animation: backdrop-out 0.15s ease-in forwards; }
+  .animate-menu-out { animation: backdrop-out 0.12s ease-in forwards; }
   .animate-menu-in { animation: backdrop-in 0.15s ease-out; }
   .animate-toast-in { animation: backdrop-in 0.2s ease-out; }
 }

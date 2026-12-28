@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
+import { usePresence } from '../../hooks/usePresence';
 import { useTransportStore } from '../../store/transportStore';
 import { TouchSlider } from '../ui/TouchSlider';
 import { GearIcon, MetronomeIcon } from '../phone/icons';
@@ -134,6 +135,8 @@ export function TapTempoButton({ at = 'below' }: { at?: 'below' | 'above' }) {
     };
   }, [open]);
 
+  const { mounted, leaving } = usePresence(open, popRef);
+
   const place = at === 'above' ? 'bottom-full mb-2 origin-bottom-left' : 'top-full mt-2 origin-top-left';
   const words = bpm === null ? 'Tap a tempo' : `Tap a tempo. Playing at ${bpm} BPM`;
   return (
@@ -155,13 +158,16 @@ export function TapTempoButton({ at = 'below' }: { at?: 'below' | 'above' }) {
       >
         <GearIcon className="h-4 w-4 tab:h-5 tab:w-5" />
       </button>
-      {open && (
+      {mounted && (
         <div
           ref={popRef}
           role="dialog"
           aria-labelledby="tap-tempo-title"
           tabIndex={-1}
-          className={`theme-default absolute left-0 z-[60] w-80 rounded-lg border border-gray-700 bg-gray-900 p-3 font-sans text-sm text-gray-100 shadow-xl focus-quiet animate-menu-in ${place}`}
+          // Leaving, it sinks back toward the gear, out of reach (and the
+          // pad's B and arrow keys with it).
+          inert={leaving}
+          className={`theme-default absolute left-0 z-[60] w-80 rounded-lg border border-gray-700 bg-gray-900 p-3 font-sans text-sm text-gray-100 shadow-xl focus-quiet ${place} ${leaving ? 'pointer-events-none animate-menu-out' : 'animate-menu-in'}`}
         >
           <TapTempoPad keys compact />
         </div>

@@ -56,6 +56,12 @@ interface Props {
   /** 'page': MuseScore's own pages. 'fit-width': re-wrapped to the screen. 'auto': pages unless narrow.
    *  'two-up': two pages at a time, the other turned a few bars into the current one. */
   layoutMode?: PageLayoutMode;
+  /**
+   * When given, the Follow button (shown once you've scrolled away while it
+   * plays) is the caller's to draw: this hears how to resume, or null when
+   * it's following. Otherwise it's drawn here, in the bottom right corner.
+   */
+  onFollowPaused?: (resume: (() => void) | null) => void;
 }
 
 type PageBox = SpreadPage;
@@ -116,7 +122,7 @@ interface Anchor {
  * The cursor comes from the same `useScorePosition` as the scrolling strip,
  * so the two always agree.
  */
-export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs = false, transpose = 0, layoutMode = 'auto' }: Props) {
+export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs = false, transpose = 0, layoutMode = 'auto', onFollowPaused }: Props) {
   const audio = useAudioEngine();
   const playing = useTransportStore((s) => s.playing);
   const zoom = useSheetMusicStore((s) => s.pageZoom);
@@ -875,6 +881,8 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
   }, [geometry, engine, beatTimes, unfolded, audio]);
 
   const resumeFollow = useCallback(() => setFollowPaused(false), []);
+  const showFollow = followPaused && status === 'ready';
+  useEffect(() => { onFollowPaused?.(showFollow ? resumeFollow : null); }, [onFollowPaused, showFollow, resumeFollow]);
 
   return (
     <div className="relative h-full w-full">
@@ -969,7 +977,7 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
           </div>
         </div>
       </div>
-      {followPaused && status === 'ready' && (
+      {showFollow && !onFollowPaused && (
         <button
           onClick={resumeFollow}
           className="absolute bottom-3 right-3 rounded-full bg-cyan-600 px-3 py-1.5 text-sm font-medium text-white shadow-lg hover:bg-cyan-500"

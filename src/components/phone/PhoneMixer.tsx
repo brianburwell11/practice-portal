@@ -16,7 +16,7 @@ import { useMixerActions } from '../mixer/useMixerActions';
 import { formatPan, useStemControls } from '../mixer/useStemControls';
 import { Skeleton } from '../ui/Loading';
 import { StemLoadMark } from '../mixer/StemLoadMark';
-import { DotsIcon, MixerIcon, SaveIcon } from './icons';
+import { CloseIcon, DotsIcon, MixerIcon, SaveIcon } from './icons';
 import { useViewFocus } from '../../hooks/useViewFocus';
 import { InPlace } from './InPlace';
 import { PhoneSlider } from './PhoneSlider';
@@ -35,10 +35,16 @@ const PAN_SNAP = 0.04;
 
 /** The phone's mixer, in a sheet over the player. The music keeps going. */
 export function PhoneMixer({ onClose }: { onClose: () => void }) {
-  return <Sheet label="Mixer" fill onClose={onClose}>{() => <Mixer />}</Sheet>;
+  return <Sheet label="Mixer" fill onClose={onClose}>{() => <MixerContent />}</Sheet>;
 }
 
-function Mixer() {
+/**
+ * What the phone's mixer holds, for its sheet and for the side tray over
+ * full screen sheet music on bigger screens: the mix's title row and menu,
+ * the linked mutes and solos, then a row per part. Fills a flex column and
+ * scrolls its rows. `onClose`: a close button at the end of the title row.
+ */
+export function MixerContent({ onClose }: { onClose?: () => void } = {}) {
   const actions = useMixerActions();
   const canSave = useCan('song.audio.write');
   const [view, setView] = useState<'mix' | 'menu'>('mix');
@@ -48,7 +54,7 @@ function Mixer() {
     <div ref={viewRef} tabIndex={-1} className="focus-quiet flex min-h-0 flex-1 flex-col">
       {view === 'mix' && (
         <>
-          <MixerHead actions={actions} canSave={canSave} onMenu={() => setView('menu')} />
+          <MixerHead actions={actions} canSave={canSave} onMenu={() => setView('menu')} onClose={onClose} />
           <MixerRows />
         </>
       )}
@@ -90,7 +96,7 @@ const SAVE_WORDS = { idle: '', pending: 'Cancel save', saving: 'Saving…', save
 type Actions = ReturnType<typeof useMixerActions>;
 
 /** The title row, with the mix's menu (save, templates, reset), and the linked mutes and solos. */
-function MixerHead({ actions, canSave, onMenu }: { actions: Actions; canSave: boolean; onMenu: () => void }) {
+function MixerHead({ actions, canSave, onMenu, onClose }: { actions: Actions; canSave: boolean; onMenu: () => void; onClose?: () => void }) {
   return (
     <div className="shrink-0 px-4">
       <div className="flex items-center gap-2 pb-2.5">
@@ -107,13 +113,18 @@ function MixerHead({ actions, canSave, onMenu }: { actions: Actions; canSave: bo
                 <span className="text-[15px] text-gray-300">{SAVE_WORDS[actions.saveState]}</span>
               )}
             </span>
-            <button type="button" onClick={onMenu} aria-label="Mix options" className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:bg-gray-700">
+            <button type="button" onClick={onMenu} aria-label="Mix options" className={`${onClose ? '' : '-mr-2'} flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-gray-800 active:bg-gray-700`}>
               <DotsIcon />
             </button>
           </>
         ) : (
           <button type="button" onClick={actions.handleResetAll} disabled={actions.mixerIsAtDefaults} className={`${PILL} bg-gray-700 px-3.5 disabled:bg-transparent disabled:text-gray-500`}>
             Reset mix
+          </button>
+        )}
+        {onClose && (
+          <button type="button" onClick={onClose} aria-label="Close the mixer" title="Close (X)" className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-gray-800 active:bg-gray-700">
+            <CloseIcon />
           </button>
         )}
       </div>

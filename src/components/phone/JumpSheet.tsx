@@ -20,6 +20,21 @@ export type JumpTab = 'jump' | 'passages';
  * let the dock remember which tab was used last.
  */
 export function JumpSheet({ onClose, tab = 'jump', onTab }: { onClose: () => void; tab?: JumpTab; onTab?: (tab: JumpTab) => void }) {
+  return (
+    <Sheet label="Jump to a spot" onClose={onClose}>
+      {(close) => <JumpContent tab={tab} onTab={onTab} onDone={() => close()} />}
+    </Sheet>
+  );
+}
+
+/**
+ * What the jump sheet holds, for the phone's sheet and the tray over the
+ * sheet music on bigger screens: the Jump to and My passages tabs, the
+ * time and measure fields, the sections, and the passages. `onDone` is
+ * called after a jump or a passage starts playing. Its own top row sticks
+ * while the rest scrolls, on a gray-900 background.
+ */
+export function JumpContent({ tab = 'jump', onTab, onDone }: { tab?: JumpTab; onTab?: (tab: JumpTab) => void; onDone: () => void }) {
   const hasPassages = useSnippetsStore((s) => s.loaded);
   const passageCount = useSnippetsStore((s) => s.snippets.length);
   const [chosen, setChosen] = useState<JumpTab>(tab);
@@ -36,90 +51,84 @@ export function JumpSheet({ onClose, tab = 'jump', onTab }: { onClose: () => voi
   const sections = tapMap.filter((e) => e.type === 'section');
   const current = useTransportStore((s) => sections.filter((e) => e.time <= s.position).length - 1);
 
+  const go = (time: number) => {
+    engine.seek(time);
+    onDone();
+  };
   return (
-    <Sheet label="Jump to a spot" onClose={onClose}>
-      {(close) => {
-        const go = (time: number) => {
-          engine.seek(time);
-          close();
-        };
-        return (
-          <>
-            <div className="sticky top-0 z-10 shrink-0 bg-gray-900 pb-3">
-              {hasPassages ? (
-                <div role="tablist" aria-label="Jump to, or your passages" className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-gray-800 p-1">
-                  {([['jump', 'Jump to'], ['passages', 'My passages']] as const).map(([t, name]) => (
-                    <button
-                      key={t}
-                      type="button"
-                      role="tab"
-                      aria-selected={showing === t}
-                      onClick={() => choose(t)}
-                      className={`min-h-11 rounded-lg text-[15px] font-semibold transition-colors ${showing === t ? 'bg-gray-600 text-gray-50' : 'text-gray-400 active:text-gray-200'}`}
-                    >
-                      {name}
-                      {t === 'passages' && passageCount > 0 && <span className="font-normal text-gray-300 tabular-nums"> ({passageCount})</span>}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <h2 className="px-1 pb-3 pt-1 text-xl font-bold">Jump to</h2>
-              )}
-              {showing === 'jump' && (
-              <div key="jump" className={`flex gap-2 ${hasPassages ? 'animate-fade-in' : ''}`}>
-                <JumpField
-                  label="Time"
-                  now={now}
-                  show={formatTimeInput}
-                  maxDigits={4}
-                  toTime={(digits) => {
-                    const t = parseTimeDigits(digits);
-                    return t !== null && t <= duration ? t : null;
-                  }}
-                  onGo={go}
-                />
-                {tapMap.length > 0 && (
-                  <JumpField
-                    label="Measure"
-                    now={String(measure)}
-                    maxDigits={4}
-                    toTime={(digits) => (Number(digits) > 0 ? measureBeatToTime(tapMap, Number(digits), 1) : null)}
-                    onGo={go}
-                  />
-                )}
-              </div>
-              )}
-            </div>
-            {showing === 'passages' && (
-              <div key="passages" className="animate-fade-in">
-                <SnippetList phone onPlay={close} />
-              </div>
-            )}
-            {showing === 'jump' && sections.length > 0 && (
-              <div className={`flex flex-col gap-1 ${hasPassages ? 'animate-fade-in' : ''}`}>
-                {sections.map((s, i) => {
-                  const on = i === current;
-                  return (
-                    <button
-                      key={i}
-                      ref={on ? revealCurrent : undefined}
-                      type="button"
-                      aria-current={on || undefined}
-                      onClick={() => go(s.time)}
-                      className={`flex min-h-[52px] w-full shrink-0 items-center gap-3 rounded-xl px-3.5 text-left active:bg-gray-700 ${on ? 'bg-gray-800' : ''}`}
-                    >
-                      <span className={`min-w-0 flex-1 truncate text-[17px] ${on ? 'font-bold' : 'font-medium'}`}>{s.label || `Section ${i + 1}`}</span>
-                      <span className="text-sm text-gray-400 tabular-nums">Measure {measureBeatAt(tapMap, s.time)?.measure ?? 1}</span>
-                      <span className="w-11 text-right text-[15px] text-gray-200 tabular-nums">{formatTime(s.time)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        );
-      }}
-    </Sheet>
+    <>
+      <div className="sticky top-0 z-10 shrink-0 bg-gray-900 pb-3">
+        {hasPassages ? (
+          <div role="tablist" aria-label="Jump to, or your passages" className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-gray-800 p-1">
+            {([['jump', 'Jump to'], ['passages', 'My passages']] as const).map(([t, name]) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={showing === t}
+                onClick={() => choose(t)}
+                className={`min-h-11 rounded-lg text-[15px] font-semibold transition-colors ${showing === t ? 'bg-gray-600 text-gray-50' : 'text-gray-400 hover:text-gray-200 active:text-gray-200'}`}
+              >
+                {name}
+                {t === 'passages' && passageCount > 0 && <span className="font-normal text-gray-300 tabular-nums"> ({passageCount})</span>}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <h2 className="px-1 pb-3 pt-1 text-xl font-bold">Jump to</h2>
+        )}
+        {showing === 'jump' && (
+        <div key="jump" className={`flex gap-2 ${hasPassages ? 'animate-fade-in' : ''}`}>
+          <JumpField
+            label="Time"
+            now={now}
+            show={formatTimeInput}
+            maxDigits={4}
+            toTime={(digits) => {
+              const t = parseTimeDigits(digits);
+              return t !== null && t <= duration ? t : null;
+            }}
+            onGo={go}
+          />
+          {tapMap.length > 0 && (
+            <JumpField
+              label="Measure"
+              now={String(measure)}
+              maxDigits={4}
+              toTime={(digits) => (Number(digits) > 0 ? measureBeatToTime(tapMap, Number(digits), 1) : null)}
+              onGo={go}
+            />
+          )}
+        </div>
+        )}
+      </div>
+      {showing === 'passages' && (
+        <div key="passages" className="animate-fade-in">
+          <SnippetList phone onPlay={onDone} />
+        </div>
+      )}
+      {showing === 'jump' && sections.length > 0 && (
+        <div className={`flex flex-col gap-1 ${hasPassages ? 'animate-fade-in' : ''}`}>
+          {sections.map((s, i) => {
+            const on = i === current;
+            return (
+              <button
+                key={i}
+                ref={on ? revealCurrent : undefined}
+                type="button"
+                aria-current={on || undefined}
+                onClick={() => go(s.time)}
+                className={`flex min-h-[52px] w-full shrink-0 items-center gap-3 rounded-xl px-3.5 text-left hover:bg-gray-800 active:bg-gray-700 ${on ? 'bg-gray-800' : ''}`}
+              >
+                <span className={`min-w-0 flex-1 truncate text-[17px] ${on ? 'font-bold' : 'font-medium'}`}>{s.label || `Section ${i + 1}`}</span>
+                <span className="text-sm text-gray-400 tabular-nums">Measure {measureBeatAt(tapMap, s.time)?.measure ?? 1}</span>
+                <span className="w-11 text-right text-[15px] text-gray-200 tabular-nums">{formatTime(s.time)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }
 

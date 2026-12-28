@@ -14,6 +14,8 @@ import { TransposeControl } from '../TransposeControl';
 import { PageScoreView, type PageLayoutMode } from './PageScoreView';
 import type { SongScoreFiles } from './scoreLoad';
 import { PhonePartsSheet, PhoneScoreHeader, PhoneScoreOptions, PhoneScorePlayer } from './PhoneScoreChrome';
+import { ScoreJumpTray } from './ScoreJumpTray';
+import { ScoreTrays } from './ScoreTrays';
 
 interface Props {
   title: string;
@@ -64,6 +66,10 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
   const theme = useBandTheme();
   const [sheet, setSheet] = useState<'options' | 'parts' | null>(null);
   const [speedOpen, setSpeedOpen] = useState(false);
+  // How to catch the score back up to the music, while you've scrolled away:
+  // its Follow button sits with the mixer's, in the corner they share.
+  const [resumeFollow, setResumeFollow] = useState<(() => void) | null>(null);
+  const onFollowPaused = useCallback((resume: (() => void) | null) => setResumeFollow(() => resume), []);
   const closeSpeed = useCallback(() => setSpeedOpen(false), []);
   // Keep the screen on while playing (a phone on a music stand).
   useWakeLock(useTransportStore((s) => s.playing));
@@ -162,8 +168,18 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
       {/* The same element either way, so turning a phone (which can make it
           wide) doesn't draw the score again. */}
       <div className="relative min-h-0 flex-1">
-        <PageScoreView files={files} hiddenPartIds={hiddenPartIds} onParts={onParts} repeatAfterDcDs={repeatAfterDcDs} transpose={transpose} layoutMode={layout} />
+        <PageScoreView
+          files={files}
+          hiddenPartIds={hiddenPartIds}
+          onParts={onParts}
+          repeatAfterDcDs={repeatAfterDcDs}
+          transpose={transpose}
+          layoutMode={layout}
+          onFollowPaused={phone ? undefined : onFollowPaused}
+        />
         <NotesLayer overlay />
+        {/* A phone's mixer is in its player; here it's a tray. */}
+        {!phone && <ScoreTrays follow={resumeFollow} />}
         {phone && <PhoneSpeed open={speedOpen} onClose={closeSpeed} />}
       </div>
 
@@ -171,7 +187,8 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
         className="border-t border-gray-800 bg-gray-900"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
       >
-        <CompactTransport touch={touch} />
+        {/* Jumping sits with where playback is: a phone's bookmark is in its player too. */}
+        <CompactTransport touch={touch} end={<ScoreJumpTray touch={touch} />} />
       </div>}
       {phone && sheet === 'options' && (
         <PhoneScoreOptions

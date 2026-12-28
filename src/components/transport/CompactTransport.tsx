@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { MasterSliders } from './MasterSliders';
 import { MeasureBeatJump, TimeJump } from './PositionJump';
 import { LoopButton, PlayPauseButton, StopButton } from './TransportButtons';
@@ -11,11 +12,16 @@ const INPUT = 'text-xs bg-gray-700 border border-gray-500 rounded px-0.5 outline
  * loop on it, as usual), and where playback is, which can be typed into to
  * jump. Touch layouts get bigger buttons and long-press to stop.
  */
-export function CompactTransport({ touch = false }: { touch?: boolean }) {
+export function CompactTransport({ touch = false, end }: {
+  touch?: boolean;
+  /** At the end of the bar, after where playback is (full screen sheet music's bookmark). */
+  end?: ReactNode;
+}) {
   const size = touch ? 'lg' : 'sm';
 
   return (
-    <div className="flex items-center gap-2 px-3 py-2">
+    // Relative: what opens from `end` (a tray) opens up out of the bar.
+    <div className="relative flex items-center gap-2 px-3 py-2">
       {!touch && <StopButton size={size} />}
       <PlayPauseButton size={size} longPressStops={touch} />
       <LoopButton size={size} verb={touch ? 'Tap' : 'Click'} />
@@ -36,6 +42,7 @@ export function CompactTransport({ touch = false }: { touch?: boolean }) {
         <TimeJump className="[&>span]:text-gray-500" inputClassName={INPUT} />
         <MeasureBeatJump className="text-gray-500" inputClassName={INPUT} />
       </div>
+      {end}
     </div>
   );
 }

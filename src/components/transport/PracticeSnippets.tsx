@@ -449,6 +449,9 @@ function MyPassages({ className = '' }: { className?: string }) {
   );
 }
 
+/** A touch screen: the waveform sets a loop with press, hold, then drag there. */
+const coarsePointer = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
 /** Save the loop, then your passages in the song: play, save a new speed, rename, edit, remove. */
 export function SnippetList({ phone = false, onPlay }: { phone?: boolean; onPlay?: () => void }) {
   const engine = useAudioEngine();
@@ -549,7 +552,8 @@ export function SnippetList({ phone = false, onPlay }: { phone?: boolean; onPlay
           </>
         ) : (
           <p className={`text-balance text-gray-400 ${note}`}>
-            {phone ? 'Hold the waveform, then drag, to set a loop.' : 'Drag across the waveform to set a loop.'} Save it here as a passage to come back to.
+            {/* As the waveform takes it: a mouse drags, a touch holds first. */}
+            {coarsePointer() ? 'Hold the waveform, then drag, to set a loop.' : 'Drag across the waveform to set a loop.'} Save it here as a passage to come back to.
           </p>
         )}
         </div>
