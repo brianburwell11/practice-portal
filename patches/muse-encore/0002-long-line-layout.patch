@@ -1,0 +1,204 @@
+diff --git a/src/engraving/infrastructure/shape.ts b/src/engraving/infrastructure/shape.ts
+index 224b6cd..9cbeb36 100644
+--- a/src/engraving/infrastructure/shape.ts
++++ b/src/engraving/infrastructure/shape.ts
+@@ -43,6 +43,76 @@ export function intersects(a: number, b: number, c: number, d: number, minCleara
+     return (b + minClearance > c - TIE) && (a < d + minClearance + TIE)
+ }
+ 
++/** Shape.minVerticalDistance compares every pair below this many; above, minVerticalDistanceSweep */
++const SWEEP_MIN_PAIRS = 4096
++/** Elements wider than this (layout units, 2 inches) are compared with every element, not by position */
++const SWEEP_WIDE = 2400
++
++/**
++ * Deviation from C++ (speed): Shape.minVerticalDistance for big shapes, such as the skylines of two staves of a long
++ * continuous view (one system for the whole score), where comparing every pair made the layout quadratic in the
++ * score's length. The same pairs are compared with the same `intersects`, so the result (a maximum) is the same:
++ * the elements of `upper` are sorted by their left edge and only those that can reach each lower element are
++ * compared, plus the few wide ones (and any with a negative width) every time.
++ */
++function minVerticalDistanceSweep(upper: readonly ShapeElement[], lower: readonly ShapeElement[], minHorizontalClearance: number): number {
++    const TIE = 1e-9
++    const narrow: ShapeElement[] = []
++    const wide: ShapeElement[] = []
++    for (const r1 of upper) {
++        if (r1.height() <= 0.0) {
++            continue
++        }
++        const w = r1.right() - r1.left()
++        if (w >= 0.0 && w <= SWEEP_WIDE) {
++            narrow.push(r1)
++        } else {
++            wide.push(r1)
++        }
++    }
++    narrow.sort((p, q) => p.left() - q.left())
++    const lefts = narrow.map(r => r.left())
++    // first index whose left is >= x
++    const lowerBound = (x: number): number => {
++        let lo = 0
++        let hi = lefts.length
++        while (lo < hi) {
++            const mid = (lo + hi) >> 1
++            if (lefts[mid] < x) {
++                lo = mid + 1
++            } else {
++                hi = mid
++            }
++        }
++        return lo
++    }
++    let dist = -DBL_MAX
++    for (const r2 of lower) {
++        if (r2.height() <= 0.0) {
++            continue
++        }
++        const bx1 = r2.left()
++        const bx2 = r2.right()
++        const top = r2.top()
++        for (const r1 of wide) {
++            if (intersects(r1.left(), r1.right(), bx1, bx2, minHorizontalClearance)) {
++                dist = Math.max(dist, r1.bottom() - top)
++            }
++        }
++        // intersects needs left < bx2 + clearance + TIE and right > bx1 - clearance - TIE, and a narrow element's
++        // right is at most SWEEP_WIDE past its left; a little slack beyond that
++        const from = lowerBound(Math.min(bx1, bx2) - minHorizontalClearance - SWEEP_WIDE - 1.0)
++        const until = Math.max(bx1, bx2) + minHorizontalClearance + 1.0
++        for (let i = from; i < narrow.length && lefts[i] <= until; i++) {
++            const r1 = narrow[i]
++            if (intersects(r1.left(), r1.right(), bx1, bx2, minHorizontalClearance)) {
++                dist = Math.max(dist, r1.bottom() - top)
++            }
++        }
++    }
++    return dist
++}
++
+ export class Shape {
+     static readonly Type = ShapeType
+ 
+@@ -71,6 +141,13 @@ export class Shape {
+         return s
+     }
+ 
++    /** clone() without the elements (clone() then clear()) */
++    cloneEmpty(): Shape {
++        const s = new Shape()
++        s.m_type = this.m_type
++        return s
++    }
++
+     type(): ShapeType { return this.m_type }
+     isComposite(): boolean { return this.m_type === ShapeType.Composite }
+     size(): number { return this.m_elements.length }
+@@ -286,6 +363,9 @@ export class Shape {
+         if (this.empty() || a.empty()) {
+             return 0.0
+         }
++        if (this.m_elements.length * a.m_elements.length > SWEEP_MIN_PAIRS) {
++            return minVerticalDistanceSweep(this.m_elements, a.m_elements, minHorizontalClearance)
++        }
+         let dist = -DBL_MAX // min real
+         for (const r2 of a.m_elements) {
+             if (r2.height() <= 0.0) {
+diff --git a/src/engraving/infrastructure/skyline.ts b/src/engraving/infrastructure/skyline.ts
+index 3a1ff30..e0fa59c 100644
+--- a/src/engraving/infrastructure/skyline.ts
++++ b/src/engraving/infrastructure/skyline.ts
+@@ -113,15 +113,50 @@ export class SkylineLine {
+ 
+     remove_if(p: (e: ShapeElement) => boolean): boolean { return this.m_shape.remove_if(p) }
+ 
+-    getFilteredCopy(filterOut: (e: ShapeElement) => boolean): SkylineLine {
+-        const n = this.clone()
+-        n.m_shape.clear()
++    /**
++     * Deviation from C++ (speed): with `near`, only the elements that can come within `near.clearance` of `near.shape`
++     * horizontally are copied, which is all a vertical distance to that shape (Shape.minVerticalDistance) looks at.
++     * One element that is kept but too far away is copied when nothing else is, so the copy is empty exactly when
++     * C++'s would be (an empty skyline gives a distance of 0). In a long continuous view (one system for the whole
++     * score) copying the whole skyline for every autoplaced element made the layout quadratic in the score's length.
++     * The copy also no longer clones every element of the skyline first and then drops them.
++     */
++    getFilteredCopy(filterOut: (e: ShapeElement) => boolean, near?: { shape: Shape; clearance: number }): SkylineLine {
++        const n = new SkylineLine(this.m_isNorth)
++        n.m_shape = this.m_shape.cloneEmpty()
++        n.m_staffLineEdges = this.m_staffLineEdges.map(([k, v]) => [k, { ...v }])
++        let lo = -Infinity
++        let hi = Infinity
++        if (near && !near.shape.empty()) {
++            lo = Infinity
++            hi = -Infinity
++            for (const e of near.shape.elements()) {
++                lo = Math.min(lo, e.left(), e.right())
++                hi = Math.max(hi, e.left(), e.right())
++            }
++            // a little slack beyond the clearance: `intersects` treats near ties as intersecting
++            const slack = 1.0
++            lo -= near.clearance + slack
++            hi += near.clearance + slack
++        }
++        let farKept: ShapeElement | null = null
+         for (const shapeEl of this.m_shape.elements()) {
++            const l = shapeEl.left()
++            const r = shapeEl.right()
++            if (Math.max(l, r) < lo || Math.min(l, r) > hi) {
++                if (!farKept && !filterOut(shapeEl)) {
++                    farKept = shapeEl
++                }
++                continue
++            }
+             if (filterOut(shapeEl)) {
+                 continue
+             }
+             n.m_shape.add(shapeEl)
+         }
++        if (farKept && n.m_shape.empty()) {
++            n.m_shape.add(farKept)
++        }
+         return n
+     }
+ 
+diff --git a/src/engraving/rendering/score/autoplace.ts b/src/engraving/rendering/score/autoplace.ts
+index ea98bed..9734d44 100644
+--- a/src/engraving/rendering/score/autoplace.ts
++++ b/src/engraving/rendering/score/autoplace.ts
+@@ -71,7 +71,7 @@ export class Autoplace {
+                     return false
+                 }
+                 return Autoplace.itemsShouldIgnoreEachOther(item, skylineItem)
+-            })
++            }, { shape, clearance: minSkylineHorizontalClearance })
+ 
+             if (filteredSkyline.elements().length === 0) {
+                 if (add && item.addToSkyline()) {
+@@ -140,7 +140,7 @@ export class Autoplace {
+                     return false
+                 }
+                 return Autoplace.itemsShouldIgnoreEachOther(item, skylineItem)
+-            })
++            }, { shape: sh, clearance: 0.0 })
+             let d: number
+             sk.add(sh)
+             if (above) {
+@@ -197,7 +197,8 @@ export class Autoplace {
+             const above = item.spanner().placeAbove()
+             const sl = new SkylineLine(!above)
+             const sh = item.shape()
+-            sl.add(sh.clone().translate(item.pos()))
++            const placed = sh.clone().translate(item.pos())
++            sl.add(placed)
+             let yd = 0.0
+             const stfIdx = item.effectiveStaffIdx()
+             if (stfIdx === -1) {
+@@ -219,7 +220,7 @@ export class Autoplace {
+                     return false
+                 }
+                 return Autoplace.itemsShouldIgnoreEachOther(item, skylineItem)
+-            })
++            }, { shape: placed, clearance: 0.0 })
+             if (above) {
+                 const d = sl.minDistance(filteredSkyline)
+                 if (d > -md) {

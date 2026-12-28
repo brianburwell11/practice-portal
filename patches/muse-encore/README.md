@@ -10,6 +10,7 @@ is skipped. Each patch is licensed like the engine, GPL-3.0-only.
 | Patch | What it does |
 |---|---|
 | `0001-lazy-fonts.patch` | Lazy font loading. `initEngravingFonts(load, { fonts })` loads only the fonts named, `ensureEngravingFonts(names)` loads more later, and `takeMissingEngravingFonts()` reports any font layout asked for that wasn't loaded, so the app can load it and lay out again. Without `fonts`, every font loads as before. |
+| `0002-long-line-layout.patch` | Faster layout of a long line (the scrolling strip's continuous view puts the whole score in one system). Placing a dynamic, articulation or hairpin copies only the part of the staff's skyline near it (`SkylineLine.getFilteredCopy(filter, near)`), and the distance between two big shapes is found by sorting rather than comparing every pair (`Shape.minVerticalDistance`). Both compare the same pairs as before, so the layout is exactly the same: a 455-measure, 5-staff chart went from 10.2 s to 2.6 s per layout. |
 
 ## Changing a patch, or adding one
 

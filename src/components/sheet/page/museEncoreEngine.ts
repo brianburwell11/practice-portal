@@ -215,10 +215,12 @@ function scoreFonts(me: MuseEncore, text: string): string[] {
   if (/group="tablature"|<sign>TAB<\/sign>/.test(text)) ['MScoreTabulature', 'FreeSans', 'FreeSerif'].forEach((f) => fonts.add(f));
   if (/<FretDiagram|<frame[\s>]/.test(text)) fonts.add('FreeSans');
   if (/<FiguredBass|<figured-bass/.test(text)) fonts.add('MScoreBC');
-  // Leland Text has the tempo, dynamic and accidental symbols; for the rest
-  // (segno, coda, pedal marks...) text falls back to Bravura Text.
-  if ([...text.matchAll(/<sym>([^<]*)<\/sym>/g)].some((m) => !/^(met|dynamic|accidental)/.test(m[1]))
-    || /<segno[\s/>]|<coda[\s/>]/.test(text)) fonts.add('Bravura Text');
+  // Leland Text has the dynamic and accidental symbols; for the rest (segno,
+  // coda, pedal marks...) text falls back to Bravura Text. So does a tempo
+  // mark's note (♩ = 120): Leland Text has the note but no space, and the
+  // engine looks the space up in Bravura Text.
+  if ([...text.matchAll(/<sym>([^<]*)<\/sym>/g)].some((m) => !/^(dynamic|accidental)/.test(m[1]))
+    || /<segno[\s/>]|<coda[\s/>]|<metronome[\s>]/.test(text)) fonts.add('Bravura Text');
   // Scores from before MuseScore 4 keep their old default style and fonts.
   const version = /<museScore version="(\d+)\./.exec(text);
   if (version && Number(version[1]) < 4) ['FreeSerif', 'Emmentaler', 'MScore Text'].forEach((f) => fonts.add(f));
