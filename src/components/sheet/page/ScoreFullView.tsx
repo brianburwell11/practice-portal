@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useBandTheme } from '../../../hooks/useBandTheme';
-import { useMediaQuery } from '../../../hooks/useMediaQuery';
+import { useIsTabletPortrait, useMediaQuery } from '../../../hooks/useMediaQuery';
 import { useWakeLock } from '../../../hooks/useWakeLock';
 import { useSheetMusicStore } from '../../../store/sheetMusicStore';
 import { useTransportStore } from '../../../store/transportStore';
 import { NotesLayer } from '../../notes/NotesLayer';
 import { PhoneSpeed } from '../../phone/PhoneSpeed';
+import { TabletMixerTray } from '../../phone/TabletMixerTray';
 import { CompactTransport } from '../../transport/CompactTransport';
 import type { PartInfo } from '../EngravedStripRenderer';
 import { PartsMenu } from '../PartsMenu';
@@ -61,7 +62,10 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
   const invert = useSheetMusicStore((s) => s.pageInvert);
   const setInvert = useSheetMusicStore((s) => s.setPageInvert);
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const phone = !useMediaQuery('(min-width: 768px)');
+  // A tablet held upright is laid out like a phone too, with its own sizes and the mixer in a tray.
+  const tabletPortrait = useIsTabletPortrait();
+  const phone = !useMediaQuery('(min-width: 768px)') || tabletPortrait;
+  const [mixerOpen, setMixerOpen] = useState(false);
   // Opened outside the page, so on a phone it puts the band's colors on itself.
   const theme = useBandTheme();
   const [sheet, setSheet] = useState<'options' | 'parts' | null>(null);
@@ -177,13 +181,21 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
           layoutMode={layout}
           onFollowPaused={phone ? undefined : onFollowPaused}
         />
-        <NotesLayer overlay />
+        {/* A tablet held upright has the phone's notes, as on its other pages. */}
+        {tabletPortrait ? <NotesLayer floating /> : <NotesLayer overlay />}
         {/* A phone's mixer is in its player; here it's a tray. */}
         {!phone && <ScoreTrays follow={resumeFollow} />}
         {phone && <PhoneSpeed open={speedOpen} onClose={closeSpeed} />}
+        {tabletPortrait && <TabletMixerTray open={mixerOpen} onClose={() => setMixerOpen(false)} />}
       </div>
 
-      {phone ? <PhoneScorePlayer speedOpen={speedOpen} onSpeed={() => setSpeedOpen((v) => !v)} /> : <div
+      {phone ? (
+        <PhoneScorePlayer
+          speedOpen={speedOpen}
+          onSpeed={() => { setMixerOpen(false); setSpeedOpen((v) => !v); }}
+          trayMixer={tabletPortrait ? { open: mixerOpen, onToggle: () => { setSpeedOpen(false); setMixerOpen((v) => !v); } } : undefined}
+        />
+      ) : <div
         className="border-t border-gray-800 bg-gray-900"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
       >

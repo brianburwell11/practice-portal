@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Menu } from '../../admin/AdminRibbon';
 import { OFFLINE_CACHE_ENABLED } from '../../offline/offline';
 import { SetlistOfflineToggle } from '../../offline/OfflineToggle';
@@ -14,7 +14,6 @@ import { collectionLabel } from '../../utils/collections';
 import { copyItemGuestLink } from '../../utils/guestLink';
 import { ChordLane } from '../chords/ChordLane';
 import { LyricsDisplay } from '../LyricsDisplay';
-import { MixerPanel } from '../mixer/MixerPanel';
 import { NotesLayer } from '../notes/NotesLayer';
 import { ScrollingScore } from '../sheet/ScrollingScore';
 import { formatTotal, setlistRows, useRowTotals, type Row } from '../song-select/SetlistHome';
@@ -23,7 +22,6 @@ import { useSongLoader } from '../song-select/SongList';
 import { LinkIcon } from '../ui/LinkIcon';
 import { Skeleton } from '../ui/Loading';
 import { ChevronDownIcon, DotsIcon, SongsIcon } from './icons';
-import { DockTray } from './DockTray';
 import { MenuSheet } from './MenuSheet';
 import { PhoneSongList } from './PhoneSongList';
 
@@ -63,12 +61,6 @@ export function TabletHome({ setlistMenu, onAddSong, onEditSetlist, onAddSetlist
     && (!hasLyrics || isHidden('lyrics'))
     && (!song.sheetMusicUrl || sheetHidden);
 
-  useEffect(() => {
-    const store = usePanelMinimizeStore.getState();
-    // There's no ribbon here to bring notes back from, so they're never left minimized.
-    store.restorePanel('notes');
-  }, []);
-
   return (
     <main className="relative flex min-h-0 flex-1 flex-col">
       {!manifest && !error ? (
@@ -81,9 +73,10 @@ export function TabletHome({ setlistMenu, onAddSong, onEditSetlist, onAddSetlist
         </div>
       ) : (
         // As on desktop: one column, which scrolls when a tall score needs the room.
-        // Chords and lyrics hide themselves when minimized.
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-1">
-          {song && !scoreOpen && <NotesLayer />}
+        // Chords and lyrics hide themselves when minimized. Its own layer
+        // (isolate): the lanes' controls stack high among themselves, and
+        // would otherwise show through the full screen views (z-45).
+        <div className="isolate flex min-h-0 flex-1 flex-col overflow-y-auto pt-1">
           <ChordLane />
           {/* The phone's lyrics, large: the room left when there's no sheet music
               under them, a fixed share of the page when there is. */}
@@ -100,16 +93,9 @@ export function TabletHome({ setlistMenu, onAddSong, onEditSetlist, onAddSetlist
           )}
         </div>
       )}
+      {/* The phone's notes: an Add button in the corner over the page, the notes beside it. */}
+      {open && song && !scoreOpen && <NotesLayer floating />}
     </main>
-  );
-}
-
-/** The mixer, in a tray over the player like the speed tray: a tablet held upright. */
-export function TabletMixerTray({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return (
-    <DockTray open={open} onClose={onClose} label="Mixer" bandColors>
-      <MixerPanel inTray />
-    </DockTray>
   );
 }
 

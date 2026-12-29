@@ -69,16 +69,11 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs, mixe
       <div data-tour="waveform" className="[--waveform-tab-height:88px] [@media(max-height:480px)]:hidden"><SongWaveform {...arrival} /></div>
       <TitleRow songMenu={songMenu} onSongs={onSongs} />
       {/* While the next song loads, the controls rest; they're for the song that's leaving. */}
-      {/* On a tablet the row has room to group them: places on the left, the
-          transport in the middle, speed and the mixer on the right. */}
       <div inert={arrival.switching} className={`mt-1 flex items-center justify-between transition-opacity duration-200 ${arrival.switching ? 'opacity-50' : ''}`}>
-        <div className="contents tab:flex tab:flex-1 tab:items-center tab:gap-2">
         <button type="button" onClick={() => show('jump')} disabled={!song} aria-label="Jump to a spot, or your passages" aria-haspopup="dialog" data-tour="phone-position" className={`${DOCK_BUTTON} ${off}`}>
           <BookmarkIcon />
         </button>
         <LoopButton size="dock" verb="Tap" />
-        </div>
-        <div className="contents tab:flex tab:items-center tab:gap-4">
         <button type="button" onClick={goPrev} disabled={!prevSong} aria-label={prevSong ? `Previous song: ${prevSong.title}` : 'Previous song'} className={`${DOCK_BUTTON} ${off}`}>
           <PreviousIcon />
         </button>
@@ -86,8 +81,6 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs, mixe
         <button type="button" onClick={goNext} disabled={!nextSong} aria-label={nextSong ? `Next song: ${nextSong.title}` : 'Next song'} className={`${DOCK_BUTTON} ${off}`}>
           <NextIcon />
         </button>
-        </div>
-        <div className="contents tab:flex tab:flex-1 tab:items-center tab:justify-end tab:gap-2">
         <button
           type="button"
           onClick={onSpeed}
@@ -113,7 +106,6 @@ export function PhoneDock({ songMenu, speedOpen, onSpeed, onMixer, onSongs, mixe
         >
           <MixerIcon />
         </button>
-        </div>
       </div>
       {jumpOpen && song && (
         <PhonePanelContext.Provider value="jump">

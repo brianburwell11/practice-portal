@@ -980,7 +980,8 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
       {showFollow && !onFollowPaused && (
         <button
           onClick={resumeFollow}
-          className="absolute bottom-3 right-3 rounded-full bg-cyan-600 px-3 py-1.5 text-sm font-medium text-white shadow-lg hover:bg-cyan-500"
+          // On a tablet held upright, top center: the bottom corner holds the notes' Add button.
+          className="absolute bottom-3 right-3 z-20 rounded-full bg-cyan-600 px-3 py-1.5 text-sm font-medium text-white shadow-lg hover:bg-cyan-500 tab-up:bottom-auto tab-up:right-auto tab-up:left-1/2 tab-up:top-3 tab-up:-translate-x-1/2 tab-up:px-4 tab-up:py-2 tab-up:text-[15px]"
         >
           Follow
         </button>
