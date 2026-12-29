@@ -255,7 +255,8 @@ export function NotesLayer({ overlay = false, floating = false }: { overlay?: bo
       {/* Desktop only: Export and minimize. */}
       <div className="hidden md:flex items-center gap-2 md:ml-auto md:self-center">
         {canExport && <ExportButton onClick={handleExport} disabled={notes.length === 0} />}
-        <MinimizeButton onClick={() => minimizePanel('notes')} />
+        {/* A tablet held upright has no ribbon to bring them back from. */}
+        <span className="contents tab-up:hidden"><MinimizeButton onClick={() => minimizePanel('notes')} /></span>
       </div>
     </div>
   );

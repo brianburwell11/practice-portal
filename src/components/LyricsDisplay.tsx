@@ -25,11 +25,14 @@ interface LyricsDisplayProps {
   overrideLines?: LyricsLine[];
   /** Render just one of the tracks. The lyrics editor shows the desktop
    *  track above itself. `fill` is the phone's reading view: the phone
-   *  track, large, filling its parent. */
-  only?: 'desktop' | 'fill';
+   *  track, large, filling its parent. `tablet` is a tablet held upright: the
+   *  phone's track, larger still, in a box sized by `tabletClassName`, shown
+   *  unless the lyrics are minimized (the player's Lyrics button). */
+  only?: 'desktop' | 'fill' | 'tablet';
+  tabletClassName?: string;
 }
 
-export function LyricsDisplay({ overrideLines, only }: LyricsDisplayProps) {
+export function LyricsDisplay({ overrideLines, only, tabletClassName = '' }: LyricsDisplayProps) {
   const position = useTransportStore((s) => s.position);
   const storeLines = useLyricsStore((s) => s.lines);
   const mobileToggled = useLyricsStore((s) => s.mobileVisible);
@@ -83,6 +86,15 @@ export function LyricsDisplay({ overrideLines, only }: LyricsDisplayProps) {
   }, [computeTarget, targetIndex]);
 
   if (lines.length === 0) return null;
+
+  if (only === 'tablet') {
+    if (desktopMinimized) return null;
+    return (
+      <div className={tabletClassName}>
+        <VerticalTrack lines={lines} targetIndex={targetIndex} fill />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -286,7 +298,8 @@ function HorizontalTrack({ lines, targetIndex, className }: TrackProps) {
       </div>
       <button
         onClick={() => usePanelMinimizeStore.getState().minimizePanel('lyrics')}
-        className="absolute top-1 right-1 z-10 flex items-center justify-center rounded p-1 text-gray-500 hover:bg-gray-800 hover:text-gray-200"
+        // A tablet held upright hides it from the player's Lyrics button.
+        className="absolute top-1 right-1 z-10 flex items-center justify-center rounded p-1 text-gray-500 hover:bg-gray-800 hover:text-gray-200 tab-up:hidden"
         title="Minimize lyrics"
         aria-label="Minimize lyrics"
         data-help="Show/hide lyrics {L}"
@@ -473,7 +486,7 @@ function VerticalTrack({ lines, targetIndex, visible = true, fill = false, class
                 if (suppressClickRef.current) return;
                 if (line.time !== null) engine.seek(line.time);
               }}
-              className={`w-full flex items-center justify-center text-center transition-all duration-300 cursor-pointer px-4 ${fill ? 'py-2 text-xl leading-snug text-balance' : 'text-base'} ${
+              className={`w-full flex items-center justify-center text-center transition-all duration-300 cursor-pointer px-4 ${fill ? 'py-2 text-xl leading-snug text-balance tab:py-2.5 tab:text-[28px]' : 'text-base'} ${
                 isCurrent
                   ? 'text-gray-100 font-medium'
                   : isPast

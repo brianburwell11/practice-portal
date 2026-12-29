@@ -8,7 +8,7 @@ import { useSheetMusicStore } from '../../store/sheetMusicStore';
 import { usePanelMinimizeStore } from '../../store/panelMinimizeStore';
 import { useMarkerEditorStore } from '../../store/markerEditorStore';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
-import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { useIsTabletPortrait, useMediaQuery } from '../../hooks/useMediaQuery';
 import { songScoreFiles } from './scoreFiles';
 import {
   initialHiddenPartIds, loadSheetMusicSongState, saveSheetMusicSongState, type SavedSheetMusicSongState,
@@ -67,8 +67,11 @@ const LEADING_PAD_PX = 180;
  * `inEditor`: shown inside the beat map editor (desktop). The cursor follows
  * the editor's draft beat map, so each measure tapped moves it on; the strip
  * uses its own, smaller zoom and a capped height, and has no full screen.
+ *
+ * `noStrip`: only the full screen view, as on a phone (a tablet held upright,
+ * whose player has the sheet music button).
  */
-export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}) {
+export function ScrollingScore({ inEditor = false, noStrip = false }: { inEditor?: boolean; noStrip?: boolean } = {}) {
   const song = useSongStore((s) => s.selectedSong);
   const currentBand = useBandStore((s) => s.currentBand);
   const playing = useTransportStore((s) => s.playing);
@@ -163,6 +166,8 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
    *  the strip loading behind the overlay. Mouse-driven screens keep it, so
    *  closing full screen there is instant. */
   const touchScreen = useMediaQuery('(pointer: coarse)');
+  // Held upright, a tablet shows and hides the strip from the player's sheet music button.
+  const tabletPortrait = useIsTabletPortrait();
   // The strip under an open full screen view isn't seen, so it waits and
   // catches up on close, rather than transposing a second score each click.
   const [stripTranspose, setStripTranspose] = useState(transpose);
@@ -741,7 +746,7 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
   // screen view (pages re-wrapped to the screen). The full screen view is
   // always the last child, in the same place whichever way it goes, so
   // rotating a phone (which flips `wide`) doesn't rebuild it.
-  const showStrip = wide && !(fullViewOpen && touchScreen);
+  const showStrip = wide && !noStrip && !(fullViewOpen && touchScreen);
   if (!showStrip) return <>{null}{fullView}</>;
 
   // Loading-only placeholder height. Once the score is rendered the
@@ -824,12 +829,13 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
           wrapper itself sits above the score (z-index) and does NOT
           scroll with it — it's a sibling of the scroll host, not a
           child. */}
-        <div className="absolute top-1 right-1 z-40 flex items-center gap-1 text-xs">
+        <div className="absolute top-1 right-1 z-40 flex items-center gap-1 text-xs tab:top-2 tab:right-2 tab:gap-2">
           {scoreFiles && song && !inEditor && (
             <button
               ref={expandButtonRef}
               onClick={() => setFullViewOpen(true)}
-              className="flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200"
+              // On a tablet, a named pill that stands out against the page.
+              className="flex items-center justify-center gap-2 rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 tab:h-11 tab:rounded-full tab:bg-gray-900 tab:px-4 tab:text-sm tab:font-semibold tab:text-gray-50 tab:shadow-[0_2px_8px_rgb(0_0_0/0.35)] tab:active:bg-gray-800"
               title="Full screen sheet music (F)"
               aria-label="Full screen sheet music"
               data-help="View in full screen {F}"
@@ -839,12 +845,13 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
                 <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
                 <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
               </svg>
+              <span aria-hidden="true" className="hidden tab:inline">Full screen</span>
             </button>
           )}
           <div ref={settingsMenuRef} className="relative">
             <button
               onClick={() => setSettingsMenuOpen((v) => !v)}
-              className="flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200"
+              className="flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 tab:h-11 tab:w-11 tab:rounded-full tab:bg-gray-900 tab:text-gray-50 tab:shadow-[0_2px_8px_rgb(0_0_0/0.35)] tab:active:bg-gray-800"
               title="Sheet music settings"
               aria-label="Sheet music settings"
               aria-expanded={settingsMenuOpen}
@@ -854,57 +861,57 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
             </button>
             {settingsMenuOpen && (
               <div
-                className="theme-default absolute right-0 top-full mt-1 z-50 w-56 rounded border border-gray-700 bg-gray-900 p-2 shadow-lg text-gray-200"
+                className="theme-default absolute right-0 top-full mt-1 z-50 w-56 rounded border border-gray-700 bg-gray-900 p-2 shadow-lg text-gray-200 tab:w-80 tab:rounded-xl tab:p-3 tab:text-[15px]"
                 role="menu"
               >
                 {/* Tracking mode */}
-                <div className="mb-2">
-                  <div className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">Tracking mode</div>
+                <div className="mb-2 tab:mb-4">
+                  <div className="mb-1 text-[10px] uppercase tracking-wide text-gray-500 tab:text-xs tab:text-gray-400">Tracking mode</div>
                   <div className="flex gap-1">
                     <button
                       onClick={() => setTrackingMode('karaoke')}
-                      className={`flex-1 px-2 py-0.5 rounded ${trackingMode === 'karaoke' ? 'bg-blue-600 text-accent-ink' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
+                      className={`flex-1 px-2 py-0.5 tab:py-2.5 tab:min-h-11 rounded tab:rounded-lg ${trackingMode === 'karaoke' ? 'bg-blue-600 text-accent-ink' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
                       title="Score scrolls smoothly under a fixed playback cursor"
                     >continuous</button>
                     <button
                       onClick={() => setTrackingMode('window')}
-                      className={`flex-1 px-2 py-0.5 rounded ${trackingMode === 'window' ? 'bg-blue-600 text-accent-ink' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
+                      className={`flex-1 px-2 py-0.5 tab:py-2.5 tab:min-h-11 rounded tab:rounded-lg ${trackingMode === 'window' ? 'bg-blue-600 text-accent-ink' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
                       title="Show a page of measures at a time; advance when filled"
                     >windowed</button>
                   </div>
                 </div>
 
                 {/* Playhead */}
-                <div className="mb-2">
-                  <div className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">Playhead</div>
+                <div className="mb-2 tab:mb-4">
+                  <div className="mb-1 text-[10px] uppercase tracking-wide text-gray-500 tab:text-xs tab:text-gray-400">Playhead</div>
                   <div className="flex gap-1">
                     <button
                       onClick={() => setShowPlayhead(true)}
-                      className={`flex-1 px-2 py-0.5 rounded ${showPlayhead ? 'bg-blue-600 text-accent-ink' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
+                      className={`flex-1 px-2 py-0.5 tab:py-2.5 tab:min-h-11 rounded tab:rounded-lg ${showPlayhead ? 'bg-blue-600 text-accent-ink' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
                       title="Show the vertical line marking current playback"
                     >show</button>
                     <button
                       onClick={() => setShowPlayhead(false)}
-                      className={`flex-1 px-2 py-0.5 rounded ${!showPlayhead ? 'bg-blue-600 text-accent-ink' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
+                      className={`flex-1 px-2 py-0.5 tab:py-2.5 tab:min-h-11 rounded tab:rounded-lg ${!showPlayhead ? 'bg-blue-600 text-accent-ink' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
                       title="Hide the vertical line marking current playback"
                     >hide</button>
                   </div>
                 </div>
 
                 {/* Transpose */}
-                <div className="mb-2">
-                  <div className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">Transpose (sheet music only)</div>
+                <div className="mb-2 tab:mb-4">
+                  <div className="mb-1 text-[10px] uppercase tracking-wide text-gray-500 tab:text-xs tab:text-gray-400">Transpose (sheet music only)</div>
                   <TransposeControl
                     value={transpose}
                     onChange={setTranspose}
-                    buttonClass="px-2 py-0.5 rounded bg-gray-800 text-gray-300 hover:bg-gray-700"
+                    buttonClass="px-2 py-0.5 tab:py-2.5 tab:min-h-11 rounded tab:rounded-lg bg-gray-800 text-gray-300 hover:bg-gray-700"
                     stretch
                   />
                 </div>
 
                 {/* Zoom */}
                 <div>
-                  <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide text-gray-500">
+                  <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide text-gray-500 tab:text-xs tab:text-gray-400">
                     <span>Zoom</span>
                     <span className="tabular-nums text-gray-300">{(scoreZoom * 100).toFixed(0)}%</span>
                   </div>
@@ -915,7 +922,7 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
                     step={0.05}
                     value={scoreZoom}
                     onChange={(e) => setScoreZoom(parseFloat(e.target.value))}
-                    className="w-full"
+                    className="w-full tab:h-11"
                     title="Scale the score"
                   />
                 </div>
@@ -923,7 +930,7 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
                 {/* Parts */}
                 {parts.length > 0 && (
                   <div className="mt-2">
-                    <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide text-gray-500">
+                    <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide text-gray-500 tab:text-xs tab:text-gray-400">
                       <span>Parts</span>
                       <span className="tabular-nums text-gray-300">{parts.length - hiddenPartIds.size}/{parts.length}</span>
                     </div>
@@ -933,7 +940,7 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
               </div>
             )}
           </div>
-          <button
+          {!(tabletPortrait && !inEditor) && <button
             onClick={() => inEditor
               ? useSheetMusicStore.getState().setEditorScoreVisible(false)
               : usePanelMinimizeStore.getState().minimizePanel('sheet')}
@@ -944,7 +951,7 @@ export function ScrollingScore({ inEditor = false }: { inEditor?: boolean } = {}
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <line x1="5" y1="19" x2="19" y2="19" />
             </svg>
-          </button>
+          </button>}
         </div>
       {/* The rounded corners clip here, not on the wrapper above, so the
           settings menu can drop below a short score. In the

@@ -8,6 +8,9 @@ interface Props {
   onClose: () => void;
   /** Names it for screen readers. */
   label: string;
+  /** In the band's colors, on the page's background, not the portal's: the
+   *  mixer, whose strips are drawn for the band's page. */
+  bandColors?: boolean;
   children: ReactNode;
 }
 
@@ -18,7 +21,7 @@ export function DockTray(props: Props) {
   return shown ? <Tray {...props} onGone={() => setShown(false)} /> : null;
 }
 
-function Tray({ open, onClose, label, children, onGone }: Props & { onGone: () => void }) {
+function Tray({ open, onClose, label, bandColors = false, children, onGone }: Props & { onGone: () => void }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const { leaving, leave } = useLeaving(rootRef, onGone);
@@ -40,8 +43,8 @@ function Tray({ open, onClose, label, children, onGone }: Props & { onGone: () =
       <section
         ref={panelRef}
         aria-label={label}
-        className={`theme-default absolute inset-x-0 bottom-0 flex flex-col rounded-t-[22px] border-t border-gray-700 bg-gray-900 pt-1 ${leaving ? 'animate-sheet-out' : 'animate-sheet-in'}`}
-        style={{ boxShadow: 'none' }}
+        className={`${bandColors ? '' : 'theme-default bg-gray-900'} absolute inset-x-0 bottom-0 flex flex-col rounded-t-[22px] border-t border-gray-700 pt-1 ${leaving ? 'animate-sheet-out' : 'animate-sheet-in'}`}
+        style={bandColors ? { boxShadow: 'none', backgroundColor: 'var(--band-bg, var(--color-page))' } : { boxShadow: 'none' }}
       >
         <SheetHandle sheetRef={panelRef} onClose={onClose} />
         {children}

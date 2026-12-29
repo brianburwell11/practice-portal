@@ -207,7 +207,8 @@ export function TapTempoPad({ keys = false, size = 'md', compact = false }: { ke
         </div>
         <div className="flex items-center gap-2">
           <BpmInput value={tempo.shown} disabled={disabled} onCommit={tempo.type} />
-          <div data-tap-pad className="min-w-0 flex-1 basis-0">
+          {/* On an upright tablet the tempo gets the room and Tap keeps a fixed width at the end. */}
+          <div data-tap-pad className="min-w-0 flex-1 basis-0 tab-up:ml-auto tab-up:w-36 tab-up:flex-none">
             <TapPadButton
               label="Tap"
               shortcut={keys ? 'B' : undefined}
@@ -222,7 +223,7 @@ export function TapTempoPad({ keys = false, size = 'md', compact = false }: { ke
           <button
             type="button"
             onClick={tempo.reset}
-            className={`-mr-1 w-14 shrink-0 rounded py-2 text-sm font-semibold text-blue-400 hover:bg-gray-800 ${tempo.ratio === 1 ? 'invisible' : ''}`}
+            className={`-mr-1 w-14 shrink-0 rounded py-2 text-sm font-semibold text-blue-400 hover:bg-gray-800 tab:min-h-14 tab:w-16 tab:text-base ${tempo.ratio === 1 ? 'invisible' : ''}`}
           >
             Reset
           </button>
@@ -304,9 +305,9 @@ function BpmInput({ value, disabled, onCommit }: { value: number | null; disable
         // Wide enough for 500, whatever's in it, so nothing beside it moves.
         style={{ width: 'calc(3ch + 0.75rem + 2px)' }}
         // A border at rest says it can be typed in, on touch screens too, where there's no hover.
-        className="rounded border border-gray-700 bg-gray-800/60 px-1.5 text-center text-2xl font-bold tabular-nums text-gray-100 outline-none [appearance:textfield] hover:border-gray-500 focus:border-blue-500 focus:bg-gray-800 disabled:border-transparent disabled:bg-transparent disabled:text-gray-500 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="rounded border border-gray-700 bg-gray-800/60 px-1.5 text-center text-2xl font-bold tab-up:rounded-lg tab-up:py-1.5 tab-up:text-[40px] tab-up:leading-none tabular-nums text-gray-100 outline-none [appearance:textfield] hover:border-gray-500 focus:border-blue-500 focus:bg-gray-800 disabled:border-transparent disabled:bg-transparent disabled:text-gray-500 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
-      <span className="text-sm font-normal text-gray-400">BPM</span>
+      <span className="text-sm font-normal text-gray-400 tab-up:text-base">BPM</span>
     </label>
   );
 }

@@ -85,6 +85,8 @@ export function FaderScale({ className = 'w-6' }: { className?: string }) {
 const GAIN_PER_PX = 0.0003;
 /** Pixels per `deltaMode` unit: pixels, lines (Firefox), pages. */
 const DELTA_MODE_PX = [1, 33, 800];
+/** A finger must land this close to the thumb (px, either way) to move it. */
+const TOUCH_GRAB_PX = 32;
 
 export function VerticalFader({ value, onChange, resetValue, onReset, color, label, help, helpAt, clipAt = Infinity }: VerticalFaderProps) {
   const clipping = value > clipAt;
@@ -123,6 +125,16 @@ export function VerticalFader({ value, onChange, resetValue, onReset, color, lab
         step={0.01}
         value={[value]}
         onValueChange={([v]) => onChange(v)}
+        // A finger has to land on the thumb, not anywhere along the track: one
+        // meant for the page (reaching past a strip, say) mustn't jump the level.
+        // A mouse still clicks anywhere to set it. Radix skips its own handler
+        // once this one prevents the default.
+        onPointerDown={(e) => {
+          if (e.pointerType !== 'touch') return;
+          const box = e.currentTarget.getBoundingClientRect();
+          const thumbY = box.bottom - (value / MAX_GAIN) * box.height;
+          if (Math.abs(e.clientY - thumbY) > TOUCH_GRAB_PX) e.preventDefault();
+        }}
         onDoubleClick={() => (onReset ? onReset() : onChange(resetValue))}
         data-fader
         className="relative flex flex-col items-center select-none touch-none w-7 tab:w-11 h-full"

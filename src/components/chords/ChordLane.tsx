@@ -118,7 +118,8 @@ function ExpandButton({ className = '' }: { className?: string }) {
     <button
       type="button"
       onClick={openFullView}
-      className={`flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 ${className}`}
+      // On a tablet, a named pill that stands out, like the sheet music strip's.
+      className={`flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 tab:h-11 tab:gap-2 tab:rounded-full tab:bg-gray-900 tab:px-4 tab:text-sm tab:font-semibold tab:text-gray-50 tab:shadow-[0_2px_8px_rgb(0_0_0/0.35)] tab:active:bg-gray-800 ${className}`}
       title="Show the whole chart"
       aria-label="Show chords full screen"
       data-help="Whole chart, full screen (print or export from there)"
@@ -127,6 +128,7 @@ function ExpandButton({ className = '' }: { className?: string }) {
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" /><line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
       </svg>
+      <span aria-hidden="true" className="hidden tab:inline">Full screen</span>
     </button>
   );
 }
@@ -616,13 +618,14 @@ function LaneControls({ expandable }: { expandable?: boolean }) {
   return (
     // Above the sheet music strip's controls (z-40), which sit below the
     // lyrics: the settings panel drops down over them.
-    <div className="absolute top-1 right-1 z-50 flex items-center gap-1 text-xs">
+    <div className="absolute top-1 right-1 z-50 flex items-center gap-1 text-xs tab:top-2 tab:right-2 tab:gap-2">
       {expandable && <ExpandButton />}
       <LaneSettings />
       <button
         type="button"
         onClick={() => usePanelMinimizeStore.getState().minimizePanel('chords')}
-        className="flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200"
+        // A tablet held upright hides it from the player's Chords button.
+        className="flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 tab-up:hidden"
         title="Minimize chords"
         aria-label="Minimize chords"
         data-help="Show/hide chords {K}"
@@ -659,7 +662,7 @@ function LaneSettings() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200"
+        className="flex items-center justify-center rounded p-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 tab:h-11 tab:w-11 tab:rounded-full tab:bg-gray-900 tab:text-gray-50 tab:shadow-[0_2px_8px_rgb(0_0_0/0.35)] tab:active:bg-gray-800"
         title="Chord settings"
         aria-label="Chord settings"
         aria-expanded={open}

@@ -74,7 +74,7 @@ export function TapPadButton({
       onContextMenu={(e) => e.preventDefault()}
       style={{ touchAction: 'manipulation' }}
       title={title}
-      className={`${size === 'sm' ? 'min-h-10 rounded-lg py-1' : size === 'md' ? 'min-h-[52px] rounded-xl py-2' : 'min-h-[72px] rounded-xl py-2'} w-full px-2 flex flex-col items-center justify-center select-none transition-[filter,transform] duration-75 disabled:opacity-40 ${color} ${
+      className={`${size === 'sm' ? 'min-h-10 rounded-lg py-1 tab:min-h-14 tab:rounded-xl' : size === 'md' ? 'min-h-[52px] rounded-xl py-2' : 'min-h-[72px] rounded-xl py-2'} w-full px-2 flex flex-col items-center justify-center select-none transition-[filter,transform] duration-75 disabled:opacity-40 ${color} ${
         active ? 'brightness-150 scale-[0.97]' : ''
       } ${className}`}
     >

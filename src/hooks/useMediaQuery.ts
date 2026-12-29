@@ -18,3 +18,10 @@ export function useMediaQuery(query: string): boolean {
 export function useIsTablet(): boolean {
   return useMediaQuery('(min-width: 768px) and (pointer: coarse)');
 }
+
+/** A tablet held upright: it gets the phone's layout (header, song drawer,
+ *  docked player) with the mixer on the page between them. On its side, a
+ *  tablet keeps the desktop layout. */
+export function useIsTabletPortrait(): boolean {
+  return useMediaQuery('(min-width: 768px) and (pointer: coarse) and (orientation: portrait)');
+}

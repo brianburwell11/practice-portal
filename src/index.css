@@ -6,6 +6,9 @@
    desktop or laptop with a mouse never matches. `tab:` in markup, and
    `useIsTablet()` in code that sizes things itself. */
 @custom-variant tab (@media (width >= 48rem) and (pointer: coarse));
+/* A tablet held upright: the phone's frame around the desktop's sections,
+   each shown and hidden from the docked player (`useIsTabletPortrait()`). */
+@custom-variant tab-up (@media (width >= 48rem) and (pointer: coarse) and (orientation: portrait));
 
 @theme {
   /* The wordmark's typeface (HK Grotesk, released on Google Fonts as Hanken Grotesk). */

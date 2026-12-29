@@ -6,8 +6,9 @@ import { useTransportStore } from '../../store/transportStore';
 import { formatTime } from '../../utils/formatTime';
 import { LoopIcon, PauseIcon, PlayIcon } from '../phone/icons';
 
-/** The phone dock's buttons: they share the row, 44px each when there's room. */
-export const DOCK_BUTTON = 'flex h-11 min-w-0 max-w-11 flex-1 items-center justify-center rounded-full transition-colors disabled:opacity-40';
+/** The phone dock's buttons: they share the row, 44px each when there's room.
+ *  A tablet held upright has the room for 56px ones, with bigger icons. */
+export const DOCK_BUTTON = 'flex h-11 min-w-0 max-w-11 flex-1 items-center justify-center rounded-full transition-colors disabled:opacity-40 tab:h-14 tab:w-14 tab:max-w-14 tab:flex-none tab:[&>svg]:h-7 tab:[&>svg]:w-7';
 
 export type TransportButtonSize = 'sm' | 'md' | 'lg' | 'dock';
 
@@ -55,7 +56,7 @@ export function PlayPauseButton({ size = 'md', longPressStops = false }: { size?
       // A new one for each song, so it pulses once when that song is ready to play.
       key={songId}
       className={`${size === 'dock'
-        ? `${BASE} h-14 w-14 shrink-0 rounded-full bg-blue-500 text-on-accent active:brightness-90`
+        ? `${BASE} h-14 w-14 shrink-0 rounded-full bg-blue-500 text-on-accent active:brightness-90 tab:h-[72px] tab:w-[72px] tab:[&>svg]:h-8 tab:[&>svg]:w-8`
         : `${SIZE[size]} bg-blue-600 hover:bg-blue-500 text-accent-ink`} ${songId ? 'animate-ready-pulse' : ''}`}
       disabled={disabled}
       {...handlers}

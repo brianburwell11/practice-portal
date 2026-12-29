@@ -1,4 +1,5 @@
 import { useAudioEngine } from '../../hooks/useAudioEngine';
+import { useIsTabletPortrait } from '../../hooks/useMediaQuery';
 import { useTransportStore } from '../../store/transportStore';
 import { DockTray } from './DockTray';
 import { PhoneSlider } from './PhoneSlider';
@@ -20,6 +21,7 @@ export function PhoneSpeed({ open, onClose }: { open: boolean; onClose: () => vo
     setTempoRatio(next);
   };
   const words = `${Math.round(ratio * 100)}%`;
+  const tabletPortrait = useIsTabletPortrait();
 
   return (
     <DockTray open={open} onClose={onClose} label="Speed">
@@ -27,7 +29,8 @@ export function PhoneSpeed({ open, onClose }: { open: boolean; onClose: () => vo
         <div className="flex h-9 items-center gap-3">
           <h2 className="text-xl font-bold">Speed</h2>
           <span className="flex-1 text-xl tabular-nums text-gray-300">{words}</span>
-          {ratio !== 1 && (
+          {/* On a tablet the tap row below has its own Reset. */}
+          {ratio !== 1 && !tabletPortrait && (
             <button type="button" onClick={() => change(1)} className="-mr-2 h-11 px-2 text-base font-semibold text-blue-400">Reset</button>
           )}
         </div>
@@ -41,8 +44,15 @@ export function PhoneSpeed({ open, onClose }: { open: boolean; onClose: () => vo
           </button>
         </div>
         <div className="mt-4 border-t border-gray-800 pt-3">
-          <h3 className="mb-1 text-base font-semibold">Tap a tempo</h3>
-          <TapTempoPad size="lg" />
+          {/* A tablet held upright has the room for the desktop's one row: tempo, Tap, Reset. */}
+          {tabletPortrait ? (
+            <TapTempoPad compact />
+          ) : (
+            <>
+              <h3 className="mb-1 text-base font-semibold">Tap a tempo</h3>
+              <TapTempoPad size="lg" />
+            </>
+          )}
         </div>
       </div>
     </DockTray>

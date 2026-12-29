@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Menu } from '../../admin/AdminRibbon';
 import { SyncStatus } from '../../offline/SyncStatus';
 import { NewSongPill } from '../../onboarding/NewSongSteps';
@@ -11,10 +11,12 @@ import { MenuIcon, SongsIcon } from './icons';
 import { PhoneDrawer } from './PhoneDrawer';
 
 /** The phone's top row: the main menu, the band, and anything that needs a word (syncing, setup). */
-export function PhoneHeader({ bandMenu, onSongs }: {
+export function PhoneHeader({ bandMenu, onSongs, setlist }: {
   bandMenu?: Menu;
   /** Opens the song list over the lyrics or chords. Left out while the list itself is showing. */
   onSongs?: () => void;
+  /** A tablet held upright: the open setlist, after the band, in the room a phone doesn't have. */
+  setlist?: ReactNode;
 }) {
   const menuOpen = usePhonePanelStore((s) => s.open.menu);
   const { show, hide } = usePhonePanelStore.getState();
@@ -33,9 +35,15 @@ export function PhoneHeader({ bandMenu, onSongs }: {
       >
         <MenuIcon />
       </button>
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className={`flex min-w-0 items-center gap-2 ${setlist ? 'max-w-[45%] shrink-0' : 'flex-1'}`}>
         <BandMarks className="text-xl font-bold" />
       </div>
+      {setlist && (
+        <>
+          <span aria-hidden="true" className="h-7 w-px shrink-0 bg-gray-700" />
+          {setlist}
+        </>
+      )}
       <div className="flex shrink-0 items-center gap-2">
         <SyncStatus />
         {!onSongs && <SetupPill />}

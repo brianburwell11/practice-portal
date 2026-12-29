@@ -35,7 +35,7 @@ function WaveformSkeleton() {
       <span className="sr-only">{caption ?? 'Loading the song'}</span>
       {/* Marked as the waveform: notes, lyrics and the score line up on its
           left edge, and look it up by this attribute. */}
-      <div aria-hidden="true" data-waveform-timeline className="relative h-[var(--waveform-height,80px)] md:h-[108px] tab:h-[140px] rounded bg-gray-800/60 flex items-center gap-[3px] px-2 overflow-hidden">
+      <div aria-hidden="true" data-waveform-timeline className="relative h-[var(--waveform-height,80px)] md:h-[108px] tab:h-[var(--waveform-tab-height,140px)] rounded bg-gray-800/60 flex items-center gap-[3px] px-2 overflow-hidden">
         {bars.map((h, i) => (
           <div
             key={i}

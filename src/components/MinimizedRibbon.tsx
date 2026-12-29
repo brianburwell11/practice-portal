@@ -1,3 +1,4 @@
+import { useIsTabletPortrait } from '../hooks/useMediaQuery';
 import { usePanelMinimizeStore, type PanelId } from '../store/panelMinimizeStore';
 import { useSongStore } from '../store/songStore';
 import { useSheetMusicStore } from '../store/sheetMusicStore';
@@ -62,8 +63,10 @@ export function MinimizedRibbon() {
   // A restored panel would open behind the full view anyway.
   const sheetFullView = useSheetMusicStore((s) => s.fullViewOpen);
   const chordsFullView = useChordsStore((s) => s.fullViewOpen);
+  // A tablet held upright has the phone's docked player where the ribbon would go.
+  const tabletPortrait = useIsTabletPortrait();
 
-  if (items.length === 0 || sheetFullView || chordsFullView) return null;
+  if (items.length === 0 || sheetFullView || chordsFullView || tabletPortrait) return null;
 
   return (
     <div
