@@ -30,22 +30,64 @@ colors:
   doorlight-rose: "#d34184"
   doorlight-coral: "#f75f3a"
   doorlight-orange: "#fd6c28"
+typography:
+  brand:
+    fontFamily: "Hanken Grotesk, system-ui, sans-serif"
+    fontWeight: 700
+    letterSpacing: "-0.025em"
+  page-title:
+    fontFamily: "system-ui, -apple-system, sans-serif"
+    fontSize: "1.875rem"
+    fontWeight: 700
+    lineHeight: 1.2
+  section:
+    fontFamily: "system-ui, -apple-system, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 600
+    lineHeight: 1.4
+  card-title:
+    fontFamily: "system-ui, -apple-system, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 600
+    lineHeight: 1.56
+  body:
+    fontFamily: "system-ui, -apple-system, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.43
+  button:
+    fontFamily: "system-ui, -apple-system, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 500
+    lineHeight: 1.43
+  detail:
+    fontFamily: "system-ui, -apple-system, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 400
+    lineHeight: 1.33
+  data:
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    fontFeature: "tnum"
 components:
   button-primary:
     backgroundColor: "{colors.indigo-600}"
     textColor: "#ffffff"
+    typography: "{typography.button}"
   button-primary-hover:
     backgroundColor: "{colors.indigo-500}"
   button-secondary:
     backgroundColor: "{colors.midnight-700}"
     textColor: "{colors.midnight-200}"
+    typography: "{typography.button}"
   button-secondary-hover:
     backgroundColor: "{colors.midnight-600}"
 ---
 
 # Design System: Practice Portal
 
-This file covers color only. The values live in `src/palette.css`, which the app and the docs site both import. Change them there first, then here. The brand guidelines on the docs site (`/docs/brand-guidelines/`) have copyable swatches, plus the rules for the name, logo, type and writing.
+This file covers color and type. The colors live in `src/palette.css`, which the app and the docs site both import; the brand font is `--font-brand` in `src/index.css`. Change them there first, then here. The brand guidelines on the docs site (`/docs/brand-guidelines/`) have copyable swatches, plus the rules for the name, logo, type and writing.
 
 ## Colors
 
@@ -93,6 +135,40 @@ Violet, magenta, rose, coral and orange, in that order, are the gradient in the 
 
 Status colors are Tailwind's, unchanged: `red` for errors and destructive actions, `amber` for warnings, `emerald` or `green` for success. Always pair them with words or an icon.
 
+## Typography
+
+Two voices: the device's own font for everything you read and press, and Hanken Grotesk Bold for the name alone.
+
+**Interface font:** the system font (`system-ui, -apple-system, sans-serif`, set on `body` in `src/index.css`): San Francisco on Apple devices, Segoe UI on Windows, Roboto on Android. It loads instantly and looks at home on every phone and laptop, which matters in an app a musician opens on a music stand between takes.
+
+**Brand font:** Hanken Grotesk Bold (the wordmark's typeface, self-hosted from `@fontsource/hanken-grotesk`, only the latin 700 file). In code, `font-brand font-bold tracking-tight`. In the app it sets the name "Practice Portal" and nothing else: the home page title, the phone drawer and the billing header.
+
+**Numbers font:** the system monospace (Tailwind's `font-mono`) with tabular figures (`tabular-nums`), for times, levels, song links and ids, so digits line up and don't jitter as they change.
+
+Outside the app: the docs site sets its text in Atkinson Hyperlegible, and posters and slides use Hanken Grotesk for headings (free on Google Fonts).
+
+### Hierarchy
+
+Tailwind's default scale, unchanged. Size and weight carry the order; color follows the Midnight text steps above.
+
+- **Page title** (`text-3xl font-bold`, 30px, 700): one per page, like "Plan and billing".
+- **Section** (`text-xl font-semibold`, 20px, 600): a page's main divisions, like "Stems & groups".
+- **Card or dialog title** (`text-lg font-semibold`, 18px, 600): a dialog, card or subsection, like "Members & sharing".
+- **Body** (`text-sm`, 14px, 400): most text, including form labels and descriptions.
+- **Button** (`text-sm font-medium`, 14px, 500): every button's label.
+- **Detail** (`text-xs`, 12px, 400): timestamps, hints and file names.
+- **Data** (`font-mono tabular-nums`, 14px or 12px): times, levels, links and ids.
+
+On phones, a page's top row (`PageBar`) titles it at 17px semibold when centered (editors and task pages) or 20px bold beside the menu button (main pages), with an optional 13px subtitle.
+
+### Named Rules
+
+**The One Name Rule.** Hanken Grotesk is the name's typeface. Headings, buttons and numbers stay in the system font, so the name stays the one thing set in it.
+
+**The Quiet Capitals Rule.** No all-capitals text, except very small section labels and tags (`text-[10px]` or `text-xs`, `uppercase tracking-wide`), like the mixer order's "GROUP · 2".
+
+**The Sixteen Rule.** A text field on a touch screen is at least 16px, or iOS zooms the page into it on focus. The song forms do it with the `.touch-fields` wrapper in `src/index.css`.
+
 ## Do's and Don'ts
 
 - Do give each view one indigo-600 button, for its main action.
@@ -100,3 +176,5 @@ Status colors are Tailwind's, unchanged: `red` for errors and destructive action
 - Don't use doorlight for buttons, links or status. Its coral and orange are too close to error and warning.
 - Don't set text in a gradient.
 - Don't write a hex value in a component when a class or variable exists.
+- Don't set headings, buttons or body text in Hanken Grotesk. It's for the name only.
+- Don't load another web font in the app. The interface uses the device's own.
