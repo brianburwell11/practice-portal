@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useBandTheme } from '../../../hooks/useBandTheme';
-import { useMediaQuery } from '../../../hooks/useMediaQuery';
+import { useIsTabletPortrait, useMediaQuery } from '../../../hooks/useMediaQuery';
 import { useWakeLock } from '../../../hooks/useWakeLock';
 import { useSheetMusicStore } from '../../../store/sheetMusicStore';
 import { useTransportStore } from '../../../store/transportStore';
 import { NotesLayer } from '../../notes/NotesLayer';
 import { PhoneSpeed } from '../../phone/PhoneSpeed';
+import { TabletMixerTray } from '../../phone/TabletMixerTray';
 import { CompactTransport } from '../../transport/CompactTransport';
 import type { PartInfo } from '../EngravedStripRenderer';
 import { PartsMenu } from '../PartsMenu';
 import { TransposeControl } from '../TransposeControl';
 import { PageScoreView, type PageLayoutMode } from './PageScoreView';
-import type { SongScoreFiles } from './museEncoreEngine';
+import type { SongScoreFiles } from './scoreLoad';
 import { PhonePartsSheet, PhoneScoreHeader, PhoneScoreOptions, PhoneScorePlayer } from './PhoneScoreChrome';
+import { ScoreJumpTray } from './ScoreJumpTray';
+import { ScoreTrays } from './ScoreTrays';
 
 interface Props {
   title: string;
@@ -34,6 +37,7 @@ const LAYOUTS: { value: PageLayoutMode; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'page', label: 'Pages' },
   { value: 'fit-width', label: 'Fit to width' },
+  { value: 'two-up', label: 'Two pages' },
 ];
 
 const isTouchScreen = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
@@ -48,18 +52,28 @@ const isTouchScreen = () => typeof window !== 'undefined' && window.matchMedia('
  * still work while it's open; Escape closes it.
  */
 export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPartIdsChange, transpose, onTransposeChange, onParts, repeatAfterDcDs, onClose }: Props) {
-  const [layout, setLayout] = useState<PageLayoutMode>('page');
+  // Desktop opens on two pages; phones and tablets on pages (their menu has no two-page layout).
+  const [layout, setLayout] = useState<PageLayoutMode>(() => (
+    isTouchScreen() || !window.matchMedia('(min-width: 768px)').matches ? 'page' : 'two-up'
+  ));
   const [touch] = useState(isTouchScreen);
   const zoom = useSheetMusicStore((s) => s.pageZoom);
   const setZoom = useSheetMusicStore((s) => s.setPageZoom);
   const invert = useSheetMusicStore((s) => s.pageInvert);
   const setInvert = useSheetMusicStore((s) => s.setPageInvert);
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const phone = !useMediaQuery('(min-width: 768px)');
+  // A tablet held upright is laid out like a phone too, with its own sizes and the mixer in a tray.
+  const tabletPortrait = useIsTabletPortrait();
+  const phone = !useMediaQuery('(min-width: 768px)') || tabletPortrait;
+  const [mixerOpen, setMixerOpen] = useState(false);
   // Opened outside the page, so on a phone it puts the band's colors on itself.
   const theme = useBandTheme();
   const [sheet, setSheet] = useState<'options' | 'parts' | null>(null);
   const [speedOpen, setSpeedOpen] = useState(false);
+  // How to catch the score back up to the music, while you've scrolled away:
+  // its Follow button sits with the mixer's, in the corner they share.
+  const [resumeFollow, setResumeFollow] = useState<(() => void) | null>(null);
+  const onFollowPaused = useCallback((resume: (() => void) | null) => setResumeFollow(() => resume), []);
   const closeSpeed = useCallback(() => setSpeedOpen(false), []);
   // Keep the screen on while playing (a phone on a music stand).
   useWakeLock(useTransportStore((s) => s.playing));
@@ -158,16 +172,35 @@ export function ScoreFullView({ title, files, parts, hiddenPartIds, onHiddenPart
       {/* The same element either way, so turning a phone (which can make it
           wide) doesn't draw the score again. */}
       <div className="relative min-h-0 flex-1">
-        <PageScoreView files={files} hiddenPartIds={hiddenPartIds} onParts={onParts} repeatAfterDcDs={repeatAfterDcDs} transpose={transpose} layoutMode={layout} />
-        <NotesLayer overlay />
+        <PageScoreView
+          files={files}
+          hiddenPartIds={hiddenPartIds}
+          onParts={onParts}
+          repeatAfterDcDs={repeatAfterDcDs}
+          transpose={transpose}
+          layoutMode={layout}
+          onFollowPaused={phone ? undefined : onFollowPaused}
+        />
+        {/* A tablet held upright has the phone's notes, as on its other pages. */}
+        {tabletPortrait ? <NotesLayer floating /> : <NotesLayer overlay />}
+        {/* A phone's mixer is in its player; here it's a tray. */}
+        {!phone && <ScoreTrays follow={resumeFollow} />}
         {phone && <PhoneSpeed open={speedOpen} onClose={closeSpeed} />}
+        {tabletPortrait && <TabletMixerTray open={mixerOpen} onClose={() => setMixerOpen(false)} />}
       </div>
 
-      {phone ? <PhoneScorePlayer speedOpen={speedOpen} onSpeed={() => setSpeedOpen((v) => !v)} /> : <div
+      {phone ? (
+        <PhoneScorePlayer
+          speedOpen={speedOpen}
+          onSpeed={() => { setMixerOpen(false); setSpeedOpen((v) => !v); }}
+          trayMixer={tabletPortrait ? { open: mixerOpen, onToggle: () => { setSpeedOpen(false); setMixerOpen((v) => !v); } } : undefined}
+        />
+      ) : <div
         className="border-t border-gray-800 bg-gray-900"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
       >
-        <CompactTransport touch={touch} />
+        {/* Jumping sits with where playback is: a phone's bookmark is in its player too. */}
+        <CompactTransport touch={touch} end={<ScoreJumpTray touch={touch} />} />
       </div>}
       {phone && sheet === 'options' && (
         <PhoneScoreOptions

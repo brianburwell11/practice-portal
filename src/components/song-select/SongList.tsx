@@ -11,11 +11,15 @@ import { collectionLabel } from '../../utils/collections';
 import { useLyricsStore } from '../../store/lyricsStore';
 import { useChordsStore } from '../../store/chordsStore';
 import { useNotesStore } from '../../store/notesStore';
+import { useSessionStore } from '../../store/sessionStore';
+import { useSnippetsStore } from '../../store/snippetsStore';
 import { toast } from '../../store/dialogStore';
 import type { SongManifestEntry, SetlistConfig } from '../../audio/types';
 import { warmSongScore } from '../sheet/scoreFiles';
 import { readDoc } from '../../offline/sync';
-import { prefetchedOr } from '../../data/prefetch';
+import { prefetchedOr, prefetchSongConfig } from '../../data/prefetch';
+import { downloadSongAhead, whenIdle } from '../../data/songAhead';
+import type { StemProgress } from '../../audio/loadProgress';
 import { compareTitles } from '../../utils/titleSort';
 import { noteSongsVerified } from '../../offline/offline';
 
@@ -24,8 +28,6 @@ export function useSongLoader() {
   const { initStems, initGroups, setMasterVolume } = useMixerStore();
   const currentBand = useBandStore((s) => s.currentBand);
   const manifest = useSongStore((s) => s.manifest);
-  const setLoading = useSongStore((s) => s.setLoading);
-  const setLoadProgress = useSongStore((s) => s.setLoadProgress);
   const setSelectedSong = useSongStore((s) => s.setSelectedSong);
   const setError = useSongStore((s) => s.setError);
   const activeSetlist = useSetlistStore((s) => s.activeSetlist);
@@ -48,11 +50,13 @@ export function useSongLoader() {
     if (useSongStore.getState().loading) return;
     // Locked songs (docs: locked-songs-plan): the server refuses their audio.
     if (entry.locked) return;
-    setLoading(true);
+    const startedAt = performance.now();
+    // Its title shows at once; the song open now stays on screen until this one is ready.
+    useSongStore.getState().startLoad(entry);
     setError(null);
-    useLyricsStore.getState().clear();
-    useChordsStore.getState().clear();
-    useNotesStore.getState().clear();
+    useSnippetsStore.getState().clear();
+    // Set once the player has let go of the song that was open.
+    let previousGone = false;
 
     try {
       const bandId = currentBand?.id;
@@ -61,6 +65,9 @@ export function useSongLoader() {
       if (!res.ok) throw new Error(`config.json: ${res.status}`);
       const configData = await res.json();
       const config = songConfigSchema.parse(configData);
+      const configMs = performance.now() - startedAt;
+      // Its stems show, each filling in as it arrives.
+      useSongStore.getState().setPendingConfig(config);
 
       // Lyrics, chords, notes and the score start downloading now, alongside the
       // audio, instead of after it has all decoded. They're shown once the
@@ -71,13 +78,38 @@ export function useSongLoader() {
       const lyricsData = fetchJson('lyrics.json');
       const chordsData = fetchJson('chords.json');
       const notesData = fetchJson('notes.json');
-      warmSongScore(bandId, config);
-
+      // Your own practice snippets: only for someone signed in; the server checks they're in the band.
+      if (bandId && useSessionStore.getState().user) void useSnippetsStore.getState().load(bandId, entry.id);
       const audioBase = entry.audioBasePath ?? r2Url(`${bandId}/songs/${entry.id}`);
-      await engine.loadSong(config, audioBase, (loaded, total) => {
-        setLoadProgress(loaded, total);
-      });
 
+      // Bytes arrive many times a second: the store hears about them at most
+      // every 100 ms, and about a stem starting, decoding or finishing at once.
+      let queued: Record<string, StemProgress> = {};
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const flush = () => {
+        clearTimeout(timer);
+        timer = undefined;
+        useSongStore.getState().updateStems(queued);
+        queued = {};
+      };
+      previousGone = true;
+      const audioLoaded = engine.loadSong(config, audioBase, {
+        label: `${config.title} (config ${Math.round(configMs)}ms)`,
+        onProgress: ({ stemId, phase, fraction, audible }) => {
+          queued[stemId] = { phase, fraction, audible };
+          if (phase !== 'download') flush();
+          else timer ??= setTimeout(flush, 100);
+        },
+        onPartialPeaks: (peaks) => useSongStore.getState().setPartialPeaks(peaks),
+      });
+      warmSongScore(bandId, config, audioLoaded);
+      await audioLoaded;
+      clearTimeout(timer);
+
+      // The last song's words and notes held until this one could replace them.
+      useLyricsStore.getState().clear();
+      useChordsStore.getState().clear();
+      useNotesStore.getState().clear();
       setSelectedSong(config);
 
       lyricsData.then((data) => useLyricsStore.getState().setLyrics(data?.lines ?? []));
@@ -87,6 +119,9 @@ export function useSongLoader() {
       });
       notesData.then((data) => useNotesStore.getState().load(bandId!, entry.id, data?.notes ?? []));
 
+      // In a setlist, the next song downloads in the background on Wi-Fi, so it opens quickly.
+      const next = nextInSetlist();
+      if (bandId && next) whenIdle(() => setTimeout(() => void downloadSongAhead(bandId, next), 2000));
       // In a setlist, `#n` is the song's place in it. Otherwise the song is
       // `?song=<slug>`, in the query so the server sees it and link previews
       // can name the song. Legacy songs fall back to their slug-shaped id.
@@ -158,15 +193,41 @@ export function useSongLoader() {
     } catch (err) {
       console.error(`Loading ${entry.id} failed`, err);
       const message = `Couldn’t load “${entry.title}”. Check your connection and try again.`;
-      setError(message, entry);
-      // With another song still on screen, the empty state isn't showing.
-      if (useSongStore.getState().selectedSong) toast(message, 'error');
+      if (previousGone) {
+        // Nothing is left to play: the empty state says so, with Try again.
+        useLyricsStore.getState().clear();
+        useChordsStore.getState().clear();
+        useNotesStore.getState().clear();
+        setSelectedSong(null);
+        setError(message, entry);
+      } else {
+        setError(message, entry);
+        // The song that was open is still there and still plays.
+        if (useSongStore.getState().selectedSong) toast(message, 'error');
+      }
     } finally {
-      setLoading(false);
+      useSongStore.getState().endLoad();
     }
-  }, [engine, setLoading, setError, setLoadProgress, setSelectedSong, setMasterVolume, initStems, initGroups]);
+  }, [engine, setError, setSelectedSong, setMasterVolume, initStems, initGroups, currentBand]);
 
-  return { filteredSongs, handleSelect };
+  /** A finger touched a song's row: its config starts downloading before the tap lands. */
+  const warm = useCallback((entry: SongManifestEntry) => {
+    if (currentBand && !entry.locked) prefetchSongConfig(currentBand.id, entry.id);
+  }, [currentBand]);
+
+  return { filteredSongs, handleSelect, warm };
+}
+
+/** The song after the open one in the open setlist, skipping locked ones. */
+function nextInSetlist(): SongManifestEntry | undefined {
+  const { activeSetlist, activeIndex } = useSetlistStore.getState();
+  if (!activeSetlist) return undefined;
+  const songs = useSongStore.getState().manifest?.songs ?? [];
+  const list = activeSetlist.entries.flatMap((e) => {
+    const song = e.type === 'song' ? songs.find((s) => s.id === e.songId) : undefined;
+    return song ? [song] : [];
+  });
+  return list.slice(activeIndex + 1).find((s) => !s.locked);
 }
 
 /** Headless component — runs manifest fetch, setlist index fetch, auto-select, and popstate effects. Renders nothing. */

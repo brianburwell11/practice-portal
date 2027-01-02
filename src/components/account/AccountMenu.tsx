@@ -4,7 +4,7 @@ import { ROLE_LABELS, signInHref, useSessionStore, type ViewAsRole } from '../..
 import { useBandStore } from '../../store/bandStore';
 import { HomeScreenGuide } from '../HomeScreen';
 import { OfflineSongs } from '../../offline/OfflineSongs';
-import { guestUntil } from '../../utils/guestLink';
+import { guestPlays, guestUntil } from '../../utils/guestLink';
 import { isPhone, isStandalone, useInstallPrompt } from '../../utils/homeScreen';
 
 interface Props {
@@ -18,7 +18,7 @@ interface Props {
  * A sub here through a guest link gets a "Guest" chip beside sign-in.
  */
 export function AccountMenu({ bandId }: Props) {
-  const { available, loaded, user, guestIn, leaveGuest } = useSessionStore();
+  const { available, loaded, user, guestIn, guestsIn, leaveGuest } = useSessionStore();
   const [open, setOpen] = useState(false);
   const [homeScreenOpen, setHomeScreenOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -63,7 +63,7 @@ export function AccountMenu({ bandId }: Props) {
         {guest && open && (
           <div className="theme-default absolute right-0 top-full mt-2 w-64 z-50 bg-gray-900 border border-gray-700 rounded-lg shadow-xl py-2 text-sm text-gray-200">
             <p className="px-4 py-2 text-gray-400">
-              A link from {guest.band.name} lets this device play its songs{until ? ` until ${until}` : ''}.
+              A link from {guest.band.name} lets this device play {guestPlays(guestsIn(bandId))}{until ? ` until ${until}` : ''}.
             </p>
             <button onClick={() => leaveGuest()} className="w-full text-left px-4 py-2 hover:bg-gray-800">
               Leave on this device

@@ -10,6 +10,8 @@ interface EditableReadoutProps {
   /** Names the field for screen readers, e.g. "Kick volume in dB". */
   label: string;
   className?: string;
+  /** Hover text; defaults to the click-to-type hint. */
+  title?: string;
   /** Width while editing; narrow it where the readout shares a row. */
   inputClassName?: string;
 }
@@ -20,7 +22,7 @@ interface EditableReadoutProps {
  * that doesn't parse puts the old value back.
  */
 export function EditableReadout({
-  text, parse, onCommit, label, className = '', inputClassName = 'w-14',
+  text, parse, onCommit, label, className = '', title = 'Click to type a value', inputClassName = 'w-14',
 }: EditableReadoutProps) {
   const [draft, setDraft] = useState<string | null>(null);
   // Set once Enter or Escape has finished the edit, so the blur that can
@@ -32,7 +34,7 @@ export function EditableReadout({
       <button
         type="button"
         onClick={() => { done.current = false; setDraft(text); }}
-        title="Click to type a value"
+        title={title}
         aria-label={`${label}: ${text}. Click to edit.`}
         className={`h-3.5 px-1 leading-none rounded-sm hover:bg-gray-700 cursor-text ${className}`}
       >

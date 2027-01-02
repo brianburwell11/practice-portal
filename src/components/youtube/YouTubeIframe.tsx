@@ -57,8 +57,9 @@ export const YouTubeIframe = forwardRef<YouTubeIframeHandle, Props>(function You
         // The privacy-enhanced player: no YouTube cookies until a video plays.
         host: 'https://www.youtube-nocookie.com',
         videoId,
-        width,
-        height,
+        // Fills the box below, so resizing the box never rebuilds the player.
+        width: '100%',
+        height: '100%',
         playerVars: interactive
           ? {
               autoplay: 0,
@@ -103,7 +104,7 @@ export const YouTubeIframe = forwardRef<YouTubeIframeHandle, Props>(function You
       }
       playerRef.current = null;
     };
-  }, [videoId, width, height, interactive]);
+  }, [videoId, interactive]);
 
   useImperativeHandle(
     ref,
@@ -121,7 +122,7 @@ export const YouTubeIframe = forwardRef<YouTubeIframeHandle, Props>(function You
   );
 
   return (
-    <div style={{ pointerEvents: interactive ? 'auto' : 'none' }}>
+    <div style={{ width, height, overflow: 'hidden', pointerEvents: interactive ? 'auto' : 'none' }}>
       <div ref={containerRef} />
     </div>
   );

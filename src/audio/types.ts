@@ -64,6 +64,18 @@ export interface Note {
   author?: NoteAuthor;
 }
 
+/** A personal practice snippet: a stretch of the song, its name, and the speed it's played at. */
+export interface Snippet {
+  id: string;
+  label: string;
+  /** Seconds into the song, as loop points. */
+  start: number;
+  end: number;
+  /** The Speed slider's ratio (1 = full speed). Null: not set yet. */
+  tempo: number | null;
+  updatedAt: string;
+}
+
 export interface NoteAuthor {
   id: string;
   name: string;

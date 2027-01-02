@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseMusicXML, unfold, type MusicXMLStructure, type UnfoldedStep } from '../../audio/unfoldRepeats';
 import { scoreCanvasDpr } from './canvasScale';
 import { LOOP_SHADE, spanEdges, type LoopSpan } from './loopSpans';
-import { fetchSongScore, preloadScoreEngine, ScoreEngine, scorePartIds, type SongScoreFiles } from './page/museEncoreEngine';
+import { RemoteScore } from './page/scoreClient';
+import { loadSongScore, logScoreTimings, scorePartIds, type SongScoreFiles } from './page/scoreLoad';
 import { useEngineTransposition } from './useEngineTransposition';
 
 /** Canvas tiles: the continuous line is far wider than one canvas may be. */
@@ -39,8 +40,14 @@ export interface ContinuousPanel {
    * it, so there is always something to show). Returns the panel's width in
    * px, or null if there's nothing to draw. Repaints only when what it shows
    * changes.
+   *
+   * The panel is drawn in the score worker, so this asks for it and returns
+   * the width known so far; when the answer brings a different width (or
+   * none), `subscribe`'s listeners are told, so it can be placed again.
    */
   update(contentX: number): number | null;
+  /** Calls `fn` when the panel's width changes, or it appears or goes. Returns the unsubscribe. */
+  subscribe(fn: () => void): () => void;
 }
 
 /** The widest the panel can be (CSS px): its canvas is this wide. */
@@ -71,11 +78,11 @@ interface Props {
   transpose?: number;
   /** The A/B loop's measures, shaded gold. */
   loopSpans?: readonly LoopSpan[];
-  /** Where a written measure's `beats` even parts start, in scroll-host content px (null where unknown). */
-  onBeatXs?: (beatXs: ((written: number, beats: number) => (number | null)[]) | null) => void;
 }
 
 interface Layout {
+  /** The engine's layout this was measured from: tiles are drawn at it. */
+  rev: number;
   scale: number;
   dpr: number;
   /** Cropped top of the line, inches. */
@@ -88,16 +95,18 @@ interface Layout {
 
 /**
  * The scrolling strip, drawn by MuseScore's own engraving engine (muse-encore,
- * via `ScoreEngine`) in MuseScore's continuous view: the whole score on one
- * line, exactly as MuseScore draws it, from the song's .mscz when it has one.
+ * run in the score worker through `RemoteScore`) in MuseScore's continuous
+ * view: the whole score on one line, exactly as MuseScore draws it, from the
+ * song's .mscz when it has one.
  *
  * The root element is the scroll host, with a fixed leading pad (so beat 0
  * can sit under the playhead) and a trailing pad (so the last measure can
  * reach it). The repeat order comes from the MusicXML (`unfold`), which
  * honors `repeatAfterDcDs`.
  *
- * The line is drawn into canvas tiles as they scroll into view, and tiles far
- * from the view are dropped, so a long score never holds a huge bitmap.
+ * The line is drawn into canvas tiles as they scroll into view (each blank
+ * until the worker sends it), and tiles far from the view are dropped, so a
+ * long score never holds a huge bitmap.
  */
 export function EngravedStripRenderer({
   files,
@@ -111,7 +120,6 @@ export function EngravedStripRenderer({
   onPanel,
   onParts,
   onUnfoldedOrder,
-  onBeatXs,
   visiblePartIds,
   repeatAfterDcDs = false,
   transpose = 0,
@@ -122,7 +130,9 @@ export function EngravedStripRenderer({
   const tilesRef = useRef(new Map<number, HTMLCanvasElement>());
   const structureRef = useRef<MusicXMLStructure | null>(null);
   const partsRef = useRef<PartInfo[]>([]);
-  const [engine, setEngine] = useState<ScoreEngine | null>(null);
+  const [engine, setEngine] = useState<RemoteScore | null>(null);
+  /** Bumped when beat positions for the loop arrive. */
+  const [beatsRev, setBeatsRev] = useState(0);
   const [layout, setLayout] = useState<Layout | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -133,9 +143,9 @@ export function EngravedStripRenderer({
   useLayoutEffect(() => { transposeRef.current = transpose; });
 
   // Keep the latest callbacks without re-running effects when they change.
-  const cb = useRef({ onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder, onBeatXs });
+  const cb = useRef({ onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder });
   useLayoutEffect(() => {
-    cb.current = { onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder, onBeatXs };
+    cb.current = { onScrollHost, onMeasureXs, onPanel, onParts, onUnfoldedOrder };
   });
 
   useLayoutEffect(() => {
@@ -166,7 +176,7 @@ export function EngravedStripRenderer({
     (async () => {
       try {
         // The score and the engine (code and fonts) download together.
-        const [{ xml, source }] = await Promise.all([fetchSongScore(files), preloadScoreEngine()]);
+        const { xml, source, load } = await loadSongScore(files);
         if (cancelled) return;
         try {
           structureRef.current = parseMusicXML(xml);
@@ -177,8 +187,9 @@ export function EngravedStripRenderer({
           cb.current.onUnfoldedOrder?.([]);
         }
         // Already transposed (in full screen): drawn that way from the start.
-        const e = await ScoreEngine.open(source, { mode: 'line' }, transposeRef.current);
-        if (cancelled) return;
+        const e = await RemoteScore.open(source, { mode: 'line' }, transposeRef.current);
+        if (cancelled) { e.close(); return; }
+        logScoreTimings('strip', load, e.timings, source.kind, e.inWorker);
         const ids = scorePartIds(xml);
         const parts = e.parts().map((p, i) => ({
           id: ids.length === e.parts().length && ids[i] ? ids[i] : `P${i + 1}`,
@@ -201,6 +212,9 @@ export function EngravedStripRenderer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filesKey]);
 
+  // Free the score in the worker when it's replaced or this goes away.
+  useEffect(() => () => engine?.close(), [engine]);
+
   // Re-run the unfold when the per-song repeat setting flips.
   useEffect(() => {
     if (!structureRef.current || status !== 'ready') return;
@@ -218,6 +232,7 @@ export function EngravedStripRenderer({
   const visibleKey = visiblePartIds ? Array.from(visiblePartIds).sort().join('|') : '';
   useEffect(() => {
     if (!engine) return;
+    let cancelled = false;
     const parts = partsRef.current;
     const hidden = new Set<number>();
     if (visiblePartIds && visiblePartIds.size > 0) {
@@ -225,36 +240,38 @@ export function EngravedStripRenderer({
     }
     // At least one part stays visible.
     if (hidden.size >= parts.length) hidden.clear();
-    engine.setHiddenParts(hidden);
 
-    const scale = CSS_DPI * zoom;
-    const dpr = scoreCanvasDpr();
-    const page = engine.pageSize(0);
-    const bounds = engine.contentBounds();
-    const rects = engine.measureRects();
+    engine.setHiddenParts(hidden).then(() => {
+      if (cancelled) return;
+      const scale = CSS_DPI * zoom;
+      const dpr = scoreCanvasDpr();
+      const page = engine.pageSize(0);
+      const bounds = engine.contentBounds();
+      const rects = engine.measureRects();
 
-    // Barlines in scroll-host content px. Measure 1 starts at its first beat,
-    // not at the clef its rectangle begins with.
-    const xs: number[] = [];
-    let prev = 0;
-    rects.forEach((r, i) => {
-      let x = r ? r.x : prev;
-      if (i === 0) {
-        const beat = engine.firstBeatX();
-        if (beat !== null) x = Math.max(x, beat - FIRST_BEAT_LEAD_IN);
-      }
-      xs.push(leadingPadPx + x * scale);
-      prev = r ? r.x + r.width : prev;
-    });
-    xs.push(leadingPadPx + prev * scale);
+      // Barlines in scroll-host content px. Measure 1 starts at its first beat,
+      // not at the clef its rectangle begins with.
+      const xs: number[] = [];
+      let prev = 0;
+      rects.forEach((r, i) => {
+        let x = r ? r.x : prev;
+        if (i === 0) {
+          const beat = engine.firstBeatX();
+          if (beat !== null) x = Math.max(x, beat - FIRST_BEAT_LEAD_IN);
+        }
+        xs.push(leadingPadPx + x * scale);
+        prev = r ? r.x + r.width : prev;
+      });
+      xs.push(leadingPadPx + prev * scale);
 
-    cb.current.onMeasureXs?.(xs);
-    cb.current.onBeatXs?.((w, n) => engine.beatXs(w, n).map((x) => (x == null ? null : leadingPadPx + x * scale)));
+      cb.current.onMeasureXs?.(xs);
 
-    const heightPx = Math.ceil((bounds.bottom - bounds.top) * scale);
-    cb.current.onPanel?.(heightPx > 0 ? makePanel(engine, scale, dpr, bounds.top, page.height, heightPx, leadingPadPx, rects[0]?.x ?? 0) : null);
+      const heightPx = Math.ceil((bounds.bottom - bounds.top) * scale);
+      cb.current.onPanel?.(heightPx > 0 ? makePanel(engine, scale, dpr, bounds.top, heightPx, leadingPadPx, rects[0]?.x ?? 0) : null);
 
-    setLayout({ scale, dpr, top: bounds.top, widthPx: Math.ceil(page.width * scale), heightPx, xs });
+      setLayout({ rev: engine.rev, scale, dpr, top: bounds.top, widthPx: Math.ceil(page.width * scale), heightPx, xs });
+    }, (err) => console.error('Laying out the score failed', err));
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, zoom, visibleKey, leadingPadPx, transposeRev]);
 
@@ -263,17 +280,19 @@ export function EngravedStripRenderer({
     return () => callbacks.onPanel?.(null);
   }, []);
 
-  // Draw the tiles in and near the view; drop far ones.
+  // Draw the tiles in and near the view (in the score worker); drop far ones.
   useEffect(() => {
     const host = scrollHostRef.current;
     const tilesHost = tilesHostRef.current;
     const tiles = tilesRef.current;
-    for (const c of tiles.values()) c.remove();
+    for (const c of tiles.values()) dropTile(c);
     tiles.clear();
     if (!engine || !layout || !host || !tilesHost) return;
 
     const tileCount = Math.ceil(layout.widthPx / TILE_CSS_PX);
     const dpi = layout.scale * layout.dpr;
+    /** Tiles asked for and not drawn yet. */
+    const drawing = new Map<number, AbortController>();
     let frame = 0;
     const update = () => {
       frame = 0;
@@ -282,27 +301,40 @@ export function EngravedStripRenderer({
       const first = Math.max(0, Math.floor((viewLeft - view) / TILE_CSS_PX));
       const last = Math.min(tileCount - 1, Math.floor((viewLeft + 2 * view) / TILE_CSS_PX));
       for (const [i, c] of tiles) {
-        if (i < first - 2 || i > last + 2) { c.remove(); tiles.delete(i); }
+        if (i < first - 2 || i > last + 2) {
+          dropTile(c);
+          tiles.delete(i);
+          drawing.get(i)?.abort();
+          drawing.delete(i);
+        }
       }
-      for (let i = first; i <= last; i++) {
-        if (tiles.has(i)) continue;
+      // Nearest the view first.
+      const wanted: number[] = [];
+      for (let i = first; i <= last; i++) if (!tiles.has(i)) wanted.push(i);
+      const middle = Math.floor((viewLeft + view / 2) / TILE_CSS_PX);
+      wanted.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+      for (const i of wanted) {
         const left = i * TILE_CSS_PX;
         const w = Math.min(TILE_CSS_PX, layout.widthPx - left);
         const canvas = document.createElement('canvas');
         canvas.width = Math.ceil(w * layout.dpr);
         canvas.height = Math.ceil(layout.heightPx * layout.dpr);
         canvas.style.cssText = `position:absolute;top:0;left:${left}px;width:${w}px;height:${layout.heightPx}px`;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          engine.draw(ctx, 0, dpi, {
-            x: Math.round(left * layout.dpr),
-            y: layout.top * dpi,
-            width: canvas.width,
-            height: canvas.height,
-          });
-        }
         tilesHost.appendChild(canvas);
         tiles.set(i, canvas);
+        const abort = new AbortController();
+        drawing.set(i, abort);
+        engine.drawTile(layout.rev, 0, dpi, {
+          x: Math.round(left * layout.dpr),
+          y: layout.top * dpi,
+          width: canvas.width,
+          height: canvas.height,
+        }, abort.signal).then((bitmap) => {
+          if (drawing.get(i) === abort) drawing.delete(i);
+          if (!bitmap) return;
+          if (!abort.signal.aborted) canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+          bitmap.close();
+        }, (err) => console.error('Drawing the score failed', err));
       }
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
@@ -311,8 +343,20 @@ export function EngravedStripRenderer({
     return () => {
       host.removeEventListener('scroll', schedule);
       if (frame) cancelAnimationFrame(frame);
+      for (const abort of drawing.values()) abort.abort();
     };
   }, [engine, layout, leadingPadPx, hostWidth]);
+
+  // Where the loop's beats are (from the worker); shaded evenly until they arrive.
+  useEffect(() => {
+    if (!engine || !layout || !loopSpans?.length) return;
+    let cancelled = false;
+    engine.loadBeatXs(loopSpans.map((span) => [span.written, span.beats])).then(
+      (arrived) => { if (arrived && !cancelled) setBeatsRev((n) => n + 1); },
+      () => undefined,
+    );
+    return () => { cancelled = true; };
+  }, [engine, layout, loopSpans]);
 
   // The A/B loop, shaded measure by measure up to its beats. It sits in the
   // scrolling content, so it moves with the music.
@@ -322,11 +366,12 @@ export function EngravedStripRenderer({
       const left = layout.xs[span.written];
       const right = layout.xs[span.written + 1];
       if (left == null || right == null || right <= left) return [];
-      const beatXs = engine.beatXs(span.written, span.beats).map((x) => (x == null ? null : leadingPadPx + x * layout.scale));
+      const beatXs = engine.cachedBeatXs(span.written, span.beats)?.map((x) => (x == null ? null : leadingPadPx + x * layout.scale)) ?? null;
       const { x0, x1 } = spanEdges(span, left, left, right, beatXs);
       return [{ key: span.written, left: x0, width: x1 - x0, isStart: span.isStart, isEnd: span.isEnd }];
     });
-  }, [engine, layout, loopSpans, leadingPadPx]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, layout, loopSpans, leadingPadPx, beatsRev]);
   const shade = LOOP_SHADE.light;
 
   return (
@@ -343,6 +388,27 @@ export function EngravedStripRenderer({
       }}
     >
       <div style={{ display: 'inline-block', width: leadingPadPx, height: 1, verticalAlign: 'top' }} aria-hidden />
+      {/* The A/B loop, on the paper and under the ink: before the tiles, which
+          have no paper of their own. Not blended: a blend over the strip makes
+          iOS composite the whole score's width, which can crash it. */}
+      {layout && loopRects.map((r) => (
+        <div
+          key={r.key}
+          aria-hidden
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: r.left,
+            width: r.width,
+            height: layout.heightPx,
+            background: shade.fill,
+            borderLeft: r.isStart ? `2px solid ${shade.edge}` : undefined,
+            borderRight: r.isEnd ? `2px solid ${shade.edge}` : undefined,
+            boxSizing: 'border-box',
+            pointerEvents: 'none',
+          }}
+        />
+      ))}
       <div
         ref={tilesHostRef}
         style={{
@@ -356,25 +422,6 @@ export function EngravedStripRenderer({
       {/* Trailing pad: at least the view's width, so the last measure can
           still scroll to a near-left focus point. */}
       <div style={{ display: 'inline-block', width: Math.max(800, hostWidth), height: 1, verticalAlign: 'top' }} aria-hidden />
-      {layout && loopRects.map((r) => (
-        <div
-          key={r.key}
-          aria-hidden
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: r.left,
-            width: r.width,
-            height: layout.heightPx,
-            background: shade.fill,
-            mixBlendMode: shade.blend,
-            borderLeft: r.isStart ? `2px solid ${shade.edge}` : undefined,
-            borderRight: r.isEnd ? `2px solid ${shade.edge}` : undefined,
-            boxSizing: 'border-box',
-            pointerEvents: 'none',
-          }}
-        />
-      ))}
       {layout && highlightMeasure !== null && highlightMeasure >= 0 && highlightMeasure < layout.xs.length - 1 && (
         <div
           aria-hidden
@@ -431,49 +478,82 @@ export function EngravedStripRenderer({
 }
 
 /**
- * The continuous panel at this layout. muse-encore paints it over the page's
- * full height (it sets the canvas transform itself), so it goes to a scratch
- * canvas first and only the strip's cropped band is copied to the one shown.
+ * Takes a tile off the page and frees its pixels now: iOS keeps a canvas's
+ * memory until it's collected, long after it's dropped.
+ */
+function dropTile(canvas: HTMLCanvasElement): void {
+  canvas.remove();
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+/**
+ * The continuous panel at this layout, drawn in the score worker. muse-encore
+ * paints it over the page's full height, so the worker keeps only the strip's
+ * cropped band. Asking is cheap: the worker answers only the latest question,
+ * and sends a picture only when what the panel shows changed.
  */
 function makePanel(
-  engine: ScoreEngine,
+  engine: RemoteScore,
   scale: number,
   dpr: number,
   topInches: number,
-  pageHeightInches: number,
   heightPx: number,
   leadingPadPx: number,
   firstMeasureInches: number,
 ): ContinuousPanel {
   const dpi = scale * dpr;
+  const rev = engine.rev;
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(PANEL_MAX_PX * dpr);
   canvas.height = Math.ceil(heightPx * dpr);
   canvas.style.cssText = `display:block;width:${PANEL_MAX_PX}px;height:${heightPx}px`;
-  const scratch = document.createElement('canvas');
-  scratch.width = canvas.width;
-  scratch.height = Math.ceil(pageHeightInches * dpi);
-  const scratchCtx = scratch.getContext('2d');
   const ctx = canvas.getContext('2d');
+  const listeners = new Set<() => void>();
+  /** What the canvas shows, as the engine keys it. */
   let shownKey: string | undefined;
+  /** The panel's width (CSS px) at the last answer, or null when there's none. */
+  let width: number | null = null;
+  let askedLeft = Number.NaN;
 
   const headerLeft = engine.headerLeft() ?? 0;
   return {
     canvas,
     headerContentX: leadingPadPx + headerLeft * scale,
     update(contentX) {
-      if (!ctx || !scratchCtx) return null;
       // MuseScore shows no panel while measure 1 starts inside it (the score's
       // own header is there); ask as if it were just past, for the same contents.
       const left = Math.max(firstMeasureInches, (contentX - leadingPadPx) / scale);
-      const result = engine.drawContinuousPanel(scratchCtx, dpi, left, topInches, shownKey);
-      if (!result) { shownKey = undefined; return null; }
-      if (result.painted) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(scratch, 0, Math.round(topInches * dpi), canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+      if (left !== askedLeft && ctx) {
+        askedLeft = left;
+        engine.panel({
+          rev,
+          dpi,
+          left,
+          top: topInches,
+          shownKey,
+          crop: { y: Math.round(topInches * dpi), width: canvas.width, height: canvas.height },
+        }).then((result) => {
+          if (result === 'superseded' || engine.rev !== rev) return;
+          const panel = result.panel;
+          if (panel?.bitmap) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(panel.bitmap, 0, 0);
+            panel.bitmap.close();
+          }
+          shownKey = panel?.key;
+          const w = panel ? Math.min(PANEL_MAX_PX, panel.width * scale) : null;
+          if (w !== width) {
+            width = w;
+            listeners.forEach((fn) => fn());
+          }
+        }, (err) => console.error('Drawing the score panel failed', err));
       }
-      shownKey = result.key;
-      return Math.min(PANEL_MAX_PX, result.width * scale);
+      return width;
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => { listeners.delete(fn); };
     },
   };
 }

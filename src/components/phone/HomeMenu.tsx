@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { SignInError } from '../account/AccountMenu';
 import { HomeScreenGuide } from '../HomeScreen';
 import { Drawer } from './Drawer';
 import { ChevronDownIcon, HelpCircleIcon, LegalIcon, MenuIcon } from './icons';
@@ -43,6 +44,19 @@ export function HomeMenu() {
       )}
       {homeScreenOpen && <HomeScreenGuide onClose={() => setHomeScreenOpen(false)} />}
     </>
+  );
+}
+
+/**
+ * Phones: the main menu in the top left corner, where the home page has it,
+ * for pages that are one card in the middle. A failed sign-in says so beside it.
+ */
+export function PhoneMenuCorner() {
+  return (
+    <div className="absolute left-4 top-[max(1rem,env(safe-area-inset-top))] md:hidden">
+      <HomeMenu />
+      <SignInError />
+    </div>
   );
 }
 

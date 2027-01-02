@@ -11,7 +11,7 @@
  * count; a mid-period change is billed at the renewal, so it has no invoice
  * of its own.
  */
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
@@ -105,6 +105,25 @@ export async function recordPaidPeriod(invoiceId: string): Promise<RecordResult>
 }
 
 /** A band's paid periods, newest first. */
+/** `paidPeriodsFor` for each of these bands, in one query. Every band is in the result. */
+export async function paidPeriodsOf(bandIds: string[], limit = 12): Promise<Map<string, PaidPeriod[]>> {
+  const out = new Map<string, PaidPeriod[]>(bandIds.map((id) => [id, []]));
+  if (!bandIds.length) return out;
+  const rows = await db().select({
+    bandId: schema.bandPaidPeriod.bandId,
+    periodStart: schema.bandPaidPeriod.periodStart,
+    periodEnd: schema.bandPaidPeriod.periodEnd,
+    hours: schema.bandPaidPeriod.hours,
+  }).from(schema.bandPaidPeriod)
+    .where(inArray(schema.bandPaidPeriod.bandId, bandIds))
+    .orderBy(desc(schema.bandPaidPeriod.periodEnd));
+  for (const { bandId, ...period } of rows) {
+    const list = out.get(bandId)!;
+    if (list.length < limit) list.push(period);
+  }
+  return out;
+}
+
 export async function paidPeriodsFor(bandId: string, limit = 12): Promise<PaidPeriod[]> {
   return db().select({
     periodStart: schema.bandPaidPeriod.periodStart,

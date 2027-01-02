@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "grant_link_one_live_item_link" ON "grant_link" USING btree ("scope","target_id") WHERE "grant_link"."scope" <> 'band' and "grant_link"."revoked_at" is null;

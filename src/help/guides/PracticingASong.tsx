@@ -67,15 +67,54 @@ export default function PracticingASong() {
 
       <HelpSection title="Slowing it down">
         <p>
-          The <Ui>Speed</Ui> slider goes from 25% to 150% in steps of 5%. The pitch stays the same, so a slowed-down
+          The speed slider, marked with a metronome, goes from 25% to 150% in steps of 5%. The pitch stays the same, so a slowed-down
           song is still in the right key. Double-click the slider to go back to 100%, or click the percentage to type
-          one. <Ui>Vol</Ui> beside it sets the overall volume the same way.
+          one. The slider marked with a speaker, just above it, sets the overall volume the same way.
         </p>
         <p>
           On a phone, tap the metronome button. The slider moves in steps of 5%, and <Ui>−</Ui> and <Ui>+</Ui> change it
           by 1%. The button stays lit while the song isn’t at full speed. The overall volume is at the top of the mixer.
         </p>
         <p>Speed starts at 100% each time you open a song.</p>
+      </HelpSection>
+
+      <HelpSection title="My passages">
+        <p>
+          Save the passages of a song you’re working on, with the speed you can play each one at, and come back to them
+          later. Your passages are yours alone: nobody else in the band sees them. The star is how you save and find
+          them.
+        </p>
+        <Bullets>
+          <li>
+            Set a loop, then click the star beside <Ui>My passages</Ui>, below <Ui>Jump to section</Ui>. Give the
+            passage a name, or keep the one it suggests (the section and measures it covers), and press{' '}
+            <Key>Enter</Key> or choose <Ui>Save</Ui>. It keeps the speed you’re playing at.
+          </li>
+          <li>
+            The star fills in when the loop is saved. Click a filled star (beside My passages, or in the list) to unsave
+            the passage; <Ui>Undo</Ui> shows for a few seconds.
+          </li>
+          <li>
+            Open <Ui>My passages</Ui> and click a passage to loop it from the start, at its speed. The one playing is
+            outlined in yellow, like the loop.
+          </li>
+          <li>
+            As you get faster, move the speed slider up and choose <Ui>Save 90%</Ui> (or whatever you’re at) on the
+            passage that’s playing. When the song’s timing is marked, the speed shows in BPM too.
+          </li>
+          <li>
+            The <Ui>⋮</Ui> button beside a passage has <Ui>Rename</Ui>, <Ui>Edit</Ui> and <Ui>Remove</Ui>. Edit puts
+            the passage on the loop: drag the loop’s ends on the waveform, or use the arrows to move each end a beat at
+            a time. The arrows also change its speed by 5%. Choose <Ui>Save</Ui> when it’s right, or <Ui>Cancel</Ui> to
+            put it back.
+          </li>
+        </Bullets>
+        <p>
+          On a phone, tap the bookmark button and choose <Ui>My passages</Ui>. Tap the star there to save the loop as a
+          passage, or tap the filled star to unsave it (with <Ui>Undo</Ui>). The sheet opens on whichever tab you used
+          last. While you edit a passage, you can close the sheet to drag the loop on the waveform; the edit is still
+          open when you come back. Saving needs a connection; offline, you can still play your passages.
+        </p>
       </HelpSection>
 
       <HelpSection title="Jumping to a spot">
@@ -172,8 +211,9 @@ export default function PracticingASong() {
             iReal Pro has no name for is simplified, and the panel lists them. <Key>Esc</Key> closes it.
           </li>
           <li>
-            Some songs have YouTube videos. They play in a small window that stays in sync with the song, and start
-            muted. Drag the window wherever you like.
+            Some songs have a YouTube video. It plays in a small window that stays in sync with the song, and starts
+            muted. Drag the window by its top bar wherever you like, and drag any corner to resize it. It keeps that
+            size for every song.
           </li>
         </Bullets>
       </HelpSection>

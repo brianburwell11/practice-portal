@@ -3,6 +3,13 @@ import { YouTubeIframe, type YouTubeIframeHandle } from './YouTubeIframe';
 import { useYouTubeSync } from '../../youtube/useYouTubeSync';
 import { useTransportStore } from '../../store/transportStore';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
+import { FRAME_SEC } from '../../audio/seekSteps';
+
+interface PlayerError {
+  message: string;
+  /** Show the "Are you using a VPN?" line under the message. */
+  vpnHint?: boolean;
+}
 
 interface Props {
   videoId: string;
@@ -10,17 +17,60 @@ interface Props {
   offsetSeconds: number;
   defaultX: number;
   defaultY: number;
-  zIndex: number;
+  zIndex?: number;
   admin?: boolean;
   minimized: boolean;
-  onBringToFront: () => void;
+  onBringToFront?: () => void;
   onMinimize: () => void;
   onSaveOffset?: (offset: number) => Promise<void>;
 }
 
-const WIDTH = 320;
-const HEIGHT = 180;
+const YT_PLAYING = 1;
+/** How long the calibration player plays before pausing, so a frame is showing. */
+const SETTLE_MS = 250;
+const DEFAULT_WIDTH = 320;
+const MIN_WIDTH = 200;
 const HEADER = 24;
+/** Keeps a little of the page showing around the largest player. */
+const EDGE = 8;
+const WIDTH_KEY = 'video-player-width';
+
+const heightFor = (w: number) => Math.round((w * 9) / 16);
+
+/** The widest the player can be in this window, video and header both on screen. */
+function maxWidth(): number {
+  const byWidth = window.innerWidth - EDGE * 2;
+  const byHeight = ((window.innerHeight - EDGE * 2 - HEADER) * 16) / 9;
+  return Math.max(MIN_WIDTH, Math.floor(Math.min(byWidth, byHeight)));
+}
+
+const clampWidth = (w: number) => Math.min(maxWidth(), Math.max(MIN_WIDTH, Math.round(w)));
+
+function savedWidth(): number {
+  try {
+    const w = Number(localStorage.getItem(WIDTH_KEY));
+    return Number.isFinite(w) && w > 0 ? clampWidth(w) : DEFAULT_WIDTH;
+  } catch {
+    return DEFAULT_WIDTH;
+  }
+}
+
+/** Keeps the whole player inside the window. */
+function clampPos(x: number, y: number, w: number) {
+  return {
+    x: Math.min(Math.max(0, x), Math.max(0, window.innerWidth - w)),
+    y: Math.min(Math.max(0, y), Math.max(0, window.innerHeight - heightFor(w) - HEADER)),
+  };
+}
+
+/** The four corners, by which way each one grows the player: -1 left or up, 1 right or down. */
+const CORNERS = [
+  { sx: -1, sy: -1, cursor: 'nwse-resize', label: 'top left' },
+  { sx: 1, sy: -1, cursor: 'nesw-resize', label: 'top right' },
+  { sx: -1, sy: 1, cursor: 'nesw-resize', label: 'bottom left' },
+  { sx: 1, sy: 1, cursor: 'nwse-resize', label: 'bottom right' },
+] as const;
+const GRIP = 12;
 
 export function YouTubeMiniPlayer({
   videoId,
@@ -28,25 +78,33 @@ export function YouTubeMiniPlayer({
   offsetSeconds,
   defaultX,
   defaultY,
-  zIndex,
+  zIndex = 100,
   admin = false,
   minimized,
   onBringToFront,
   onMinimize,
   onSaveOffset,
 }: Props) {
-  const [pos, setPos] = useState({ x: defaultX, y: defaultY });
+  const [width, setWidth] = useState(savedWidth);
+  const height = heightFor(width);
+  // The stack places a default-sized player; a bigger saved size grows up and left from there.
+  const [pos, setPos] = useState(() => clampPos(defaultX - (width - DEFAULT_WIDTH) / 2, defaultY - (height - heightFor(DEFAULT_WIDTH)), width));
+  const widthRef = useRef(width);
+  widthRef.current = width;
   const [muted, setMuted] = useState(true);
   const [ready, setReady] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
   const [savingSync, setSavingSync] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [playerError, setPlayerError] = useState<string | null>(null);
+  const [playerError, setPlayerError] = useState<PlayerError | null>(null);
   const playerRef = useRef<YouTubeIframeHandle>(null);
   const dragRef = useRef<{ startX: number; startY: number; baseX: number; baseY: number } | null>(null);
-  const songPosition = useTransportStore((s) => s.position);
+  const resizeRef = useRef<{ sx: number; sy: number; startX: number; startY: number; baseX: number; baseY: number; baseW: number } | null>(null);
+  // Whole seconds until the video starts (a negative offset): re-renders
+  // once a second, not on every frame of playback.
+  const waitSeconds = useTransportStore((s) => Math.ceil(-(s.position + offsetSeconds)));
   const engine = useAudioEngine();
-  const inWaitWindow = !calibrating && offsetSeconds < 0 && songPosition + offsetSeconds < 0;
+  const inWaitWindow = !calibrating && offsetSeconds < 0 && waitSeconds > 0;
 
   // Toggling calibrate mode rebuilds the iframe (different playerVars),
   // so the existing player handle becomes stale until the new YT
@@ -58,42 +116,42 @@ export function YouTubeMiniPlayer({
   }, [calibrating]);
 
   // Clamp the player into the viewport on window resize so a window
-  // shrink doesn't strand it off-screen.
+  // shrink doesn't strand it off-screen, shrinking it if it no longer fits.
   useEffect(() => {
     const onResize = () => {
-      setPos((current) => {
-        const maxX = Math.max(0, window.innerWidth - WIDTH);
-        const maxY = Math.max(0, window.innerHeight - HEIGHT - HEADER);
-        return {
-          x: Math.min(Math.max(0, current.x), maxX),
-          y: Math.min(Math.max(0, current.y), maxY),
-        };
-      });
+      const w = clampWidth(widthRef.current);
+      setWidth(w);
+      setPos((current) => clampPos(current.x, current.y, w));
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const mapPlayerError = (code: number): string => {
+  const mapPlayerError = (code: number): PlayerError => {
     switch (code) {
       case 2:
-        return 'Invalid video';
+        return { message: 'Invalid video' };
       case 5:
-        return 'Playback error';
+        return { message: 'Playback error' };
       case 100:
-        return 'Video not found';
+        return { message: 'Video not found' };
+      // YouTube also answers with these when it distrusts the connection,
+      // which a VPN often triggers, so they get the VPN hint too.
       case 101:
       case 150:
-        return 'Embedding disabled';
+        return { message: 'Embedding disabled', vpnHint: true };
+      case 152:
+      case 153:
+        return { message: 'YouTube refused to play this video', vpnHint: true };
       default:
-        return `Error ${code}`;
+        return { message: `Error ${code}` };
     }
   };
 
   useYouTubeSync(playerRef.current, ready, offsetSeconds, calibrating);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    onBringToFront();
+    onBringToFront?.();
     dragRef.current = {
       startX: e.clientX,
       startY: e.clientY,
@@ -108,6 +166,40 @@ export function YouTubeMiniPlayer({
     const dx = e.clientX - dragRef.current.startX;
     const dy = e.clientY - dragRef.current.startY;
     setPos({ x: dragRef.current.baseX + dx, y: dragRef.current.baseY + dy });
+  };
+
+  // Resizing from a corner keeps the opposite corner where it is and the
+  // video at 16:9. The pointer's larger move, across or down, sets the size.
+  const handleResizeDown = (sx: number, sy: number) => (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    onBringToFront?.();
+    resizeRef.current = { sx, sy, startX: e.clientX, startY: e.clientY, baseX: pos.x, baseY: pos.y, baseW: width };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = resizeRef.current;
+    if (!r) return;
+    const byX = r.sx * (e.clientX - r.startX);
+    const byY = (r.sy * (e.clientY - r.startY) * 16) / 9;
+    const w = clampWidth(r.baseW + (Math.abs(byX) >= Math.abs(byY) ? byX : byY));
+    const x = r.sx < 0 ? r.baseX + r.baseW - w : r.baseX;
+    const y = r.sy < 0 ? r.baseY + heightFor(r.baseW) - heightFor(w) : r.baseY;
+    setWidth(w);
+    setPos(clampPos(x, y, w));
+  };
+
+  const handleResizeUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeRef.current) return;
+    resizeRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    try {
+      localStorage.setItem(WIDTH_KEY, String(widthRef.current));
+    } catch {
+      // Private mode: the size just isn't remembered.
+    }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -125,6 +217,53 @@ export function YouTubeMiniPlayer({
       return next;
     });
   };
+
+  // Calibrating a video that's already synced opens it where that sync puts
+  // it for the song's current moment, paused, so the change starts from
+  // there. A new video's offset is 0, and it opens at its start instead.
+  // Paused before it has played, YouTube shows black, so it plays until a
+  // frame is up, then pauses and steps back to the exact spot.
+  const settleRef = useRef<number | null>(null);
+  const handleReady = () => {
+    setReady(true);
+    const player = playerRef.current;
+    if (!calibrating || offsetSeconds === 0 || !player) return;
+    const target = Math.max(0, engine.clock.audibleTime + offsetSeconds);
+    settleRef.current = target;
+    player.seekTo(target, true);
+    player.play();
+  };
+  const handleStateChange = (state: number) => {
+    const target = settleRef.current;
+    if (target === null || state !== YT_PLAYING) return;
+    settleRef.current = null;
+    window.setTimeout(() => {
+      playerRef.current?.pause();
+      playerRef.current?.seekTo(target, true);
+    }, SETTLE_MS);
+  };
+
+  // While calibrating, , and . step the video a frame instead of the song:
+  // the video is what's being lined up. Caught before the transport's own
+  // keys, which would otherwise step the song.
+  useEffect(() => {
+    if (!calibrating || minimized) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== ',' && e.key !== '.') return;
+      if (e.altKey || e.metaKey || e.ctrlKey) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (el && (el.isContentEditable || el.closest('input, textarea, select'))) return;
+      const player = playerRef.current;
+      if (!player || !ready) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const dir = e.key === ',' ? -1 : 1;
+      player.pause();
+      player.seekTo(Math.max(0, player.getCurrentTime() + dir * FRAME_SEC), true);
+    };
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [calibrating, minimized, ready]);
 
   const handleSetSync = async () => {
     if (!playerRef.current || !onSaveOffset) return;
@@ -150,8 +289,8 @@ export function YouTubeMiniPlayer({
         position: 'fixed',
         left: pos.x,
         top: pos.y,
-        width: WIDTH,
-        height: HEIGHT + HEADER,
+        width,
+        height: height + HEADER,
         zIndex,
         background: '#000',
         borderRadius: 6,
@@ -163,7 +302,7 @@ export function YouTubeMiniPlayer({
         // and buffering progress aren't lost on restore.
         display: minimized ? 'none' : 'block',
       }}
-      onPointerDown={onBringToFront}
+      onPointerDown={() => onBringToFront?.()}
     >
       <div
         style={{
@@ -171,7 +310,8 @@ export function YouTubeMiniPlayer({
           background: calibrating ? '#78350f' : '#1f2937',
           color: '#d1d5db',
           fontSize: 11,
-          padding: '0 6px',
+          // Clear of the corner resize grips.
+          padding: `0 ${GRIP}px`,
           display: 'flex',
           alignItems: 'center',
           gap: 6,
@@ -313,13 +453,14 @@ export function YouTubeMiniPlayer({
       <YouTubeIframe
         ref={playerRef}
         videoId={videoId}
-        width={WIDTH}
-        height={HEIGHT}
+        width={width}
+        height={height}
         muted={muted}
         interactive={calibrating}
-        onReady={() => setReady(true)}
+        onReady={handleReady}
+        onStateChange={handleStateChange}
         onError={(code) => setPlayerError(mapPlayerError(code))}
-        onLoadError={() => setPlayerError('YouTube unavailable')}
+        onLoadError={() => setPlayerError({ message: 'YouTube unavailable', vpnHint: true })}
       />
       {playerError && (
         <div
@@ -327,8 +468,8 @@ export function YouTubeMiniPlayer({
             position: 'absolute',
             top: HEADER,
             left: 0,
-            width: WIDTH,
-            height: HEIGHT,
+            width,
+            height,
             background: '#111827',
             color: '#fca5a5',
             display: 'flex',
@@ -347,7 +488,10 @@ export function YouTubeMiniPlayer({
             <line x1="12" y1="8" x2="12" y2="12" />
             <line x1="12" y1="16" x2="12.01" y2="16" />
           </svg>
-          <span>{playerError}</span>
+          <span>{playerError.message}</span>
+          {playerError.vpnHint && (
+            <span style={{ color: '#d1d5db', fontSize: 11 }}>Are you using a VPN? Try turning it off.</span>
+          )}
           <span style={{ color: '#6b7280', fontSize: 10, fontFamily: 'monospace' }}>{videoId}</span>
         </div>
       )}
@@ -360,8 +504,8 @@ export function YouTubeMiniPlayer({
               position: 'absolute',
               top: HEADER,
               left: 0,
-              width: WIDTH,
-              height: HEIGHT,
+              width,
+              height,
               objectFit: 'cover',
               pointerEvents: 'none',
               filter: 'grayscale(1) brightness(0.45)',
@@ -372,8 +516,8 @@ export function YouTubeMiniPlayer({
               position: 'absolute',
               top: HEADER,
               left: 0,
-              width: WIDTH,
-              height: HEIGHT,
+              width,
+              height,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -385,7 +529,7 @@ export function YouTubeMiniPlayer({
               pointerEvents: 'none',
             }}
           >
-            starts in {Math.ceil(-(songPosition + offsetSeconds))}s
+            starts in {waitSeconds}s
           </div>
         </>
       )}
@@ -407,6 +551,33 @@ export function YouTubeMiniPlayer({
           {syncError}
         </div>
       )}
+      {CORNERS.map(({ sx, sy, cursor, label }) => (
+        <div
+          key={label}
+          aria-hidden
+          title="Drag to resize"
+          onPointerDown={handleResizeDown(sx, sy)}
+          onPointerMove={handleResizeMove}
+          onPointerUp={handleResizeUp}
+          onPointerCancel={handleResizeUp}
+          style={{
+            position: 'absolute',
+            [sx < 0 ? 'left' : 'right']: 0,
+            [sy < 0 ? 'top' : 'bottom']: 0,
+            width: GRIP,
+            height: GRIP,
+            cursor,
+            touchAction: 'none',
+            zIndex: 1,
+          }}
+        >
+          {sx > 0 && sy > 0 && (
+            <svg width={GRIP} height={GRIP} viewBox="0 0 14 14" style={{ display: 'block', pointerEvents: 'none' }}>
+              <path d="M13 5 L5 13 M13 9 L9 13" stroke="rgba(255,255,255,0.55)" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

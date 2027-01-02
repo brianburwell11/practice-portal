@@ -1,10 +1,10 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
-import { isPlatformAdmin } from '../access';
 import { memo, viewerKey } from '../cache';
 import { noteBandActivityLater } from '../billing/activity';
 import { canReadBandMedia } from '../documents';
+import { activityOf, viewerOf } from './data';
 import { HttpError } from '../http';
 import { r2PresignGet } from '../r2';
 import type { CoreRequest, CoreResponse } from '../types';
@@ -34,24 +34,24 @@ export async function readMedia(req: CoreRequest): Promise<CoreResponse> {
   if (!folder || key.endsWith('.json') || key.split('/').some((s) => s === '' || s === '.' || s === '..')) {
     throw new HttpError(404, 'Not found');
   }
-  const viewer = folder === 'assets'
-    ? { siteAdmin: true }
-    : { userId: req.actor?.userId, guestBandIds: req.guests?.map((g) => g.bandId), siteAdmin: isPlatformAdmin(req.actor) };
-  // Cached briefly per band and viewer (server/core/cache.ts): a song asks
-  // for every stem at once.
-  const allowed = await memo(`media:${viewerKey(viewer)}:${band}`, () => canReadBandMedia(band, viewer));
+  const viewer = folder === 'assets' ? { siteAdmin: true } : viewerOf(req);
+  // The song a file belongs to: a song or setlist guest link reads only its own songs' media.
+  const songPrefix = folder === 'songs' ? key.split('/').slice(0, 3).join('/') : undefined;
+  // Cached briefly per song (or band folder) and viewer (server/core/cache.ts):
+  // a song asks for every stem at once.
+  const allowed = await memo(`media:${viewerKey(viewer)}:${songPrefix ?? `${band}/${folder}`}`, () => canReadBandMedia(band, viewer, songPrefix));
   if (!allowed) throw new HttpError(404, 'Not found');
   // A song's audio or score: someone is playing this band (lapsed-band clock).
   let downloadAs: string | undefined;
   if (folder === 'songs') {
-    const prefix = key.split('/').slice(0, 3).join('/');
+    const prefix = songPrefix!;
     const lock = await memo(`media-lock:${prefix}`, () => songLock(band, prefix));
     const ownerDownload = req.query.get('download') === '1' && !!req.actor && req.actor.userId === lock?.ownerUserId;
     if (lock?.locked && !ownerDownload) {
       throw new HttpError(403, 'This song is locked: the band’s plan doesn’t cover it.', { code: 'locked' });
     }
     if (ownerDownload) downloadAs = `${lock!.title} - ${key.split('/').pop()}`;
-    noteBandActivityLater(band, viewer);
+    noteBandActivityLater(band, activityOf(req));
   }
 
   return {

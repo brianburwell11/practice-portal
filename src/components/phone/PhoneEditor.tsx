@@ -18,7 +18,8 @@ import { MenuSheet } from './MenuSheet';
 import { PhoneMixer } from './PhoneMixer';
 import { PhoneSpeed } from './PhoneSpeed';
 
-export const ROUND = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-800 active:bg-gray-700';
+export { ROUND } from './PageBar';
+import { ROUND } from './PageBar';
 /** A button in the dock, above the player's own. */
 export const TOOL = 'flex h-11 shrink-0 items-center justify-center rounded-xl bg-gray-700 text-[15px] font-semibold active:bg-gray-600 disabled:text-gray-500';
 
@@ -127,7 +128,13 @@ export function PhoneEditor<Mode extends string>({
 }
 
 /** The player's own buttons, without the ones that change songs. */
-export function PhoneTransport({ speedOpen, onSpeed, onMixer }: { speedOpen: boolean; onSpeed: () => void; onMixer: () => void }) {
+export function PhoneTransport({ speedOpen, onSpeed, onMixer, mixerOpen }: {
+  speedOpen: boolean;
+  onSpeed: () => void;
+  onMixer: () => void;
+  /** A tablet held upright: the mixer opens in a tray, and the button says when it's open. */
+  mixerOpen?: boolean;
+}) {
   const tempoRatio = useTransportStore((s) => s.tempoRatio);
   const [jumpOpen, setJumpOpen] = useState(false);
   const speed = speedOpen ? 'bg-blue-500 text-on-accent' : tempoRatio !== 1 ? 'bg-blue-500/20 text-blue-400' : 'active:bg-gray-700';
@@ -141,7 +148,14 @@ export function PhoneTransport({ speedOpen, onSpeed, onMixer }: { speedOpen: boo
       <button type="button" onClick={onSpeed} aria-label={`Speed, ${Math.round(tempoRatio * 100)}%`} aria-pressed={speedOpen} className={`${DOCK_BUTTON} ${speed}`}>
         <MetronomeIcon />
       </button>
-      <button type="button" onClick={onMixer} aria-label="Mixer" aria-haspopup="dialog" className={`${DOCK_BUTTON} active:bg-gray-700`}>
+      <button
+        type="button"
+        onClick={onMixer}
+        aria-label="Mixer"
+        aria-haspopup={mixerOpen === undefined ? 'dialog' : undefined}
+        aria-pressed={mixerOpen}
+        className={`${DOCK_BUTTON} ${mixerOpen ? 'bg-blue-500 text-on-accent' : 'active:bg-gray-700'}`}
+      >
         <MixerIcon />
       </button>
       {jumpOpen && <JumpSheet onClose={() => setJumpOpen(false)} />}

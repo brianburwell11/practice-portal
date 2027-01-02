@@ -5,6 +5,10 @@ import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
 import { formatTime } from '../../utils/formatTime';
 import { formatTimeInput, parseTimeDigits } from '../../utils/timeInput';
+import { ChevronDownIcon } from '../phone/icons';
+
+/** A number you can click and type over: dashed underline, like a field waiting for input. */
+const EDITABLE = 'cursor-text border-b border-dashed border-gray-600 hover:border-gray-300 hover:text-gray-50 focus-visible:border-gray-300';
 
 const INPUT = 'text-sm bg-gray-700 border border-gray-500 rounded px-0.5 outline-none focus:border-blue-500 text-gray-300 font-mono';
 
@@ -42,7 +46,7 @@ export function TimeJump({ className = '', inputClassName = INPUT }: { className
       ) : (
         <button
           onClick={() => { setValue(''); setEditing(true); }}
-          className="hover:text-gray-50 cursor-text"
+          className={EDITABLE}
           aria-label={`Time ${formatTime(position)}. Type a time to jump there`}
           title="Type a time to jump there"
         >{formatTime(position)}</button>
@@ -56,7 +60,12 @@ export function TimeJump({ className = '', inputClassName = INPUT }: { className
  * The measure|beat playback is at, by the song's tapMap. Click either number
  * to type one and jump there. Nothing without a tapMap.
  */
-export function MeasureBeatJump({ className = '', inputClassName = INPUT }: { className?: string; inputClassName?: string }) {
+export function MeasureBeatJump({ className = '', inputClassName = INPUT, labeled = false }: {
+  className?: string;
+  inputClassName?: string;
+  /** "Measure 12, beat 3" in words, where there's room, instead of "12 | 3". */
+  labeled?: boolean;
+}) {
   const engine = useAudioEngine();
   const position = useTransportStore((s) => s.position);
   const tapMap = useSongStore((s) => s.selectedSong?.tapMap);
@@ -102,12 +111,15 @@ export function MeasureBeatJump({ className = '', inputClassName = INPUT }: { cl
 
   return (
     <div className={`flex items-center ${className}`}>
+      {labeled && <span className="mr-1 font-sans">Measure</span>}
       {editing === 'measure' ? input('measure') : (
-        <button onClick={() => start('measure')} aria-label={`Measure ${measure}. Type a measure to jump there`} title="Type a measure to jump there" className="inline-block min-w-[2.5ch] text-right hover:text-gray-300 cursor-text">{measure}</button>
+        <button onClick={() => start('measure')} aria-label={`Measure ${measure}. Type a measure to jump there`} title="Type a measure to jump there" className={`inline-block ${labeled ? '' : 'min-w-[2.5ch] text-right'} ${EDITABLE}`}>{measure}</button>
       )}
-      <span className="text-gray-600 mx-0.5">|</span>
+      {labeled
+        ? <span className="mr-1 font-sans">, beat</span>
+        : <span className="text-gray-600 mx-0.5">|</span>}
       {editing === 'beat' ? input('beat') : (
-        <button onClick={() => start('beat')} aria-label={`Beat ${beat}. Type a beat to jump there`} title="Type a beat to jump there" className="inline-block min-w-[1.5ch] text-left hover:text-gray-300 cursor-text">{beat}</button>
+        <button onClick={() => start('beat')} aria-label={`Beat ${beat}. Type a beat to jump there`} title="Type a beat to jump there" className={`inline-block min-w-[1.5ch] text-left ${EDITABLE}`}>{beat}</button>
       )}
     </div>
   );
@@ -120,21 +132,25 @@ export function SectionJump({ className }: { className: string }) {
   const sections = tapMap?.filter((e) => e.type === 'section');
   if (!sections || sections.length === 0) return null;
   return (
-    <select
-      className={`bg-gray-700 border border-gray-600 rounded text-gray-400 cursor-pointer outline-none focus:border-blue-500 font-sans ${className}`}
-      value=""
-      aria-label="Jump to section"
-      onChange={(e) => {
-        const time = parseFloat(e.target.value);
-        // Jump with the music still going: musicians jump to the chorus mid-take.
-        if (!isNaN(time)) engine.seek(time);
-        e.target.value = '';
-      }}
-    >
-      <option value="" disabled>Jump to section</option>
-      {sections.map((s, i) => (
-        <option key={i} value={s.time}>{s.label || `Section ${i + 1}`}</option>
-      ))}
-    </select>
+    // The drawn chevron, not the browser's: it matches My passages beside it.
+    <div className="relative">
+      <select
+        className={`w-full appearance-none bg-gray-700 border border-gray-600 rounded text-gray-300 hover:text-gray-100 cursor-pointer outline-none focus:border-blue-500 font-sans pr-6 tab:pr-8 ${className}`}
+        value=""
+        aria-label="Jump to section"
+        onChange={(e) => {
+          const time = parseFloat(e.target.value);
+          // Jump with the music still going: musicians jump to the chorus mid-take.
+          if (!isNaN(time)) engine.seek(time);
+          e.target.value = '';
+        }}
+      >
+        <option value="" disabled>Jump to section</option>
+        {sections.map((s, i) => (
+          <option key={i} value={s.time}>{s.label || `Section ${i + 1}`}</option>
+        ))}
+      </select>
+      <ChevronDownIcon className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-300 tab:right-3 tab:h-4 tab:w-4" />
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useMixerStore } from '../../store/mixerStore';
 import type { StemConfig } from '../../audio/types';
+import { clipVolume } from '../../audio/mixPeaks';
 
 /**
  * One stem's mixer state and the handlers that change it in both the store
@@ -13,9 +14,19 @@ export function useStemControls(stemConfig: StemConfig) {
   const globalSoloActive = useMixerStore((s) => s.globalSoloActive);
   const globalMuteActive = useMixerStore((s) => s.globalMuteActive);
   const { setStemVolume, setStemPan, setStemMuted, setStemSoloed, setStemStereo } = useMixerStore();
-  const sourceChannels = engine.getStem(stemConfig.id)?.sourceChannels ?? 1;
+  const player = engine.getStem(stemConfig.id);
+  const sourceChannels = player?.sourceChannels ?? 1;
+  const groupId = engine.getStemGroupId(stemConfig.id);
+  const groupVolume = useMixerStore((s) => (groupId ? s.groups[groupId]?.volume : undefined) ?? 1);
 
   if (!stemState) return null;
+
+  // Where this fader starts pushing the stem's loudest sample over 0 dBFS.
+  // Unknown (and never) until the stem is decoded.
+  const clipAt = player
+    ? clipVolume({ peak: player.samplePeak, groupVolume, pan: stemState.pan, stereo: stemState.stereo })
+    : Infinity;
+  const clipping = stemState.volume > clipAt;
 
   const setVolume = (v: number) => {
     setStemVolume(stemConfig.id, v);
@@ -59,7 +70,7 @@ export function useStemControls(stemConfig: StemConfig) {
     !stemState.soloed;
 
   return {
-    stemState, globalSoloActive, globalMuteActive, sourceChannels, isAtDefaults,
+    stemState, globalSoloActive, globalMuteActive, sourceChannels, isAtDefaults, clipAt, clipping,
     setVolume, setPan, toggleMute, toggleSolo, toggleStereo, reset,
   };
 }

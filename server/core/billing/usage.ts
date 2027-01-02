@@ -14,7 +14,7 @@
  * prorated: each renewal bills the quantity on that day, in advance. Our
  * database is the source of truth; Stripe's quantity follows it.
  */
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
@@ -104,6 +104,21 @@ export async function audioSeconds(bandId: string, { includeLocked = false } = {
     eq(schema.song.bandId, bandId), isNull(schema.song.deletedAt), includeLocked ? undefined : isNull(schema.song.lockedAt),
   ));
   return Number(r?.s ?? 0);
+}
+
+/** `audioSeconds` for each of these bands, in one query. Every band is in the result, 0 with no songs. */
+export async function audioSecondsOf(bandIds: string[], { includeLocked = false } = {}): Promise<Map<string, number>> {
+  const out = new Map(bandIds.map((id) => [id, 0]));
+  if (!bandIds.length) return out;
+  const rows = await db().select({
+    bandId: schema.song.bandId,
+    s: sql<string | null>`coalesce(sum(case when jsonb_typeof(${schema.song.config}->'durationSeconds') = 'number'
+      then (${schema.song.config}->>'durationSeconds')::numeric else 0 end), 0)`,
+  }).from(schema.song).where(and(
+    inArray(schema.song.bandId, bandIds), isNull(schema.song.deletedAt), includeLocked ? undefined : isNull(schema.song.lockedAt),
+  )).groupBy(schema.song.bandId);
+  for (const r of rows) out.set(r.bandId, Number(r.s ?? 0));
+  return out;
 }
 
 /** Seconds of music for every band at once, for /admin. Bands with no songs are left out. */

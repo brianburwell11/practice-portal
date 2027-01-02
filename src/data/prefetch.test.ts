@@ -95,4 +95,52 @@ describe('prefetch', () => {
     const res = await m.prefetchedOr('registry.json', () => Promise.resolve(json({ again: true })));
     expect(await res.json()).toEqual({ again: true });
   });
+
+  it('starts a touched song\'s config once, for the open to pick up', async () => {
+    const m = await load();
+    m.prefetchSongConfig('b1', 's1');
+    m.prefetchSongConfig('b1', 's1');
+    expect(urls()).toEqual(['/api/data/b1/songs/s1/config.json']);
+    expect(m.takePrefetched('b1/songs/s1/config.json')).toBeDefined();
+    expect(m.takePrefetched('b1/songs/s1/config.json')).toBeUndefined();
+  });
+});
+
+describe('canPrefetchMedia', () => {
+  const setup = (connection: object | undefined, coarse: boolean, controller = true) => {
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      serviceWorker: controller ? { controller: {} } : { controller: null },
+      connection,
+    });
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: coarse && q.includes('coarse') }));
+    window.matchMedia = globalThis.matchMedia as typeof window.matchMedia;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('allows Wi-Fi and wired, refuses cellular and Data Saver', async () => {
+    const m = await load();
+    setup({ type: 'wifi' }, true);
+    expect(m.canPrefetchMedia()).toBe(true);
+    setup({ type: 'ethernet' }, false);
+    expect(m.canPrefetchMedia()).toBe(true);
+    setup({ type: 'cellular' }, true);
+    expect(m.canPrefetchMedia()).toBe(false);
+    setup({ type: 'wifi', saveData: true }, false);
+    expect(m.canPrefetchMedia()).toBe(false);
+  });
+
+  it('with no connection type, allows a computer but not a phone', async () => {
+    const m = await load();
+    setup(undefined, false);
+    expect(m.canPrefetchMedia()).toBe(true);
+    setup(undefined, true);
+    expect(m.canPrefetchMedia()).toBe(false);
+  });
+
+  it('refuses without a service worker to keep the files', async () => {
+    const m = await load();
+    setup({ type: 'wifi' }, false, false);
+    expect(m.canPrefetchMedia()).toBe(false);
+  });
 });

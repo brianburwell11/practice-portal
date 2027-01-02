@@ -10,6 +10,7 @@ function fakePanel(width: number, header = 200): ContinuousPanel & { asked: numb
     headerContentX: header,
     asked,
     update(contentX) { asked.push(contentX); return width; },
+    subscribe() { return () => undefined; },
   };
 }
 

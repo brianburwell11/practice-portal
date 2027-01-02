@@ -9,8 +9,8 @@ const MAX_RATE = 2;
  *  namespace into a non-iframe-owning module. */
 const YT_PLAYING = 1;
 const YT_BUFFERING = 3;
-/** Position deltas larger than this (forward jump) or any backward
- *  jump are treated as user-initiated seeks. Smaller deltas are normal
+/** During playback, position deltas larger than this (forward jump) or
+ *  any backward jump are treated as user-initiated seeks. Smaller deltas are normal
  *  RAF-driven progression and would cause constant rebuffering if we
  *  re-seeked YT on each one. */
 const SEEK_FORWARD_THRESHOLD = 0.5;
@@ -33,10 +33,9 @@ export function useYouTubeSync(
 ) {
   const engine = useAudioEngine();
   const playing = useTransportStore((s) => s.playing);
-  const position = useTransportStore((s) => s.position);
   const tempoRatio = useTransportStore((s) => s.tempoRatio);
 
-  const lastPosRef = useRef(position);
+  const lastPosRef = useRef(useTransportStore.getState().position);
 
   // Initial sync — land at the right offset whenever the player
   // becomes ready or the offset changes. Negative targets are clamped
@@ -50,24 +49,36 @@ export function useYouTubeSync(
     lastPosRef.current = t;
   }, [ready, player, offsetSeconds, engine, disabled]);
 
-  // Seek detection — react only to non-natural position jumps.
+  // Seek detection — react only to non-natural position jumps. Follows the
+  // store by subscription, so playback doesn't re-render every frame.
   useEffect(() => {
     if (!ready || !player || disabled) return;
-    const last = lastPosRef.current;
-    const delta = position - last;
-    lastPosRef.current = position;
-    if (delta > -SEEK_BACKWARD_THRESHOLD && delta < SEEK_FORWARD_THRESHOLD) return;
+    const check = (position: number) => {
+      const last = lastPosRef.current;
+      const delta = position - last;
+      lastPosRef.current = position;
+      // While paused nothing moves on its own, so every change is a seek, even
+      // a single frame step. While playing, small deltas are just playback.
+      if (delta === 0) return;
+      if (playing && delta > -SEEK_BACKWARD_THRESHOLD && delta < SEEK_FORWARD_THRESHOLD) return;
 
-    const target = position + offsetSeconds;
-    if (target < 0) {
-      // Scrubbed into the wait window — park at 0 and pause.
-      player.pause();
-      player.seekTo(0, true);
-    } else {
-      player.seekTo(target, true);
-      if (playing) player.play();
-    }
-  }, [position, ready, player, offsetSeconds, playing, disabled]);
+      const target = position + offsetSeconds;
+      if (target < 0) {
+        // Scrubbed into the wait window — park at 0 and pause.
+        player.pause();
+        player.seekTo(0, true);
+      } else {
+        player.seekTo(target, true);
+        // A seek starts a video that hasn't played yet, so a paused song pauses it again.
+        if (playing) player.play();
+        else player.pause();
+      }
+    };
+    check(useTransportStore.getState().position);
+    return useTransportStore.subscribe((st, prev) => {
+      if (st.position !== prev.position) check(st.position);
+    });
+  }, [ready, player, offsetSeconds, playing, disabled]);
 
   // Play/pause. While in the wait window (target < 0), keep YT paused
   // even when the song is playing — the 1Hz monitor below will start

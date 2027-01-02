@@ -7,6 +7,7 @@ import { HttpError, json, ok } from '../http';
 import { isNoSuchKey, r2ListKeys, r2PublicUrl, r2PutFile, r2StorageBytes } from '../r2';
 import { deleteObject, readJson, writeJson } from '../store';
 import type { CoreRequest, CoreResponse } from '../types';
+import { bandMusic } from '../billing/allowance';
 import { addStorageByLegacyId, setStorageByLegacyId } from '../billing/entitlements';
 
 /** Slim per-band entry stored in `registry.json`. */
@@ -164,9 +165,22 @@ export async function deleteBand(req: CoreRequest): Promise<CoreResponse> {
   // 1. Delete all R2 keys under the band's prefix (songs, setlists, assets, etc.)
   try {
     const keys = await r2ListKeys(`${bandId}/`);
-    for (const key of keys) {
+    // The band's row first: it cascades to its songs and setlists, so their
+    // documents then need only their R2 copies deleted, not a query each.
+    const bandKey = `${bandId}/band.json`;
+    let bandGone = false;
+    if (keys.includes(bandKey)) {
       try {
-        await deleteObject(key);
+        await deleteObject(bandKey);
+        bandGone = true;
+      } catch {
+        // individual key failure shouldn't abort the cascade
+      }
+    }
+    for (const key of keys) {
+      if (key === bandKey) continue;
+      try {
+        await deleteObject(key, { inPostgres: !bandGone });
       } catch {
         // individual key failure shouldn't abort the cascade
       }
@@ -189,10 +203,15 @@ export async function deleteBand(req: CoreRequest): Promise<CoreResponse> {
   return ok();
 }
 
+/** Edit band's figures: the band's files, and its music against what the plan allows. */
 export async function bandStorage(req: CoreRequest): Promise<CoreResponse> {
-  const { totalBytes, objectCount } = await r2StorageBytes(`${req.params.bandId}/`);
-  // A real listing: correct the counter plan limits use.
-  await setStorageByLegacyId(req.params.bandId, totalBytes);
-  return json({ totalBytes, objectCount });
+  const legacyId = req.params.bandId;
+  const listing = r2StorageBytes(`${legacyId}/`).then(async ({ totalBytes, objectCount }) => {
+    // A real listing: correct the counter plan limits use.
+    await setStorageByLegacyId(legacyId, totalBytes);
+    return { totalBytes, objectCount };
+  });
+  const [files, music] = await Promise.all([listing, bandMusic(legacyId)]);
+  return json({ ...files, music });
 }
 

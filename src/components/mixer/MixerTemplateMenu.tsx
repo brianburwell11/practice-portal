@@ -139,7 +139,8 @@ export function MixerTemplateMenu({ trigger }: {
       </button>}
 
       {open && (
-        <Modal onClose={() => setOpen(false)} title="Mixer templates" showClose dismissible={!saving}>
+        // Over full screen sheet music (z-90), whose mixer tray opens it too.
+        <Modal onClose={() => setOpen(false)} title="Mixer templates" showClose dismissible={!saving} zClassName="z-[91]">
           <form
             className="space-y-1.5"
             onSubmit={(e) => { e.preventDefault(); handleSave(); }}

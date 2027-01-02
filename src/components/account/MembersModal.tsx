@@ -5,6 +5,7 @@ import { Modal } from '../ui/Modal';
 import { LinkIcon } from '../ui/LinkIcon';
 import { confirmDialog, toast } from '../../store/dialogStore';
 import { looksLikeEmail } from '../../utils/email';
+import { turnOffItemGuestLink, useItemGuestLinks, type ItemGuestLink } from '../../utils/guestLink';
 
 interface Member {
   userId: string;
@@ -217,14 +218,17 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
       setRoster(members);
       setGuestLink(guest.link);
       setRequests(pending.requests);
+      void useItemGuestLinks.getState().load(bandId, true);
     } catch (err) {
       setError((err as Error).message);
     }
-  }, [base]);
+  }, [base, bandId]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  const itemLinks = useItemGuestLinks((s) => (s.bandId === bandId ? s.links : null));
 
   /** Do something, then reload the roster. `done` is toasted when it works. */
   const run = async (fn: () => Promise<unknown>, done?: string) => {
@@ -599,8 +603,9 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
                 Guest link {guestLink && !guestLink.expired && <span className="font-normal text-green-400/90">On</span>}
               </h3>
               <p className="text-xs text-gray-400">
-                Anyone with the link can play this band’s songs and setlists without an account, but can’t change
-                anything. Good for subs. Reset it to cut off everyone who has the current one.
+                Anyone with the link can play all of this band’s songs and setlists without an account, but can’t
+                change anything. Good for subs. Reset it to cut off everyone who has the current one. To share just
+                one song or setlist, use Copy guest link in its menu.
                 {visibility === 'public' && ' This band is Public, so the link only matters if you make it Members only.'}
               </p>
             </div>
@@ -698,6 +703,21 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
           </section>
         )}
 
+        {/* --- Song and setlist links (docs: song-setlist-guest-links-plan) */}
+        {grantable.length > 0 && !!itemLinks?.length && (
+          <section className={SECTION} aria-labelledby={`${titleId}-item-links`}>
+            <div className="space-y-1">
+              <h3 id={`${titleId}-item-links`} className={HEADING}>Song and setlist links</h3>
+              <p className="text-xs text-gray-400">
+                Each plays only its song, or its setlist’s songs. The band stays off the guest’s home screen.
+              </p>
+            </div>
+            <ul className="divide-y divide-gray-700/70">
+              {itemLinks.map((l) => <ItemLinkRow key={`${l.scope}:${l.id}`} link={l} bandId={bandId} />)}
+            </ul>
+          </section>
+        )}
+
         {/* --- Visibility (Owner only) */}
         {isOwner && visibility && (
           <section className={SECTION} aria-labelledby={`${titleId}-visibility`}>
@@ -726,5 +746,38 @@ export function MembersModal({ bandId, bandName, onClose }: Props) {
         )}
       </div>
     </Modal>
+  );
+}
+
+/** One song or setlist link: what it opens, when it was last opened, Copy and Turn off. */
+function ItemLinkRow({ link, bandId }: { link: ItemGuestLink; bandId: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(link.url);
+    setCopied(true);
+    toast(link.scope === 'song' ? 'Guest link to this song copied.' : 'Guest link to this setlist copied.');
+  };
+  return (
+    <li className="flex items-center gap-3 py-2">
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm text-gray-200">{link.name}</div>
+        <div className="text-xs text-gray-500">
+          {link.scope === 'song' ? 'Song' : 'Setlist'} · {link.lastUsedAt ? `last opened ${new Date(link.lastUsedAt).toLocaleDateString()}` : 'not opened yet'}
+        </div>
+      </div>
+      <button
+        onClick={copy}
+        className={`shrink-0 min-h-10 md:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-sm md:text-xs ${copied ? 'text-green-400' : 'text-gray-100'}`}
+      >
+        {copied ? <CheckIcon /> : <LinkIcon />}
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+      <button
+        onClick={() => void turnOffItemGuestLink(bandId, link.scope, link.id, link.name)}
+        className={`${TEXT_BTN} shrink-0 text-red-400 hover:text-red-300`}
+      >
+        Turn off
+      </button>
+    </li>
   );
 }

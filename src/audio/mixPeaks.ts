@@ -91,3 +91,39 @@ export function maxOf(env: Float32Array): number {
   for (let i = 0; i < env.length; i++) if (env[i] > max) max = env[i];
   return max;
 }
+
+/** Largest |sample| on any one channel: the peak a stem sends out when played in stereo. */
+export function channelPeak(buffer: AudioBuffer): number {
+  let max = 0;
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    const d = buffer.getChannelData(ch);
+    for (let s = 0; s < d.length; s++) {
+      const v = d[s] < 0 ? -d[s] : d[s];
+      if (v > max) max = v;
+    }
+  }
+  return max;
+}
+
+/** Equal-power gain of the louder side of a `StereoPannerNode` fed mono, at `pan` (-1 to 1). */
+export function panPeakGain(pan: number): number {
+  const x = ((Math.max(-1, Math.min(1, pan)) + 1) / 2) * (Math.PI / 2);
+  return Math.max(Math.cos(x), Math.sin(x));
+}
+
+/**
+ * The stem fader level at which the stem's loudest sample goes over full
+ * scale (0 dBFS) on its way out of the strip, or Infinity if nothing it
+ * plays could. `peak` is the mono downmix's peak in mono, the louder
+ * channel's in stereo, where the panner sits at center and passes both
+ * channels through at unity.
+ */
+export function clipVolume({ peak, groupVolume, pan, stereo }: {
+  peak: number;
+  groupVolume: number;
+  pan: number;
+  stereo: boolean;
+}): number {
+  const perUnit = peak * groupVolume * (stereo ? 1 : panPeakGain(pan));
+  return perUnit > 0 ? 1 / perUnit : Infinity;
+}

@@ -108,6 +108,8 @@ async function main(): Promise<void> {
     check('setup: a song in the band', (await call(owner.cookie, 'POST', `/api/bands/${BAND}/songs/s1/config`, config('s1'))).status === 200);
     check('setup: a setlist in the band', (await call(owner.cookie, 'POST', `/api/bands/${BAND}/setlists/SL1`,
       { id: 'SL1', slug: 'friday', name: 'Friday', entries: [{ type: 'song', songId: 's1' }] })).status === 200);
+    check('setup: a second song, in no setlist', (await call(owner.cookie, 'POST', `/api/bands/${BAND}/songs/s2/config`, { ...config('s2'), tags: ['ballads', 'openers'] })).status === 200);
+    check('setup: tags (collections) on the first song', (await call(owner.cookie, 'POST', `/api/bands/${BAND}/songs/s1/config`, { ...config('s1'), tags: ['openers'] })).status === 200);
     for (const b of [OTHER, THIRD]) {
       // In order: lyrics and notes belong to a song that has to exist first.
       const statuses = [];
@@ -189,7 +191,7 @@ async function main(): Promise<void> {
     check('reset the guest link → 401', (await call(guest, 'POST', path, {})).status === 401);
     check('see the roster → 401', (await call(guest, 'GET', `/api/bands/${BAND}/members`)).status === 401);
     check('the outsider still can’t write with a link', (await call(both, 'POST', `/api/bands/${BAND}/songs/s1/config`, { ...config('s1'), title: 'Hacked' })).status === 403);
-    const [title] = await sql`select config->>'title' t from song s join band b on b.id = s.band_id where b.legacy_id = ${BAND}`;
+    const [title] = await sql`select config->>'title' t from song where media_prefix = ${`${BAND}/songs/s1`}`;
     check('…and nothing changed', title?.t === 'Song s1');
 
     console.log('\n--- one band’s link opens that band and no other');
@@ -273,6 +275,79 @@ async function main(): Promise<void> {
     check('the guest is out', (await call(fresh, 'GET', `/api/data/${BAND}/band.json`)).status === 401);
     check('…and gone from /api/me', ((await call(fresh, 'GET', '/api/me')).json.guest as unknown[]).length === 0);
     check('changing the expiry of an off link → 404', (await call(manager.cookie, 'PUT', path, { expiresAt: null })).status === 404);
+
+    console.log('\n--- song and setlist links (band link off)');
+    const items = `/api/bands/${BAND}/guest-links`;
+    const songIds = async (cookie: string | null) =>
+      (((await call(cookie, 'GET', `/api/data/${BAND}/songs/discography.json`)).json.songs ?? []) as { id: string }[]).map((x) => x.id).sort().join(',');
+    const setlistIds = async (cookie: string | null) =>
+      (((await call(cookie, 'GET', `/api/data/${BAND}/setlists/index.json`)).json.setlists ?? []) as { id: string }[]).map((x) => x.id).join(',');
+    const listed = async (cookie: string | null) =>
+      (((await call(cookie, 'GET', '/api/data/registry.json')).json.bands ?? []) as { id: string }[]).some((x) => x.id === BAND);
+    check('editor can’t make a song link', (await call(editor.cookie, 'POST', `${items}/song/s2`, {})).status === 403);
+    check('a guest can’t list them', (await call(null, 'GET', items)).status === 401);
+    check('an unknown song → 404', (await call(manager.cookie, 'POST', `${items}/song/nope`, {})).status === 404);
+    check('another band’s song → 404', (await call(manager.cookie, 'POST', `${items}/song/x`, {})).status === 404);
+    const songLink = await call(manager.cookie, 'POST', `${items}/song/s2`, {});
+    const songUrl = (songLink.json.link as { url: string; created: boolean } | undefined);
+    check('manager copies a song link: made', songLink.status === 200 && songUrl?.created === true && tokenOf(songUrl.url) !== '', JSON.stringify(songLink.json));
+    const again = (await call(owner.cookie, 'POST', `${items}/song/s2`, {})).json.link as { url: string; created: boolean };
+    check('copying again gives the same link', again.url === songUrl?.url && again.created === false);
+    const list = (await call(manager.cookie, 'GET', items)).json.links as { scope: string; id: string; name: string }[];
+    check('Members & sharing lists it', list.length === 1 && list[0].scope === 'song' && list[0].id === 's2' && list[0].name === 'Song s2', JSON.stringify(list));
+    check('the band link stays off', (await call(manager.cookie, 'GET', path)).json.link === null);
+
+    const songOpen = await call(null, 'POST', `/api/guest/${tokenOf(songUrl?.url)}`);
+    const songGuest = guestCookie(songOpen.setCookie);
+    const opensTarget = songOpen.json.target as { id?: string; name?: string } | undefined;
+    check('opening says it’s the song', songOpen.status === 200 && songOpen.json.scope === 'song' && opensTarget?.id === 's2', JSON.stringify(songOpen.json));
+    check('song link: the band is not in the registry (home screen)', !(await listed(songGuest)));
+    check('song link: band.json', (await call(songGuest, 'GET', `/api/data/${BAND}/band.json`)).status === 200);
+    check('song link: the song list is just that song', (await songIds(songGuest)) === 's2', await songIds(songGuest));
+    check('song link: its config', (await call(songGuest, 'GET', `/api/data/${BAND}/songs/s2/config.json`)).status === 200);
+    check('song link: another song’s config → 404', (await call(songGuest, 'GET', `/api/data/${BAND}/songs/s1/config.json`)).status === 404);
+    check('song link: no setlists', (await setlistIds(songGuest)) === '');
+    check('song link: a setlist → 404', (await call(songGuest, 'GET', `/api/data/${BAND}/setlists/SL1.json`)).status === 404);
+    check('song link: another song’s audio → 404', (await call(songGuest, 'GET', `/api/media/${encodeURIComponent(`${BAND}/songs/s1/mix.opus`)}`)).status === 404);
+    const ownAudio = (await call(songGuest, 'GET', `/api/media/${encodeURIComponent(`${BAND}/songs/s2/mix.opus`)}`)).status;
+    check('song link: its own audio isn’t refused', ![401, 403, 404].includes(ownAudio), String(ownAudio));
+    check('song link: other bands stay closed', (await call(songGuest, 'GET', `/api/data/${OTHER}/band.json`)).status === 401);
+    check('song link: can’t write', (await call(songGuest, 'POST', `/api/bands/${BAND}/songs/s2/config`, { ...config('s2'), title: 'Hacked' })).status === 401);
+    const meSong = ((await call(songGuest, 'GET', '/api/me')).json.guest ?? []) as { scope: string; target?: { name: string } }[];
+    check('/api/me names the song', meSong.length === 1 && meSong[0].scope === 'song' && meSong[0].target?.name === 'Song s2', JSON.stringify(meSong));
+    check('a member holding a song link still sees every song', (await songIds(`${member.cookie}; ${songGuest}`)) === 's1,s2');
+
+    const setlistLink = (await call(manager.cookie, 'POST', `${items}/setlist/SL1`, {})).json.link as { url: string };
+    const setlistGuest = guestCookie((await call(null, 'POST', `/api/guest/${tokenOf(setlistLink?.url)}`)).setCookie);
+    check('setlist link: the band is not in the registry', !(await listed(setlistGuest)));
+    check('setlist link: just that setlist', (await setlistIds(setlistGuest)) === 'SL1', await setlistIds(setlistGuest));
+    check('setlist link: the setlist', (await call(setlistGuest, 'GET', `/api/data/${BAND}/setlists/SL1.json`)).status === 200);
+    check('setlist link: the songs in it, and no others', (await songIds(setlistGuest)) === 's1', await songIds(setlistGuest));
+    // Collections are the tags on the songs the app is given, counted from them.
+    const tagsOf = async (cookie: string | null) =>
+      (((await call(cookie, 'GET', `/api/data/${BAND}/songs/discography.json`)).json.songs ?? []) as { tags?: string[] }[]).flatMap((x) => x.tags ?? []).sort().join(',');
+    check('setlist link: collections only from its songs', (await tagsOf(setlistGuest)) === 'openers', await tagsOf(setlistGuest));
+    check('a member sees every collection (baseline)', (await tagsOf(member.cookie)) === 'ballads,openers,openers', await tagsOf(member.cookie));
+    check('setlist link: a song not in it → 404', (await call(setlistGuest, 'GET', `/api/data/${BAND}/songs/s2/config.json`)).status === 404);
+    const bothItems = guestCookie((await call(songGuest, 'POST', `/api/guest/${tokenOf(setlistLink?.url)}`)).setCookie);
+    check('holding both: both songs', (await songIds(bothItems)) === 's1,s2');
+    check('…and still not on the home screen', !(await listed(bothItems)));
+
+    const songReset = (await call(owner.cookie, 'POST', `${items}/song/s2`, { reset: true })).json.link as { url: string; created: boolean };
+    check('reset: a new song link', !!songReset && songReset.url !== songUrl?.url && songReset.created === true);
+    check('…the old one’s holder is out', (await call(songGuest, 'GET', `/api/data/${BAND}/band.json`)).status === 401);
+    check('…opening the old one → 410', (await call(null, 'POST', `/api/guest/${tokenOf(songUrl?.url)}`)).status === 410);
+    const songGuest2 = guestCookie((await call(null, 'POST', `/api/guest/${tokenOf(songReset.url)}`)).setCookie);
+    check('…the new one works', (await songIds(songGuest2)) === 's2');
+    check('turn off the setlist link', (await call(manager.cookie, 'DELETE', `${items}/setlist/SL1`)).status === 200);
+    check('…twice → 404', (await call(manager.cookie, 'DELETE', `${items}/setlist/SL1`)).status === 404);
+    check('…its holder is out', (await call(setlistGuest, 'GET', `/api/data/${BAND}/setlists/SL1.json`)).status === 401);
+    check('…and it’s gone from the list', ((await call(manager.cookie, 'GET', items)).json.links as unknown[]).length === 1);
+    // Deleted as the app does it (a soft delete), without the R2 work the delete route needs.
+    await sql`update song set deleted_at = now() where media_prefix = ${`${BAND}/songs/s2`}`;
+    check('deleting the song (any write clears the server’s cache)', (await call(null, 'DELETE', '/api/guest')).status === 200);
+    check('…ends its link', (await call(songGuest2, 'GET', `/api/data/${BAND}/band.json`)).status === 401);
+    check('…and drops it from the list', ((await call(manager.cookie, 'GET', items)).json.links as unknown[]).length === 0);
 
     console.log('\n--- leaving');
     const left = await call(fresh, 'DELETE', '/api/guest');

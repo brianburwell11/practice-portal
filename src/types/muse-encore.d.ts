@@ -15,7 +15,17 @@ declare module 'muse-encore' {
     parts(): MuseEncorePart[];
     /** First measure in written order; walk on with `nextMeasure()`. */
     firstMeasure(): MuseEncoreMeasure | null;
+    style(): MuseEncoreStyle;
   }
+
+  /** A score's style settings, by `Sid`. */
+  export interface MuseEncoreStyle {
+    set(id: Sid, value: boolean | number | string): void;
+  }
+
+  /** Style setting ids (a numeric enum); only those used here. */
+  export const Sid: { readonly createMultiMeasureRests: Sid };
+  export type Sid = number & { readonly __sid: unique symbol };
 
   export interface MuseEncoreMeasure {
     nextMeasure(): MuseEncoreMeasure | null;
@@ -45,9 +55,23 @@ declare module 'muse-encore' {
 
   export type FontFileLoader = (path: string) => Promise<ArrayBuffer | Uint8Array>;
 
+  export interface InitEngravingFontsOptions {
+    /** Loads only these font families or SMuFL names now; the rest with `ensureEngravingFonts`. Default: every font. */
+    fonts?: readonly string[];
+  }
+
   /** Loads the music and text fonts and the engraving data files. Call once, before importing. */
-  export function initEngravingFonts(load: FontFileLoader): Promise<void>;
+  export function initEngravingFonts(load: FontFileLoader, options?: InitEngravingFontsOptions): Promise<void>;
   export function fontsInitialized(): boolean;
+  /** Every font family and SMuFL font name the engine can load. */
+  export function engravingFontNames(): string[];
+  /** Loads the fonts of these families or SMuFL names (case ignored) not loaded yet; unknown names are ignored. */
+  export function ensureEngravingFonts(names: Iterable<string>): Promise<void>;
+  /**
+   * The fonts asked for since the last call that weren't loaded, so whatever used them fell back.
+   * Load them and read and lay out again to get the exact result.
+   */
+  export function takeMissingEngravingFonts(): string[];
 
   /** Reads a MuseScore file: a .mscz archive or plain .mscx text. Fonts must be initialized first. */
   export function loadScore(data: Uint8Array | ArrayBuffer): MasterScore;

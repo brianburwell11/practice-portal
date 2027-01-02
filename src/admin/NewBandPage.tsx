@@ -11,6 +11,7 @@ import type { BandColors, BandConfig, BandIndexEntry } from '../audio/types';
 import { autoInk, DEFAULT_PAGE_BG, PORTAL_ACCENT } from '../utils/bandTheme';
 import { textOn } from '../components/mixer/textOn';
 import { useSessionStore } from '../store/sessionStore';
+import { CloseButton, PageBar } from '../components/phone/PageBar';
 import { writeSetupState } from '../onboarding/setupStore';
 
 // The portal's own: `--color-page` in palette.css, the body text in index.css, and the
@@ -188,7 +189,8 @@ export default function NewBandPage() {
 
   return (
     <div className="min-h-screen bg-page text-gray-100">
-      <header className="px-4 py-3 border-b border-gray-700 flex items-center gap-4">
+      <PageBar center lead={<CloseButton label="Back to Practice Portal" onClick={() => navigate('/')} />} title="New band" />
+      <header className="px-4 py-3 border-b border-gray-700 flex items-center gap-4 max-md:hidden">
         <button
           onClick={() => navigate('/')}
           className="text-sm text-gray-400 hover:text-gray-200"

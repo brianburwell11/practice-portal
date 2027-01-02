@@ -10,31 +10,53 @@ import { usePartsDraft } from '../usePartsDraft';
 import { TransposeControl } from '../TransposeControl';
 import type { PageLayoutMode } from './PageScoreView';
 
-/** The full screen sheet music's top row on a phone: close, the song, and its options. */
-export function PhoneScoreHeader({ title, onClose, onOptions }: { title: string; onClose: () => void; onOptions: () => void }) {
+/** The full screen sheet music's top row on a phone (and the chords', on a
+ *  tablet held upright): close, the song, and its options. */
+export function PhoneScoreHeader({ title, onClose, onOptions, what = 'sheet music' }: {
+  title: string;
+  onClose: () => void;
+  onOptions: () => void;
+  /** What's full screen, for the buttons' names. */
+  what?: string;
+}) {
   return (
     <header className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-[max(0.875rem,env(safe-area-inset-top))] [@media(max-height:480px)]:pb-1 [@media(max-height:480px)]:pt-[max(0.25rem,env(safe-area-inset-top))]">
-      <button type="button" onClick={onClose} aria-label="Close the sheet music" className={ROUND}>
+      <button type="button" onClick={onClose} aria-label={`Close the ${what}`} className={`${ROUND} tab:h-12 tab:w-12`}>
         <CloseIcon />
       </button>
-      <h2 className="min-w-0 flex-1 truncate text-center text-[17px] font-semibold">{title}</h2>
-      <button type="button" onClick={onOptions} aria-label="Sheet music options" aria-haspopup="dialog" className={ROUND}>
+      <h2 className="min-w-0 flex-1 truncate text-center text-[17px] font-semibold tab:text-xl tab:font-bold">{title}</h2>
+      <button type="button" onClick={onOptions} aria-label={`${what[0].toUpperCase()}${what.slice(1)} options`} aria-haspopup="dialog" className={`${ROUND} tab:h-12 tab:w-12`}>
         <DotsIcon />
       </button>
     </header>
   );
 }
 
-/** The player under the sheet music on a phone: a short waveform, then the player's buttons. */
-export function PhoneScorePlayer({ speedOpen, onSpeed }: { speedOpen: boolean; onSpeed: () => void }) {
+/**
+ * The player under the full screen sheet music or chords: a short waveform,
+ * then the player's buttons. On a phone the mixer opens in its sheet. On a
+ * tablet held upright it's a tray (`trayMixer`), which the page puts over
+ * what's above the player, as it does the speed tray.
+ */
+export function PhoneScorePlayer({ speedOpen, onSpeed, trayMixer }: {
+  speedOpen: boolean;
+  onSpeed: () => void;
+  trayMixer?: { open: boolean; onToggle: () => void };
+}) {
   const [mixerOpen, setMixerOpen] = useState(false);
   return (
-    <Dock label="Player" trayOpen={speedOpen}>
-      {/* As short as it can be and still be tapped. A phone on its side has no room for it. */}
-      <div className="mb-1 [--waveform-compact-height:32px] [@media(max-height:480px)]:hidden">
+    <Dock label="Player" trayOpen={speedOpen || !!trayMixer?.open}>
+      {/* As short as it can be and still be tapped (a tablet has room for more).
+          A phone on its side has no room for it. */}
+      <div className="mb-1 [--waveform-compact-height:32px] tab:[--waveform-compact-height:52px] [@media(max-height:480px)]:hidden">
         <WaveformTimeline compact />
       </div>
-      <PhoneTransport speedOpen={speedOpen} onSpeed={onSpeed} onMixer={() => { if (speedOpen) onSpeed(); setMixerOpen(true); }} />
+      <PhoneTransport
+        speedOpen={speedOpen}
+        onSpeed={onSpeed}
+        mixerOpen={trayMixer?.open}
+        onMixer={trayMixer ? trayMixer.onToggle : () => { if (speedOpen) onSpeed(); setMixerOpen(true); }}
+      />
       {mixerOpen && <PhoneMixer onClose={() => setMixerOpen(false)} />}
     </Dock>
   );

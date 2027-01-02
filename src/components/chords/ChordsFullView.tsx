@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { buildChart, pdfTitle, type ChartItem } from '../../audio/chordChart';
 import { foldChart, foldRows, slotKey, type ChartRow, type ChartSlot, type FoldedChart } from '../../audio/chordFold';
@@ -8,7 +8,8 @@ import { displayChord } from '../../audio/chordSymbols';
 import { ChordName } from './ChordName';
 import type { ChordEvent } from '../../audio/chordsTypes';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
-import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { useBandTheme } from '../../hooks/useBandTheme';
+import { useIsTabletPortrait, useMediaQuery } from '../../hooks/useMediaQuery';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { useSongStore } from '../../store/songStore';
 import { useTransportStore } from '../../store/transportStore';
@@ -17,6 +18,12 @@ import { useLyricsStore } from '../../store/lyricsStore';
 import { CompactTransport } from '../transport/CompactTransport';
 import { IrealExportPanel } from './IrealExportPanel';
 import { ChordLyricsSheet } from './ChordLyricsSheet';
+import { NotesLayer } from '../notes/NotesLayer';
+import { CheckIcon } from '../phone/icons';
+import { PhoneSpeed } from '../phone/PhoneSpeed';
+import { Sheet, SHEET_ROW, SheetDivider } from '../phone/Sheet';
+import { TabletMixerTray } from '../phone/TabletMixerTray';
+import { PhoneScoreHeader, PhoneScorePlayer } from '../sheet/page/PhoneScoreChrome';
 
 const isTouchScreen = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
@@ -25,6 +32,10 @@ const isTouchScreen = () => typeof window !== 'undefined' && window.matchMedia('
  * the way the sheet music strip opens its page view. The compact transport
  * stays docked at the bottom; Escape closes. Print (or save as PDF) prints
  * the chart black on white, without the app around it.
+ *
+ * On a tablet held upright it's laid out like the phone's full screen sheet
+ * music: close, the song and its options on top, the options in a sheet, and
+ * the player docked below, with the speed and the mixer in trays over it.
  */
 export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onClose: () => void }) {
   const song = useSongStore((s) => s.selectedSong);
@@ -52,6 +63,13 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
   const zoom = useChordsStore((s) => s.zoom);
   const setZoom = useChordsStore((s) => s.setZoom);
   const folded = useMemo(() => foldChart(items, fold), [items, fold]);
+  const tablet = useIsTabletPortrait();
+  // Opened outside the page, so on a tablet it puts the band's colors on itself.
+  const theme = useBandTheme();
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const [mixerOpen, setMixerOpen] = useState(false);
+  const closeSpeed = useCallback(() => setSpeedOpen(false), []);
 
   const btn = 'rounded px-2 py-1 bg-gray-800 text-gray-200 hover:bg-gray-700';
 
@@ -64,10 +82,17 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
       tabIndex={-1}
       data-help-scope
       data-chords-print-root
-      className="fixed inset-0 z-[90] flex flex-col bg-gray-950 text-sm text-gray-200 outline-none animate-screen-in"
+      // On a tablet its own sheets (z-50) open over it.
+      className={`fixed inset-0 flex flex-col outline-none animate-screen-in ${tablet ? 'z-[45]' : 'z-[90] bg-gray-950 text-sm text-gray-200'}`}
+      style={tablet ? { ...(theme?.vars as CSSProperties | undefined), backgroundColor: 'var(--band-bg, var(--color-page))', color: theme?.ink } : undefined}
     >
       <PrintPage />
-      <div
+      {tablet ? (
+        <div data-print-hide className="relative">
+          <PhoneScoreHeader title={title} what="chords" onClose={onClose} onOptions={() => setOptionsOpen(true)} />
+          {exportOpen && <IrealExportPanel items={items} fold={fold} onClose={() => setExportOpen(false)} />}
+        </div>
+      ) : <div
         data-print-hide
         className="relative flex flex-wrap items-center gap-2 border-b border-gray-800 px-3 py-1.5"
         style={{ paddingTop: 'max(0.375rem, env(safe-area-inset-top))' }}
@@ -114,7 +139,7 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
           </svg>
         </button>
         {exportOpen && <IrealExportPanel items={items} fold={fold} onClose={() => setExportOpen(false)} />}
-      </div>
+      </div>}
 
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div
@@ -144,24 +169,117 @@ export function ChordsFullView({ chords, onClose }: { chords: ChordEvent[]; onCl
         <button
           type="button"
           onClick={resume}
-          className="absolute bottom-3 right-3 rounded-full bg-cyan-600 px-3 py-1.5 text-sm font-medium text-white shadow-lg hover:bg-cyan-500"
+          // On a tablet held upright, top center: the bottom corner holds the notes' Add button.
+          className="absolute bottom-3 right-3 z-20 rounded-full bg-cyan-600 px-3 py-1.5 text-sm font-medium text-white shadow-lg hover:bg-cyan-500 tab-up:bottom-auto tab-up:right-auto tab-up:left-1/2 tab-up:top-3 tab-up:-translate-x-1/2 tab-up:px-4 tab-up:py-2 tab-up:text-[15px]"
           data-print-hide
           data-follow
         >
           Follow
         </button>
       )}
+      {/* The phone's notes, as on the tablet's other pages; not printed. */}
+      {tablet && <div data-print-hide className="contents"><NotesLayer floating /></div>}
+      {tablet && <PhoneSpeed open={speedOpen} onClose={closeSpeed} />}
+      {tablet && <TabletMixerTray open={mixerOpen} onClose={() => setMixerOpen(false)} />}
       </div>
 
-      <div
-        data-print-hide
-        className="border-t border-gray-800 bg-gray-900"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
-      >
-        <CompactTransport touch={touch} />
-      </div>
+      {tablet ? (
+        <div data-print-hide>
+          <PhoneScorePlayer
+            speedOpen={speedOpen}
+            onSpeed={() => { setMixerOpen(false); setSpeedOpen((v) => !v); }}
+            trayMixer={{ open: mixerOpen, onToggle: () => { setSpeedOpen(false); setMixerOpen((v) => !v); } }}
+          />
+        </div>
+      ) : (
+        <div
+          data-print-hide
+          className="border-t border-gray-800 bg-gray-900"
+          style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
+        >
+          <CompactTransport touch={touch} />
+        </div>
+      )}
+      {tablet && optionsOpen && (
+        <ChordsOptionsSheet
+          layout={hasLyrics ? layout : null}
+          onLayout={setLayout}
+          fold={fold}
+          onFold={setFold}
+          zoom={zoom}
+          onZoom={setZoom}
+          onPrint={() => requestAnimationFrame(() => window.print())}
+          onIreal={() => setExportOpen(true)}
+          onClose={() => setOptionsOpen(false)}
+        />
+      )}
     </div>,
     document.body,
+  );
+}
+
+const STEP = 'h-11 min-w-11 rounded-xl bg-gray-800 text-[17px] font-semibold tabular-nums active:bg-gray-700 disabled:opacity-40';
+
+/** How the chords look, and printing or sending them: what the toolbar holds on bigger screens. */
+function ChordsOptionsSheet({ layout, onLayout, fold, onFold, zoom, onZoom, onPrint, onIreal, onClose }: {
+  /** Chart or lyrics, or null when there are no lyrics to choose. */
+  layout: 'chart' | 'lyrics' | null;
+  onLayout: (layout: 'chart' | 'lyrics') => void;
+  fold: boolean;
+  onFold: (fold: boolean) => void;
+  zoom: number;
+  onZoom: (zoom: number) => void;
+  onPrint: () => void;
+  onIreal: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet label="Chords options" onClose={onClose}>
+      {(close) => (
+        <>
+          <h2 className="px-3 pt-1 text-xl font-bold">Chords</h2>
+          {layout && (
+            <div className="px-3 py-2">
+              <div className="pb-1.5 text-sm text-gray-400">Layout</div>
+              <div role="group" aria-label="Layout" className="grid h-11 grid-cols-2 gap-1 rounded-full bg-gray-800 p-1">
+                {(['chart', 'lyrics'] as const).map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    aria-pressed={layout === l}
+                    onClick={() => onLayout(l)}
+                    className={`rounded-full text-[15px] font-semibold ${layout === l ? 'bg-blue-600 text-accent-ink' : 'text-gray-300 active:bg-gray-700'}`}
+                  >
+                    {l === 'chart' ? 'Chart' : 'Over the lyrics'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="px-3 py-2">
+            <div className="pb-1.5 text-sm text-gray-400">Zoom</div>
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => onZoom(zoom - 0.1)} disabled={zoom <= MIN_SHEET_ZOOM} aria-label="Zoom out" className={STEP}>−</button>
+              <button type="button" onClick={() => onZoom(1)} aria-label={`Zoom ${Math.round(zoom * 100)}%, back to 100%`} className={`${STEP} flex-1`}>{Math.round(zoom * 100)}%</button>
+              <button type="button" onClick={() => onZoom(zoom + 0.1)} disabled={zoom >= MAX_SHEET_ZOOM} aria-label="Zoom in" className={STEP}>+</button>
+            </div>
+          </div>
+          {layout !== 'lyrics' && (
+            <button type="button" aria-pressed={fold} onClick={() => onFold(!fold)} className={SHEET_ROW}>
+              <span className="flex-1">Fold repeats</span>
+              {fold && <CheckIcon />}
+            </button>
+          )}
+          <SheetDivider />
+          <button type="button" onClick={() => { close(false); onPrint(); }} className={SHEET_ROW}>
+            <span className="flex-1">Print or save as PDF</span>
+          </button>
+          <button type="button" onClick={() => { close(false); onIreal(); }} className={SHEET_ROW}>
+            <span className="flex-1">Send to iReal Pro</span>
+          </button>
+        </>
+      )}
+    </Sheet>
   );
 }
 

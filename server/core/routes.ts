@@ -29,12 +29,15 @@ import { deleteAccount, exportAccount } from './handlers/account';
 import { readData } from './handlers/data';
 import { readMedia } from './handlers/media';
 import {
+  ensureItemGuestLink,
   getGuestLink,
   leaveGuest,
+  listItemGuestLinks,
   openGuestLink,
   resetGuestLink,
   setGuestLinkExpiry,
   turnOffGuestLink,
+  turnOffItemGuestLink,
 } from './handlers/guests';
 import {
   acceptInvite,
@@ -66,8 +69,9 @@ import {
 } from './billing/handlers';
 import { deleteMixerTemplate, listMixerTemplates, putMixerTemplate, setDefaultMixerTemplate } from './handlers/mixerTemplates';
 import { createNote, deleteNote, updateNote } from './handlers/notes';
+import { createSnippet, deleteSnippet, listSnippets, updateSnippet } from './handlers/snippets';
 import { deleteSetlist, saveSetlist } from './handlers/setlists';
-import { adminBands, adminCosts, adminUsers, emailUser } from './handlers/siteAdmin';
+import { adminBands, adminCosts, adminUsers, adminVersion, emailUser } from './handlers/siteAdmin';
 import { createStemUploads, getStemJobs, presignStemUpload, queueStemUploads, retryStemJob } from './handlers/stems';
 import {
   deleteSong,
@@ -322,6 +326,31 @@ export const routes: RouteDef[] = [
     pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/guest-link$/,
     handler: turnOffGuestLink,
   },
+  // Song and setlist links (docs: song-setlist-guest-links-plan): one each, managed the same way.
+  {
+    name: 'guest_link.items',
+    access: 'member.invite',
+    method: 'GET',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/guest-links$/,
+    handler: listItemGuestLinks,
+  },
+  {
+    name: 'guest_link.item.ensure',
+    writes: 'self',
+    access: 'member.invite',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/guest-links\/(?<scope>song|setlist)\/(?<itemId>[^/]+)$/,
+    body: 'json',
+    handler: ensureItemGuestLink,
+  },
+  {
+    name: 'guest_link.item.revoke',
+    writes: 'self',
+    access: 'member.invite',
+    method: 'DELETE',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/guest-links\/(?<scope>song|setlist)\/(?<itemId>[^/]+)$/,
+    handler: turnOffItemGuestLink,
+  },
   {
     // Public: whoever holds the link may open it. Sets a cookie, nothing else.
     name: 'guest.open',
@@ -482,6 +511,13 @@ export const routes: RouteDef[] = [
     errorMessage: 'Couldn’t change the comp’s hours',
   },
   {
+    name: 'admin.version',
+    access: 'platformAdmin',
+    method: 'GET',
+    pattern: /^\/api\/admin\/version$/,
+    handler: adminVersion,
+  },
+  {
     name: 'admin.costs',
     access: 'platformAdmin',
     method: 'GET',
@@ -616,6 +652,49 @@ export const routes: RouteDef[] = [
     method: 'DELETE',
     pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/songs\/(?<songId>[^/]+)\/notes\/(?<noteId>[^/]+)$/,
     handler: deleteNote,
+    errorStatus: 400,
+    errorMessage: 'Invalid request',
+  },
+  // Practice snippets: personal, so any signed-in member keeps their own
+  // (handlers/snippets.ts checks they're in the band). Postgres only.
+  {
+    name: 'snippet.list',
+    access: 'signedIn',
+    method: 'GET',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/songs\/(?<songId>[^/]+)\/snippets$/,
+    handler: listSnippets,
+    errorStatus: 500,
+    errorMessage: 'Couldn’t load your snippets',
+  },
+  {
+    name: 'snippet.create',
+    writes: 'self',
+    access: 'signedIn',
+    method: 'POST',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/songs\/(?<songId>[^/]+)\/snippets$/,
+    body: 'json',
+    handler: createSnippet,
+    errorStatus: 400,
+    errorMessage: 'Invalid request',
+  },
+  {
+    name: 'snippet.update',
+    writes: 'self',
+    access: 'signedIn',
+    method: 'PUT',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/songs\/(?<songId>[^/]+)\/snippets\/(?<snippetId>[^/]+)$/,
+    body: 'json',
+    handler: updateSnippet,
+    errorStatus: 400,
+    errorMessage: 'Invalid request',
+  },
+  {
+    name: 'snippet.delete',
+    writes: 'self',
+    access: 'signedIn',
+    method: 'DELETE',
+    pattern: /^\/api\/bands\/(?<bandId>[^/]+)\/songs\/(?<songId>[^/]+)\/snippets\/(?<snippetId>[^/]+)$/,
+    handler: deleteSnippet,
     errorStatus: 400,
     errorMessage: 'Invalid request',
   },

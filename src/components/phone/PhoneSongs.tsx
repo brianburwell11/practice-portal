@@ -19,10 +19,11 @@ interface Props {
   onManageSetlists: () => void;
 }
 
-/** The song list in a sheet, over the lyrics or chords: choose another song without putting them away. */
-export function PhoneSongs({ onClose, ...props }: Props & { onClose: () => void }) {
+/** The song list in a sheet, over the lyrics or chords: choose another song
+ *  without putting them away. `from="left"`: a drawer, on a tablet held upright. */
+export function PhoneSongs({ onClose, from = 'bottom', ...props }: Props & { onClose: () => void; from?: 'bottom' | 'left' }) {
   return (
-    <Sheet label="Songs" fill onClose={onClose}>
+    <Sheet label="Songs" fill from={from} onClose={onClose}>
       {(close) => <Songs {...props} close={close} />}
     </Sheet>
   );

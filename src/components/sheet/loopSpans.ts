@@ -155,7 +155,11 @@ export function spanEdges(
   return { x0, x1: Math.max(x0 + 2, at(span.to)) };
 }
 
-/** How the loop is shaded: a gold multiplied into white paper, or screened into dark pages. */
+/**
+ * How the loop is shaded: gold paper under the ink, on white pages or dark
+ * ones. The sheet music lays `fill` on its paper under the ink, so it needs no
+ * blend; `blend` is for shading laid over what's drawn (the chord chart).
+ */
 export const LOOP_SHADE = {
   light: { fill: '#FFE57A', blend: 'multiply', edge: '#D4A50C' },
   dark: { fill: '#8C6A08', blend: 'screen', edge: '#F0C53A' },

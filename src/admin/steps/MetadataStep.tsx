@@ -6,6 +6,7 @@ import { slugify } from '../../utils/deriveId';
 import { dedupeSlug } from '../../utils/dedupeSlug';
 import { TagInput } from '../TagInput';
 import { SongKeyInput } from '../SongKeyInput';
+import { ACTION_BAR, PRIMARY_BUTTON } from '../components/rowControls';
 
 interface Props {
   state: WizardState;
@@ -78,7 +79,7 @@ export function MetadataStep({ state, dispatch }: Props) {
             </span>
           </label>
           <div className={`flex items-center gap-0 w-full bg-gray-800 border rounded focus-within:border-blue-500 ${slugCollides ? 'border-red-500' : 'border-gray-600'}`}>
-            <span className="pl-3 py-2 text-gray-500 font-mono text-sm select-none whitespace-nowrap">
+            <span className="pl-3 py-2 text-gray-500 font-mono text-sm select-none whitespace-nowrap max-w-[50%] truncate">
               /{bandRoute}?song=
             </span>
             <input
@@ -95,7 +96,7 @@ export function MetadataStep({ state, dispatch }: Props) {
         </div>
       </div>
 
-      <div className="flex justify-end">
+      <div className={`${ACTION_BAR} justify-end`}>
         <button
           disabled={!canProceed}
           onClick={() => {
@@ -104,7 +105,7 @@ export function MetadataStep({ state, dispatch }: Props) {
             }
             dispatch({ type: 'NEXT_STEP' });
           }}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium text-accent-ink"
+          className={PRIMARY_BUTTON}
         >
           Next: Stems & groups
         </button>

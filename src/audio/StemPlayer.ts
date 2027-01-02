@@ -1,3 +1,5 @@
+import { channelPeak } from './mixPeaks';
+
 /** An A/B loop in song seconds. The engine snaps both ends to the sample grid. */
 export interface LoopRegion {
   start: number;
@@ -23,6 +25,9 @@ export class StemPlayer {
   /** This stem's audio for the loop, for stems that start or end inside it */
   private segment: { region: LoopRegion; buffer: AudioBuffer } | null = null;
   private sourceIsSegment = false;
+  /** Peak |sample| of the mono downmix, set by the engine from the stem's envelope */
+  monoPeak = 1;
+  private _stereoPeak: number | null = null;
 
   constructor(
     ctx: AudioContext,
@@ -219,6 +224,17 @@ export class StemPlayer {
       this.monoMixer.channelCount = 1;
       this.panNode.pan.value = this._userPan;
     }
+  }
+
+  /**
+   * The loudest sample this stem sends into its fader at unity: the mono
+   * downmix's peak in mono, the louder channel's in stereo. The stereo one
+   * scans the buffer, so it's measured the first time it's asked for.
+   */
+  get samplePeak(): number {
+    if (!this.stereo) return this.monoPeak;
+    this._stereoPeak ??= channelPeak(this.buffer);
+    return this._stereoPeak;
   }
 
   get muted(): boolean {

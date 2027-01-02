@@ -20,14 +20,15 @@ interface Props {
 
 const LOOK = {
   bottom: {
-    place: 'items-end',
-    panel: 'w-full max-h-[85dvh] rounded-t-[22px] border-t pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom))]',
+    // A tablet held upright gets the phone's sheets, kept to a readable width.
+    place: 'items-end justify-center',
+    panel: 'w-full tab:max-w-[600px] max-h-[85dvh] rounded-t-[22px] border-t pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom))]',
     enter: 'animate-sheet-in',
     leave: 'animate-sheet-out',
   },
   left: {
     place: 'items-stretch',
-    panel: 'w-[316px] max-w-[85vw] rounded-r-[20px] border-r pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]',
+    panel: 'w-[316px] tab:w-[380px] max-w-[85vw] rounded-r-[20px] border-r pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]',
     enter: 'animate-drawer-in',
     leave: 'animate-drawer-out',
   },
@@ -98,7 +99,7 @@ export function Sheet({ label, onClose, from = 'bottom', fill = false, children 
         aria-label={label}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`theme-default flex flex-col border-gray-700 bg-gray-900 overflow-hidden focus-quiet ${look.panel} ${fill ? 'h-[calc(100dvh-3.5rem)] !max-h-none !pb-0 [@media(max-height:480px)]:h-dvh' : ''} ${leaving ? look.leave : look.enter}`}
+        className={`theme-default flex flex-col border-gray-700 bg-gray-900 overflow-hidden focus-quiet ${look.panel} ${fill ? (from === 'bottom' ? 'h-[calc(100dvh-3.5rem)] !max-h-none !pb-0 [@media(max-height:480px)]:h-dvh' : '!pb-0') : ''} ${leaving ? look.leave : look.enter}`}
         style={{ boxShadow: 'none' }}
       >
         {from === 'bottom' && <SheetHandle sheetRef={panelRef} onClose={() => close()} />}

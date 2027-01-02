@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { barStarts, sectionStarts, stepTarget, STEP_SEC } from '../audio/seekSteps';
+import { barStarts, FRAME_SEC, sectionStarts, stepTarget, STEP_SEC } from '../audio/seekSteps';
 import { useOnboardingStore } from '../onboarding/onboardingStore';
 import { useChordsEditorStore } from '../store/chordsEditorStore';
 import { useLyricsEditorStore } from '../store/lyricsEditorStore';
@@ -25,7 +25,7 @@ function arrowKeysTaken(e: KeyboardEvent): boolean {
 }
 
 /**
- * The player's keyboard shortcuts: play, step, loop, mute and solo. Used by
+ * The player's keyboard shortcuts: play, step, frame step, loop, mute and solo. Used by
  * whichever transport is on the page, the desktop bar or the phone's dock.
  */
 export function useTransportKeys() {
@@ -55,6 +55,12 @@ export function useTransportKeys() {
           ? stepTarget(starts, position, dir)
           : e.shiftKey ? null : Math.min(duration, Math.max(0, position + dir * STEP_SEC));
         if (target !== null) engine.seek(target);
+      }
+      // Back or ahead a frame while paused, like YouTube's own player.
+      if ((e.key === ',' || e.key === '.') && !disabled && !playing && !e.altKey && !e.metaKey && !e.ctrlKey && !arrowKeysTaken(e)) {
+        e.preventDefault();
+        const dir = e.key === ',' ? -1 : 1;
+        engine.seek(Math.min(duration, Math.max(0, position + dir * FRAME_SEC)));
       }
       if (e.key === 'Home' && !disabled && !arrowKeysTaken(e)) {
         e.preventDefault();

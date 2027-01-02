@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { CLIP_STRIPES } from '../mixer/clip';
 
 interface Props {
   min: number;
@@ -19,6 +20,8 @@ interface Props {
   /** The pan slider: a center tick, and a bubble and halo while dragging. */
   centered?: boolean;
   onDragging?: (dragging: boolean) => void;
+  /** Volume sliders: the level where the track starts clipping. Past it, the fill beyond it turns to warning stripes. */
+  clipAt?: number;
   className?: string;
 }
 
@@ -36,7 +39,7 @@ window.addEventListener('scroll', (e) => { lastScroll = e.timeStamp; }, { captur
  * changes nothing. A tap goes to that spot, and a double-tap resets it.
  */
 export function PhoneSlider({
-  min, max, step = 0.01, value, onChange, resetTo, label, valueText, origin = min, quiet = false, centered = false, onDragging, className = '',
+  min, max, step = 0.01, value, onChange, resetTo, label, valueText, origin = min, quiet = false, centered = false, onDragging, clipAt = Infinity, className = '',
 }: Props) {
   const trackRef = useRef<HTMLDivElement>(null);
   const press = useRef<{ x: number; value: number; moving: boolean } | null>(null);
@@ -115,6 +118,13 @@ export function PhoneSlider({
           className={`absolute inset-y-0 rounded-full ${quiet ? 'bg-gray-500' : 'bg-blue-500'}`}
           style={{ left: `${Math.min(at, from)}%`, width: `${Math.abs(at - from)}%` }}
         />
+        {value > clipAt && !quiet && (
+          <span
+            aria-hidden
+            className="absolute inset-y-0 rounded-full"
+            style={{ left: `${pct(clipAt)}%`, width: `${at - pct(clipAt)}%`, background: CLIP_STRIPES }}
+          />
+        )}
         <span className="absolute top-1/2 h-0 w-0" style={{ left: `${at}%` }}>
           {centered && dragging && (
             <>

@@ -14,12 +14,14 @@ import { MixerPanel } from './components/mixer/MixerPanel';
 import { PhoneDock } from './components/phone/PhoneDock';
 import { PhoneHeader } from './components/phone/PhoneHeader';
 import { PhoneHome } from './components/phone/PhoneHome';
+import { SetlistBar, TabletHome } from './components/phone/TabletHome';
+import { TabletMixerTray } from './components/phone/TabletMixerTray';
 import { PhoneMixer } from './components/phone/PhoneMixer';
 import { PhoneSongs } from './components/phone/PhoneSongs';
 import { PhoneSpeed } from './components/phone/PhoneSpeed';
 import { NoSongState } from './components/song-select/NoSongState';
 import { MinimizedRibbon } from './components/MinimizedRibbon';
-import { YouTubeMiniPlayerStack } from './components/youtube/YouTubeMiniPlayerStack';
+import { SongVideo } from './components/youtube/SongVideo';
 import { MarkerEditorModal } from './components/marker-editor/MarkerEditorModal';
 import { LyricsEditorModal } from './components/lyrics-editor/LyricsEditorModal';
 import { ChordsEditorModal } from './components/chords-editor/ChordsEditorModal';
@@ -29,9 +31,10 @@ import { BandHeader } from './components/BandHeader';
 import { MembersModal } from './components/account/MembersModal';
 import { HomeScreenOffer } from './components/HomeScreen';
 import { useSessionStore } from './store/sessionStore';
-import { copyGuestLink } from './utils/guestLink';
+import { copyItemGuestLink } from './utils/guestLink';
 import { confirmDiscard } from './store/dialogStore';
 import { useMarkerEditorStore } from './store/markerEditorStore';
+import { useBackGuard } from './hooks/useBackGuard';
 import { useLyricsEditorStore } from './store/lyricsEditorStore';
 import { usePanelMinimizeStore } from './store/panelMinimizeStore';
 import { useLyricsStore } from './store/lyricsStore';
@@ -45,7 +48,7 @@ import { useBandTheme } from './hooks/useBandTheme';
 import { useSetlistStore } from './store/setlistStore';
 import { useNavigate } from 'react-router-dom';
 import { useMixerPersistence } from './hooks/useMixerPersistence';
-import { useMediaQuery } from './hooks/useMediaQuery';
+import { useIsTabletPortrait, useMediaQuery } from './hooks/useMediaQuery';
 import { usePhoneReading } from './hooks/usePhoneReading';
 import { readDoc } from './offline/sync';
 import { OnboardingLayer } from './onboarding/Onboarding';
@@ -90,6 +93,8 @@ export default function App() {
   const openChordsEditor = useChordsEditorStore((s) => s.open);
   const chordsEditorOpen = useChordsEditorStore((s) => s.isOpen);
   const editorChords = useChordsEditorStore((s) => s.chords);
+  const lyricsEditorDirty = useLyricsEditorStore((s) => s.isOpen && s.dirty);
+  const chordsEditorDirty = useChordsEditorStore((s) => s.isOpen && s.dirty);
   // The on-page editors hide the pickers, the ribbon and most transport
   // buttons so a stray tap can't switch songs mid-session.
   // The Sheet Music Editor: 'start' is its on-page start screen (a song with
@@ -137,9 +142,23 @@ export default function App() {
     }
     return true;
   };
+  // Going back (the browser's button, a phone's swipe) asks before unsaved
+  // editor changes are thrown away, then closes the editor on the way out.
+  useBackGuard(
+    (markerEditorOpen && markerEditorDirty) || lyricsEditorDirty || chordsEditorDirty,
+    () => confirmDiscard(lyricsEditorDirty ? LYRICS_UNSAVED : chordsEditorDirty ? CHORDS_UNSAVED : TAPMAP_UNSAVED),
+    () => {
+      closeLyricsEditor();
+      closeMarkerEditor();
+      useChordsEditorStore.getState().close();
+    },
+  );
   // Phones and desktop lay the header out differently (one picker each,
   // so their effects don't run twice).
   const isDesktop = useMediaQuery('(min-width: 768px)');
+  // A tablet held upright gets the phone's frame (header, song drawer, docked
+  // player) with the mixer on the page. Its editors stay the desktop ones.
+  const tabletPortrait = useIsTabletPortrait();
   const currentBand = useBandStore((s) => s.currentBand);
   const theme = useBandTheme();
   const navigate = useNavigate();
@@ -156,9 +175,11 @@ export default function App() {
   };
   /** Phones have their own layout (the song list over a docked player), except
    *  over an editor, which fills the page under the header and transport. */
-  const phoneHome = !isDesktop && !editorFocus && !showEditBandModal;
+  const phoneHome = (!isDesktop || tabletPortrait) && !editorFocus && !showEditBandModal;
   /** The beat map, lyrics and chords editors fill a phone, with their own top row and player. */
   const phoneEditor = !isDesktop && (markerEditorOpen || lyricsEditorOpen || chordsEditorOpen) && !!selectedSong;
+  // Edit band takes the whole page on a phone too, like the song editors.
+  const phoneBandEditor = !isDesktop && showEditBandModal && !!currentBand;
   // In a store, so the tour can open each of these to show it.
   const mixerOpen = usePhonePanelStore((s) => s.open.mixer);
   const speedOpen = usePhonePanelStore((s) => s.open.speed);
@@ -166,7 +187,8 @@ export default function App() {
   const { show: showPanel, hide: hidePanel, toggle: togglePanel } = usePhonePanelStore.getState();
   const closeSpeed = useCallback(() => usePhonePanelStore.getState().hide('speed'), []);
   const { reading } = usePhoneReading();
-  const openSongs = reading ? () => showPanel('songs') : undefined;
+  // A tablet's song list is always a tap away, from the setlist's name or the song's.
+  const openSongs = reading || tabletPortrait ? () => showPanel('songs') : undefined;
   const [showMembersModal, setShowMembersModal] = useState(false);
   const myCaps = useSessionStore((s) => s.capabilitiesIn(currentBand?.id));
   const signedIn = useSessionStore((s) => !!s.user);
@@ -240,7 +262,6 @@ export default function App() {
       await loadEditBandModal().catch(() => {});
       setShowEditBandModal(true);
     },
-    onDeleteBand: () => setShowDeleteBandModal(true),
     onAddSong: () => navigate(`/${bandRoute}/admin/add-song`),
     onEditSong: () => selectedSong && navigate(`/${bandRoute}/admin/edit-song/${selectedSong.id}`),
     onTapMapEditor: async () => {
@@ -289,11 +310,15 @@ export default function App() {
     onCopySetlist: () => { if (activeSetlist) { setEditSetlistId(undefined); setCopySetlistId(activeSetlist.id); setShowSetlistModal(true); } },
     onDeleteSetlist: () => setShowDeleteSetlistModal(true),
     onViewAllSetlists: () => setShowViewAllSetlistsModal(true),
-    onCopyGuestLink: () => { if (currentBand && activeSetlist) copyGuestLink(currentBand.id, activeSetlist.slug ?? activeSetlist.id); },
   };
   const phoneMenus = useMenus(adminProps, true);
   const phoneMenu = (id: MenuId) => phoneMenus.find((m) => m.id === id);
   const hasPlayer = useSongStore((s) => !!s.selectedSong || s.loading);
+  // A tablet's mixer opens in a tray over the player, in place of speed's.
+  const toggleTabletMixer = () => {
+    hidePanel('speed');
+    togglePanel('mixer');
+  };
   const setupActions = useMemo(
     () => ({ onAddSetlist: adminProps.onAddSetlist, onInvite: () => setShowMembersModal(true) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onAddSetlist only sets state
@@ -304,7 +329,9 @@ export default function App() {
     <AudioEngineContext.Provider value={engine}>
       <SetupActionsContext.Provider value={setupActions}>
       <div
-        className={`flex flex-col overflow-hidden ${phoneHome || phoneEditor ? 'h-dvh' : 'h-screen'}`}
+        // dvh, not vh: a phone in landscape gets this layout, and iOS's 100vh there is
+        // taller than the visible screen, which scrolls the page and throws taps off.
+        className="flex h-dvh flex-col overflow-hidden"
         style={{
           ...(theme?.vars as CSSProperties | undefined),
           backgroundColor: 'var(--band-bg, var(--color-page))',
@@ -315,8 +342,15 @@ export default function App() {
             when it's open. Otherwise the wrapper isn't there to the layout. */}
         <div className={phoneHome ? 'relative flex min-h-0 flex-1 flex-col' : 'contents'}>
         {phoneHome
-          ? <PhoneHeader bandMenu={phoneMenu('band')} onSongs={openSongs} />
-          : !phoneEditor && <BandHeader editorFocus={editorFocus} isDesktop={isDesktop} />}
+          ? (
+            <PhoneHeader
+              bandMenu={phoneMenu('band')}
+              onSongs={tabletPortrait ? undefined : openSongs}
+              // With no song open the list fills the page, with its own title.
+              setlist={tabletPortrait && hasPlayer ? <SetlistBar setlistMenu={phoneMenu('setlist')} onSongs={() => showPanel('songs')} /> : undefined}
+            />
+          )
+          : !phoneEditor && !phoneBandEditor && <BandHeader editorFocus={editorFocus} isDesktop={isDesktop} />}
         {/* First-run tour and control labels, in the band's colors. */}
         <OnboardingLayer editorOpen={editorFocus || showEditBandModal} />
         <SetupLayer
@@ -352,25 +386,39 @@ export default function App() {
         {/* Admin toolbar: setlist, song and band menus, each with what you
             may do there (and its links). Phones get the same from their
             own menus. */}
-        {!editorFocus && !!currentBand && isDesktop && <AdminRibbon {...adminProps} />}
+        {!editorFocus && !!currentBand && isDesktop && !phoneHome && <AdminRibbon {...adminProps} />}
 
         {/* Song loader (headless — runs effects only) */}
         <SongList />
 
         {phoneHome ? (
           <>
-            <PhoneHome
-              setlistMenu={phoneMenu('setlist')}
-              onAddSong={adminProps.onAddSong}
-              onEditSetlist={adminProps.onEditSetlist}
-              onAddSetlist={adminProps.onAddSetlist}
-              onManageSetlists={adminProps.onViewAllSetlists}
-              onInvite={() => setShowMembersModal(true)}
-            />
+            {tabletPortrait ? (
+              <TabletHome
+                setlistMenu={phoneMenu('setlist')}
+                onAddSong={adminProps.onAddSong}
+                onEditSetlist={adminProps.onEditSetlist}
+                onAddSetlist={adminProps.onAddSetlist}
+                onManageSetlists={adminProps.onViewAllSetlists}
+                onInvite={() => setShowMembersModal(true)}
+              />
+            ) : (
+              <PhoneHome
+                setlistMenu={phoneMenu('setlist')}
+                onAddSong={adminProps.onAddSong}
+                onEditSetlist={adminProps.onEditSetlist}
+                onAddSetlist={adminProps.onAddSetlist}
+                onManageSetlists={adminProps.onViewAllSetlists}
+                onInvite={() => setShowMembersModal(true)}
+              />
+            )}
             {songsOpen && (
               <PhonePanelContext.Provider value="songs">
                 <PhoneSongs
-                  reading={reading}
+                  // On a tablet it slides in from the side, and stays until a
+                  // song is chosen (with none open, the list is on the page too).
+                  from={tabletPortrait ? 'left' : 'bottom'}
+                  reading={tabletPortrait ? hasPlayer : reading}
                   onClose={() => hidePanel('songs')}
                   setlistMenu={phoneMenu('setlist')}
                   onAddSong={adminProps.onAddSong}
@@ -380,7 +428,8 @@ export default function App() {
                 />
               </PhonePanelContext.Provider>
             )}
-            {mixerOpen && (
+            {tabletPortrait && <TabletMixerTray open={mixerOpen} onClose={() => hidePanel('mixer')} />}
+            {mixerOpen && !tabletPortrait && (
               <PhonePanelContext.Provider value="mixer">
                 <PhoneMixer onClose={() => hidePanel('mixer')} />
               </PhonePanelContext.Provider>
@@ -389,6 +438,10 @@ export default function App() {
           </>
         ) : phoneEditor ? (
           markerEditorOpen ? <MarkerEditorModal /> : lyricsEditorOpen ? <LyricsEditorModal /> : <ChordsEditorModal />
+        ) : phoneBandEditor && currentBand ? (
+          <Suspense fallback={null}>
+            <EditBandModal band={currentBand} onClose={() => setShowEditBandModal(false)} onDeleteBand={() => setShowDeleteBandModal(true)} />
+          </Suspense>
         ) : (
         <>
         {/* Transport controls */}
@@ -442,7 +495,7 @@ export default function App() {
             </Suspense>
           ) : showEditBandModal && currentBand ? (
             <Suspense fallback={null}>
-              <EditBandModal band={currentBand} onClose={() => setShowEditBandModal(false)} />
+              <EditBandModal band={currentBand} onClose={() => setShowEditBandModal(false)} onDeleteBand={() => setShowDeleteBandModal(true)} />
             </Suspense>
           ) : !selectedSong ? (
             <NoSongState onInvite={() => setShowMembersModal(true)} onEditSetlist={adminProps.onEditSetlist} />
@@ -457,8 +510,9 @@ export default function App() {
           <PhoneDock
             songMenu={phoneMenu('song')}
             speedOpen={speedOpen}
-            onSpeed={() => togglePanel('speed')}
-            onMixer={() => { hidePanel('speed'); showPanel('mixer'); }}
+            onSpeed={() => { if (tabletPortrait) hidePanel('mixer'); togglePanel('speed'); }}
+            onMixer={tabletPortrait ? toggleTabletMixer : () => { hidePanel('speed'); showPanel('mixer'); }}
+            mixerShown={tabletPortrait ? mixerOpen : undefined}
             onSongs={openSongs}
           />
         )}
@@ -510,7 +564,7 @@ export default function App() {
               setShowSetlistModal(true);
             }}
             onShare={currentBand && canInvite
-              ? (s) => copyGuestLink(currentBand.id, s.slug ?? s.id)
+              ? (s) => copyItemGuestLink(currentBand.id, 'setlist', s.id)
               : undefined}
           />
         </Suspense>
@@ -521,7 +575,7 @@ export default function App() {
         </Suspense>
       )}
       {selectedSong?.videos && selectedSong.videos.length > 0 && (
-        <YouTubeMiniPlayerStack
+        <SongVideo
           videos={selectedSong.videos}
           admin={canEditContent}
           bandId={currentBand?.id}

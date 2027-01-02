@@ -2,17 +2,21 @@ import { useState } from 'react';
 import { useSongStore } from '../store/songStore';
 
 /**
- * Whether a song is on its way in (the first or the next), and whether one
- * has arrived since this mounted: it animates in only when it replaces the
- * placeholder here, not when the player mounts with a song already loaded.
+ * Whether the first song is on its way in, whether another is replacing the
+ * one on screen (`switching`: the old one stays shown, inert, until it's
+ * ready), and whether one has arrived since this mounted: it animates in
+ * only when it replaces what was here, not when the player mounts with a
+ * song already loaded.
  */
-export function useSongArrival(): { songLoading: boolean; arrived: boolean } {
-  const songLoading = useSongStore((s) => s.loading || (!s.selectedSong && !s.manifest));
+export function useSongArrival(): { songLoading: boolean; switching: boolean; arrived: boolean } {
+  const songLoading = useSongStore((s) => !s.selectedSong && (s.loading || !s.manifest));
+  const switching = useSongStore((s) => s.loading && !!s.selectedSong);
+  const busy = songLoading || switching;
   const [arrived, setArrived] = useState(false);
-  const [wasLoading, setWasLoading] = useState(songLoading);
-  if (wasLoading !== songLoading) {
-    setWasLoading(songLoading);
-    if (!songLoading) setArrived(true);
+  const [wasBusy, setWasBusy] = useState(busy);
+  if (wasBusy !== busy) {
+    setWasBusy(busy);
+    if (!busy) setArrived(true);
   }
-  return { songLoading, arrived };
+  return { songLoading, switching, arrived };
 }

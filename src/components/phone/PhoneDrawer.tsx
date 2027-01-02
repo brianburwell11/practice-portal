@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Entry, Menu } from '../../admin/AdminRibbon';
 import { useBandTheme } from '../../hooks/useBandTheme';
 import { useOnboardingStore } from '../../onboarding/onboardingStore';
 import { useBandStore } from '../../store/bandStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { DEFAULT_PAGE_BG } from '../../utils/bandTheme';
-import { guestUntil } from '../../utils/guestLink';
+import { guestPlays, guestUntil } from '../../utils/guestLink';
 import { Drawer } from './Drawer';
 import { ChevronDownIcon, HelpCircleIcon, NotesIcon } from './icons';
 import { MenuRows } from './MenuSheet';
@@ -15,7 +15,13 @@ import { SheetDivider, SHEET_ROW } from './Sheet';
  * The phone's main menu on a band's page: the band (and your others), what you
  * can manage in it, songs kept offline, help and your account.
  */
-export function PhoneDrawer({ bandMenu, onHomeScreen, onClose }: { bandMenu?: Menu; onHomeScreen: () => void; onClose: () => void }) {
+export function PhoneDrawer({ bandMenu, onHomeScreen, onClose, help }: {
+  bandMenu?: Menu;
+  onHomeScreen: () => void;
+  onClose: () => void;
+  /** In place of Help's labels over the player, on the band's other pages. */
+  help?: ReactNode;
+}) {
   const bandId = useBandStore((s) => s.currentBand?.id);
   const toggleLabels = useOnboardingStore((s) => s.toggleLabels);
   return (
@@ -24,7 +30,7 @@ export function PhoneDrawer({ bandMenu, onHomeScreen, onClose }: { bandMenu?: Me
       onHomeScreen={onHomeScreen}
       onClose={onClose}
       top={(close) => <BandRows bandMenu={bandMenu} close={close} />}
-      help={(close) => (
+      help={(close) => help ?? (
         <button type="button" onClick={() => { close(); toggleLabels(); }} data-tour="phone-help" className={SHEET_ROW}>
           <HelpCircleIcon />
           Help
@@ -109,12 +115,13 @@ function GuestNote() {
   const bandId = useBandStore((s) => s.currentBand?.id);
   const user = useSessionStore((s) => s.user);
   const guest = useSessionStore((s) => s.guestIn)(bandId);
+  const guests = useSessionStore((s) => s.guestsIn)(bandId);
   const leaveGuest = useSessionStore((s) => s.leaveGuest);
   const until = guestUntil(guest);
   if (!guest || user) return null;
   return (
     <div className="px-3 pb-2 text-sm text-gray-400">
-      A link from {guest.band.name} lets this device play its songs{until ? ` until ${until}` : ''}.
+      A link from {guest.band.name} lets this device play {guestPlays(guests)}{until ? ` until ${until}` : ''}.
       <button type="button" onClick={() => void leaveGuest()} className="mt-1 flex min-h-11 items-center text-gray-200 underline underline-offset-2">Leave on this device</button>
     </div>
   );

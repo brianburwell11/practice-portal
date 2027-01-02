@@ -10,7 +10,8 @@ export function DialogHost() {
     <>
       <OutOfRoomDialog />
       {pending && (
-        <Modal onClose={() => settleConfirm(false)} title={pending.title} zClassName="z-[70]">
+        // Over the full screen views (z-90), so a question asked from one shows.
+        <Modal onClose={() => settleConfirm(false)} title={pending.title} zClassName="z-[92]">
           {pending.message && <p className="text-sm text-gray-300">{pending.message}</p>}
           <div className="flex justify-end gap-3">
             <button
@@ -56,7 +57,8 @@ function ToastStack({ toasts, onDismiss, className }: { toasts: Toast[]; onDismi
   return (
     <div
       aria-live="polite"
-      className={`fixed left-1/2 -translate-x-1/2 z-[80] flex flex-col items-center gap-2 w-[calc(100%-2rem)] pointer-events-none ${className}`}
+      // Over the full screen views (z-90) and the dialogs, under the help labels.
+      className={`fixed left-1/2 -translate-x-1/2 z-[93] flex flex-col items-center gap-2 w-[calc(100%-2rem)] pointer-events-none ${className}`}
     >
       {toasts.map((t) => (
         <div

@@ -8,7 +8,7 @@ import { useSetlistStore } from '../../store/setlistStore';
 import { useSongStore } from '../../store/songStore';
 import { collectionLabel } from '../../utils/collections';
 import { formatTime } from '../../utils/formatTime';
-import { copyGuestLink } from '../../utils/guestLink';
+import { copyItemGuestLink } from '../../utils/guestLink';
 import { formatTotal, KeyBadge, LockedBadge, setlistRows, useRowTotals, type Row } from '../song-select/SetlistHome';
 import { useSongLoader } from '../song-select/SongList';
 import { LinkIcon } from '../ui/LinkIcon';
@@ -35,11 +35,12 @@ export function PhoneSongList({ setlistMenu, onAddSong, onEditSetlist, onAddSetl
   /** In the songs sheet: shows the setlists or this one's menu in its place, not in a sheet on top. */
   onView?: (view: 'pick' | 'options') => void;
 }) {
-  const { filteredSongs, handleSelect } = useSongLoader();
+  const { filteredSongs, handleSelect, warm } = useSongLoader();
   const bandId = useBandStore((s) => s.currentBand?.id);
   const manifest = useSongStore((s) => s.manifest);
   const loading = useSongStore((s) => s.loading);
-  const selectedId = useSongStore((s) => s.selectedSong?.id);
+  // A tapped song is marked at once, while it loads.
+  const selectedId = useSongStore((s) => (s.loading && s.pendingSong ? s.pendingSong.id : s.selectedSong?.id));
   const error = useSongStore((s) => s.error);
   const failedSong = useSongStore((s) => s.failedSong);
   const activeSetlist = useSetlistStore((s) => s.activeSetlist);
@@ -97,7 +98,7 @@ export function PhoneSongList({ setlistMenu, onAddSong, onEditSetlist, onAddSetl
             </p>
           </div>
           {activeSetlist && bandId && canShare && (
-            <button type="button" onClick={() => void copyGuestLink(bandId, activeSetlist.slug ?? activeSetlist.id)} aria-label="Copy guest link" className={`${ROUND} active:bg-gray-800`}>
+            <button type="button" onClick={() => void copyItemGuestLink(bandId, 'setlist', activeSetlist.id)} aria-label="Copy guest link" className={`${ROUND} active:bg-gray-800`}>
               <LinkIcon className="h-[22px] w-[22px]" />
             </button>
           )}
@@ -146,6 +147,7 @@ export function PhoneSongList({ setlistMenu, onAddSong, onEditSetlist, onAddSetl
           const { song, idx } = row;
           // A setlist can hold a song twice: the one at the open place is playing.
           const active = song.id === selectedId && (!activeSetlist || idx === activeIndex);
+          const opening = active && loading;
           const seconds = meta[song.id]?.durationSeconds;
           return (
             <li key={`s-${i}`}>
@@ -154,6 +156,8 @@ export function PhoneSongList({ setlistMenu, onAddSong, onEditSetlist, onAddSetl
                 ref={active ? activeRef : undefined}
                 aria-current={active || undefined}
                 disabled={song.locked || loading}
+                // Its config starts downloading as the finger lands, before the tap does.
+                onPointerDown={() => warm(song)}
                 onClick={() => {
                   onPicked?.();
                   if (active) return;
@@ -165,7 +169,9 @@ export function PhoneSongList({ setlistMenu, onAddSong, onEditSetlist, onAddSetl
                 }`}
                 style={active ? { backgroundColor: 'var(--band-raised)' } : undefined}
               >
-                {active ? (
+                {opening ? (
+                  <Spinner />
+                ) : active ? (
                   <SpeakerIcon label="Open now" />
                 ) : (
                   <span className="w-[18px] shrink-0 text-right text-sm text-gray-400 tabular-nums">{idx + 1}</span>
@@ -200,5 +206,17 @@ export function PhoneSongList({ setlistMenu, onAddSong, onEditSetlist, onAddSetl
         />
       )}
     </div>
+  );
+}
+
+/** The tapped song's row while it opens. */
+function Spinner() {
+  return (
+    <span role="img" aria-label="Opening" className="flex w-[18px] shrink-0 justify-end">
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] motion-safe:animate-spin" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-gray-600" />
+        <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="text-gray-50" />
+      </svg>
+    </span>
   );
 }

@@ -1,0 +1,342 @@
+diff --git a/src/engraving/dom/stafftype.ts b/src/engraving/dom/stafftype.ts
+index 8c62868..3b4c4a9 100644
+--- a/src/engraving/dom/stafftype.ts
++++ b/src/engraving/dom/stafftype.ts
+@@ -13,6 +13,7 @@ import { TConv } from '../types/typesconv'
+ import { Color } from '../../framework/draw/types/color'
+ import { Font, FontType } from '../../framework/draw/types/font'
+ import { FontMetrics } from '../../framework/draw/fontmetrics'
++import { fontsDatabase } from '../infrastructure/engravingcontext'
+ import type { PointF, RectF } from '../../framework/draw/types/geometry'
+ import { Spatium } from '../types/dimension'
+ import { Fraction } from '../types/fraction'
+@@ -643,8 +644,25 @@ export class StaffType {
+         this.setFretPresetIdx(idx)
+     }
+ 
++    /**
++     * Not in MuseScore (lazy font loading): runs fn, which measures a tablature font, without recording
++     * a font not loaded yet as missing unless this is a tablature staff type, the only one that uses
++     * the metrics. Every staff type measures them (from its constructor), whatever its group.
++     */
++    private measureTabFont(fn: () => void): void {
++        if (this.m_group === StaffGroup.TAB) {
++            fn()
++        } else {
++            fontsDatabase().withoutRecordingMissing(fn)
++        }
++    }
++
+     /** checks whether the internally computed metrics are is still valid and re-computes them, if not */
+     private setDurationMetrics(): void {
++        this.measureTabFont(() => this.doSetDurationMetrics())
++    }
++
++    private doSetDurationMetrics(): void {
+         if (!StaffType.s_durationFonts.length) {
+             return
+         }
+@@ -669,6 +687,10 @@ export class StaffType {
+     }
+ 
+     private setFretMetrics(): void {
++        this.measureTabFont(() => this.doSetFretMetrics())
++    }
++
++    private doSetFretMetrics(): void {
+         if (!StaffType.s_fretFonts.length) {
+             return
+         }
+@@ -973,8 +995,24 @@ export class StaffType {
+         return null
+     }
+ 
++    /**
++     * Not in MuseScore (lazy font loading): the presets are built again when next asked for, so a
++     * tablature font loaded since is measured.
++     */
++    static resetPresets(): void {
++        StaffType.s_presets = null
++    }
++
+     static presets(): StaffType[] {
+         if (!StaffType.s_presets) {
++            // the tablature presets are measured whatever the score uses (lazy font loading: see measureTabFont)
++            fontsDatabase().withoutRecordingMissing(() => StaffType.buildPresets())
++        }
++        return StaffType.s_presets!
++    }
++
++    private static buildPresets(): void {
++        {
+             const P = StaffGroup.PERCUSSION
+             const S = StaffGroup.STANDARD
+             const M = TablatureMinimStyle
+@@ -1012,7 +1050,6 @@ export class StaffType {
+                 StaffType.makeTab('tab10StrSimple', 'Tab. 10-str. simple', 10, 0, 1.5, true, true, true, false, 'MuseScore Tab Modern', 15, 0, false, true, 'MuseScore Tab Sans', 9, 0, R.NEVER, false, M.NONE, true, false, true, false, false, false, true, false),
+             ]
+         }
+-        return StaffType.s_presets
+     }
+ 
+     static preset(idx: StaffTypes): StaffType {
+diff --git a/src/engraving/engravingmodule.ts b/src/engraving/engravingmodule.ts
+index ee77dd7..47c5483 100644
+--- a/src/engraving/engravingmodule.ts
++++ b/src/engraving/engravingmodule.ts
+@@ -75,13 +75,92 @@ const MUSIC_FONTS: { name: string; family: string; path: string; metadata: strin
+ ]
+ 
+ let s_fontsInitialized = false
++let s_loader: FontFileLoader | null = null
++/** loading or loaded font files, by path */
++const s_fontLoads = new Map<string, Promise<void>>()
+ 
+ export function fontsInitialized(): boolean { return s_fontsInitialized }
+ 
+-export async function initEngravingFonts(load: FontFileLoader): Promise<void> {
++const toBytes = (d: ArrayBuffer | Uint8Array): Uint8Array => d instanceof Uint8Array ? d : new Uint8Array(d)
++
++/**
++ * Every font family and SMuFL font name that can be loaded (not in MuseScore: lazy font loading).
++ * A score names its fonts by these, e.g. in its style.
++ */
++export function engravingFontNames(): string[] {
++    const names = new Set<string>()
++    TEXT_FONTS.forEach(f => names.add(f.family))
++    MUSIC_FONTS.forEach(f => { names.add(f.name); names.add(f.family) })
++    return [...names]
++}
++
++function loadFontOnce(path: string, add: () => Promise<void>): Promise<void> {
++    let p = s_fontLoads.get(path)
++    if (!p) {
++        p = add()
++        s_fontLoads.set(path, p)
++        // a failed file (offline, say) is fetched again next time
++        p.catch(() => s_fontLoads.delete(path))
++    }
++    return p
++}
++
++/**
++ * Loads the fonts of these families or SMuFL names (case ignored) that are not loaded yet
++ * (not in MuseScore: lazy font loading). Unknown names are ignored. Needs initEngravingFonts first.
++ */
++export function ensureEngravingFonts(names: Iterable<string>): Promise<void> {
++    const load = s_loader
++    if (!load) {
++        return Promise.reject(new Error('initEngravingFonts must be called first'))
++    }
++    const wanted = new Set([...names].map(n => n.toLowerCase()))
++    const fdb = fontsDatabase()
++    const jobs: Promise<void>[] = []
++    for (const f of TEXT_FONTS) {
++        if (wanted.has(f.family.toLowerCase())) {
++            jobs.push(loadFontOnce(f.path, async () => fdb.addFont(f.family, await load(f.path), { bold: f.bold, italic: f.italic })))
++        }
++    }
++    for (const f of MUSIC_FONTS) {
++        if (wanted.has(f.name.toLowerCase()) || wanted.has(f.family.toLowerCase())) {
++            jobs.push(loadFontOnce(f.path, async () => {
++                const [data, meta] = await Promise.all([load(f.path), load(f.metadata)])
++                fdb.addFont(f.family, data)
++                engravingFonts().addInternalFont(f.name, f.family, JSON.parse(new TextDecoder().decode(toBytes(meta))) as Json)
++            }))
++        }
++    }
++    // presets measured with a tablature font that has been loaded since are measured again
++    return Promise.all(jobs).then(() => { if (jobs.length > 0) StaffType.resetPresets() })
++}
++
++/**
++ * The fonts (families or SMuFL names) asked for since the last call that were not loaded yet, so
++ * whatever used them fell back (not in MuseScore). After loading them (ensureEngravingFonts), a
++ * score read and laid out again looks the same as with every font loaded.
++ */
++export function takeMissingEngravingFonts(): string[] {
++    return [...new Set([...fontsDatabase().takeMissingFamilies(), ...engravingFonts().takeMissingFonts()])]
++}
++
++export interface InitEngravingFontsOptions {
++    /**
++     * Loads only the fonts of these families or SMuFL names now (not in MuseScore); the others are
++     * loaded with ensureEngravingFonts, and asking for one first is recorded (takeMissingEngravingFonts).
++     * Default: every font.
++     */
++    fonts?: readonly string[]
++}
++
++export async function initEngravingFonts(load: FontFileLoader, options: InitEngravingFontsOptions = {}): Promise<void> {
+     const fdb = fontsDatabase()
+     const decoder = new TextDecoder()
+-    const toBytes = (d: ArrayBuffer | Uint8Array): Uint8Array => d instanceof Uint8Array ? d : new Uint8Array(d)
++    s_loader = load
++    if (options.fonts) {
++        TEXT_FONTS.forEach(f => fdb.markLoadable(f.family))
++        MUSIC_FONTS.forEach(f => { fdb.markLoadable(f.family); engravingFonts().markLoadable(f.name) })
++    }
+ 
+     const [tabConfig, fbConfig, harmonyToDiagram] = await Promise.all([
+         load('fonts_tablature.xml'),
+@@ -91,12 +170,7 @@ export async function initEngravingFonts(load: FontFileLoader): Promise<void> {
+         ...CHORD_LIST_FILES.map(async (f) => registerChordListFile(f, toBytes(await load('chords/' + f)))),
+         ...LEGACY_STYLE_FILES.map(async ([v, f]) => DefaultStyle.registerLegacyStyle(v, decoder.decode(toBytes(await load('styles/' + f))))),
+         ...RESOURCE_STYLE_FILES.map(async (f) => s_resourceStyles.set(f, decoder.decode(toBytes(await load('styles/' + f))))),
+-        ...TEXT_FONTS.map(async (f) => fdb.addFont(f.family, await load(f.path), { bold: f.bold, italic: f.italic })),
+-        ...MUSIC_FONTS.map(async (f) => {
+-            const [data, meta] = await Promise.all([load(f.path), load(f.metadata)])
+-            fdb.addFont(f.family, data)
+-            engravingFonts().addInternalFont(f.name, f.family, JSON.parse(decoder.decode(toBytes(meta))) as Json)
+-        }),
++        ensureEngravingFonts(options.fonts ?? engravingFontNames()),
+     ])
+ 
+     // C++ StaffType::initStaffTypes() -> readTabConfigFile()
+diff --git a/src/engraving/infrastructure/engravingfont.ts b/src/engraving/infrastructure/engravingfont.ts
+index 48383e5..2869744 100644
+--- a/src/engraving/infrastructure/engravingfont.ts
++++ b/src/engraving/infrastructure/engravingfont.ts
+@@ -618,6 +618,25 @@ export class EngravingFontsProvider {
+     private m_symbolFonts: EngravingFont[] = []
+     private m_fallbackName = 'Bravura'
+     private m_fallbackFont: EngravingFont | null = null
++    /** SMuFL fonts that can be added later (lazy font loading), by lower-case name */
++    private m_loadable = new Map<string, string>()
++    /** loadable fonts asked for before they were added */
++    private m_missing = new Set<string>()
++
++    /**
++     * Declares a SMuFL font that is not added yet but can be (not in MuseScore: lazy font loading).
++     * Asking for it before then falls back as usual and is recorded (takeMissingFonts).
++     */
++    markLoadable(name: string): void {
++        this.m_loadable.set(name.toLowerCase(), name)
++    }
++
++    /** the loadable fonts asked for since the last call, while they were not added */
++    takeMissingFonts(): string[] {
++        const missing = [...this.m_missing]
++        this.m_missing.clear()
++        return missing
++    }
+ 
+     /** registers a SMuFL font: the font file has to be registered in the FontsDatabase with the same family */
+     addInternalFont(name: string, family: string, metadata: Json): void {
+@@ -628,7 +647,14 @@ export class EngravingFontsProvider {
+ 
+     private doFontByName(name: string): EngravingFont | null {
+         const lo = name.toLowerCase()
+-        return this.m_symbolFonts.find(f => f.name().toLowerCase() === lo) ?? null
++        const font = this.m_symbolFonts.find(f => f.name().toLowerCase() === lo) ?? null
++        if (!font) {
++            const loadable = this.m_loadable.get(lo)
++            if (loadable) {
++                this.m_missing.add(loadable)
++            }
++        }
++        return font
+     }
+ 
+     fontByName(name: string): EngravingFont {
+@@ -649,9 +675,19 @@ export class EngravingFontsProvider {
+ 
+     private doFallbackFont(): EngravingFont {
+         if (!this.m_fallbackFont) {
+-            this.m_fallbackFont = this.doFontByName(this.m_fallbackName) ?? this.m_symbolFonts[0] ?? null
+-            if (!this.m_fallbackFont) {
+-                throw new Error('no engraving font registered')
++            const fallback = this.doFontByName(this.m_fallbackName)
++            if (fallback) {
++                this.m_fallbackFont = fallback
++            } else {
++                // Not kept while the fallback font may still be added, so every use until then is recorded.
++                const substitute = this.m_symbolFonts[0]
++                if (!substitute) {
++                    throw new Error('no engraving font registered')
++                }
++                if (this.m_loadable.has(this.m_fallbackName.toLowerCase())) {
++                    return substitute
++                }
++                this.m_fallbackFont = substitute
+             }
+         }
+         return this.m_fallbackFont
+diff --git a/src/framework/draw/internal/fontprovider.ts b/src/framework/draw/internal/fontprovider.ts
+index 545263b..684bee7 100644
+--- a/src/framework/draw/internal/fontprovider.ts
++++ b/src/framework/draw/internal/fontprovider.ts
+@@ -158,6 +158,37 @@ export class FontsDatabase {
+     private m_aliases = new Map<string, string>()
+     private m_defaultTextFamily = 'Edwin'
+     private m_defaultSymbolFamily = 'Leland'
++    /** families that can be added later (lazy font loading), by key */
++    private m_loadable = new Map<string, string>()
++    /** loadable families asked for before they were added */
++    private m_missing = new Set<string>()
++
++    /**
++     * Declares a family that is not added yet but can be (not in MuseScore: lazy font loading).
++     * Asking for it before then falls back as usual and is recorded (takeMissingFamilies).
++     */
++    markLoadable(family: string): void {
++        this.m_loadable.set(key(family), family)
++    }
++
++    private m_ignoreMissing = 0
++
++    /** Runs fn without recording the loadable families it asks for (takeMissingFamilies) */
++    withoutRecordingMissing<T>(fn: () => T): T {
++        this.m_ignoreMissing++
++        try {
++            return fn()
++        } finally {
++            this.m_ignoreMissing--
++        }
++    }
++
++    /** the loadable families asked for (face) since the last call, while they were not added */
++    takeMissingFamilies(): string[] {
++        const missing = [...this.m_missing]
++        this.m_missing.clear()
++        return missing
++    }
+ 
+     addFont(family: string, data: ArrayBuffer | Uint8Array, opts: { bold?: boolean; italic?: boolean } = {}): void {
+         const buffer = data instanceof Uint8Array
+@@ -208,10 +239,21 @@ export class FontsDatabase {
+             if (alias) {
+                 list = this.m_faces.get(key(alias))
+             }
++            if (!list && this.m_loadable.size > 0 && this.m_ignoreMissing === 0) {
++                const loadable = this.m_loadable.get(key(alias ?? font.family()))
++                if (loadable) {
++                    this.m_missing.add(loadable)
++                }
++            }
+         }
+         if (!list) {
+             const isSymbol = font.type() === FontType.MusicSymbol
+-            list = this.m_faces.get(key(isSymbol ? this.m_defaultSymbolFamily : this.m_defaultTextFamily))
++            const fallback = isSymbol ? this.m_defaultSymbolFamily : this.m_defaultTextFamily
++            list = this.m_faces.get(key(fallback))
++            const loadable = list || this.m_ignoreMissing > 0 ? undefined : this.m_loadable.get(key(fallback))
++            if (loadable) {
++                this.m_missing.add(loadable)
++            }
+         }
+         if (!list || list.length === 0) {
+             return null
+diff --git a/src/index.ts b/src/index.ts
+index 32c54e3..821670c 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -110,7 +110,7 @@ import { MasterNotation } from './notation/internal/masternotation'
+ import { NotationSwitchListModel, PartListModel, type NotationContext } from './notationscene/partlistmodel'
+ import { SelectType } from './engraving/dom/select'
+ 
+-export { initEngravingFonts, fontsInitialized, type FontFileLoader } from './engraving/engravingmodule'
++export { initEngravingFonts, fontsInitialized, ensureEngravingFonts, takeMissingEngravingFonts, engravingFontNames, type FontFileLoader, type InitEngravingFontsOptions } from './engraving/engravingmodule'
+ export { MscLoadError } from './engraving/rw/mscloader'
+ 
+ /**

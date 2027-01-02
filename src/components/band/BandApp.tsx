@@ -7,6 +7,7 @@ import { useSetlistStore } from '../../store/setlistStore';
 import { useLyricsStore } from '../../store/lyricsStore';
 import { useChordsStore } from '../../store/chordsStore';
 import { useNotesStore } from '../../store/notesStore';
+import { useSnippetsStore } from '../../store/snippetsStore';
 import { useMarkerEditorStore } from '../../store/markerEditorStore';
 import { useLyricsEditorStore } from '../../store/lyricsEditorStore';
 import { useChordsEditorStore } from '../../store/chordsEditorStore';
@@ -14,18 +15,20 @@ import { stopSharedEngine } from '../../hooks/useAudioEngine';
 import { bandConfigSchema, bandsManifestSchema } from '../../config/schema';
 import { dataUrl } from '../../utils/url';
 import { prefetchBand, prefetchedOr, rememberBandRoute } from '../../data/prefetch';
-import { useSessionStore } from '../../store/sessionStore';
+import { useSessionStore, type GuestAccess } from '../../store/sessionStore';
 import { AccountMenu } from '../account/AccountMenu';
 import { RequestAccess } from '../account/RequestAccess';
 import { NotFound } from '../NotFound';
 import { PageLoader } from '../ui/Loading';
 import { noteBandsVerified } from '../../offline/offline';
+import { PhoneMenuCorner } from '../phone/HomeMenu';
 import { bandPageTitle } from '../../utils/pageTitle';
 
 /**
  * A band's guest link is the band's own address plus `?guest=<token>`. Open it
  * (the server sets the `pp_guest` cookie), then reload without the token, so
  * every document is fetched again as a guest and the address bar is clean.
+ * A song or setlist link lands on its song or setlist.
  * Resolves to why the link didn't open, and whether trying again later
  * will help (too many opens in a short while).
  */
@@ -42,6 +45,14 @@ async function openGuestLink(token: string): Promise<{ message: string; retry: b
   if (!res?.ok) return { message: data?.error ?? 'This guest link isn’t valid', retry: false };
   const params = new URLSearchParams(window.location.search);
   params.delete('guest');
+  const target = data.target as GuestAccess['target'];
+  if (target && data.scope === 'song') {
+    params.delete('setlist');
+    params.set('song', target.slug ?? target.id);
+  } else if (target && data.scope === 'setlist') {
+    params.delete('song');
+    params.set('setlist', target.slug ?? target.id);
+  }
   const qs = params.toString();
   // The token decides the band, so a link made before a route rename still lands right.
   window.location.replace(`/${data.band.slug}${qs ? `?${qs}` : ''}${window.location.hash}`);
@@ -64,6 +75,7 @@ function resetBandState() {
   useLyricsStore.getState().clear();
   useChordsStore.getState().clear();
   useNotesStore.getState().clear();
+  useSnippetsStore.getState().clear();
   useMarkerEditorStore.getState().close();
   useLyricsEditorStore.getState().close();
   useChordsEditorStore.getState().close();
@@ -104,24 +116,40 @@ export function BandApp() {
     prefetchedOr('registry.json', () => fetch(dataUrl('registry.json')))
       .then(async (r) => {
         const manifest = bandsManifestSchema.parse(await r.json());
-        // The offline cache checks in, and drops bands no longer listed.
-        noteBandsVerified(r, manifest.bands.map((b) => b.id));
         setBandsManifest(manifest);
+        // The offline cache checks in, and drops bands no longer listed. Bands
+        // reached through a song or setlist link aren't in the registry, so
+        // they come from the session.
+        void useSessionStore.getState().load().then(() => noteBandsVerified(r, [
+          ...manifest.bands.map((b) => b.id),
+          ...useSessionStore.getState().guest.map((g) => g.band.id),
+        ]));
       })
       .catch((err) => setError(String(err)));
   }, [bandsManifest, setBandsManifest, guestPending]);
 
+  // A band only a song or setlist link opens isn't in the registry (so it
+  // stays off the home screen): find it among this device's guest links.
+  const sessionLoaded = useSessionStore((s) => s.loaded);
+  const registryId = bandsManifest?.bands.find((b) => b.route === bandSlug)?.id;
+  const guestBandId = useSessionStore((s) => s.guest.find((g) => g.band.slug === bandSlug)?.band.id);
+  useEffect(() => {
+    if (bandsManifest && !registryId) void useSessionStore.getState().load();
+  }, [bandsManifest, registryId]);
+  // Settled: the registry has it, or the session (with its guest links) is in.
+  const bandId = registryId ?? guestBandId ?? (bandsManifest && sessionLoaded ? null : undefined);
+
   // Resolve the slim index entry, then fetch the full band.json.
   useEffect(() => {
-    if (!bandsManifest || !bandSlug) return;
-    const indexEntry = bandsManifest.bands.find((b) => b.route === bandSlug);
-    if (!indexEntry) {
+    if (!bandsManifest || !bandSlug || bandId === undefined) return;
+    if (bandId === null) {
       // A Members-only band is missing from the registry for anyone who
       // isn't a member, so "not found" might mean "not for you".
       setCurrentBand(null);
       setError(`Band not found: ${bandSlug}`);
       return;
     }
+    const indexEntry = { id: bandId };
 
     // A different band than last time: drop the old band's song, setlist
     // and editors, and wait for this band before showing the page.
@@ -155,7 +183,7 @@ export function BandApp() {
     return () => {
       cancelled = true;
     };
-  }, [bandsManifest, bandSlug, setCurrentBand]);
+  }, [bandsManifest, bandSlug, bandId, setCurrentBand]);
 
   const currentBand = useBandStore((s) => s.currentBand);
 
@@ -228,7 +256,8 @@ function BandUnavailable({ slug, error, guestError, guestRetry }: { slug: string
       fallback={<NotFound />}
       frame={(node) => (
         <div className="theme-default min-h-screen bg-page text-gray-100 flex items-center justify-center p-6">
-          <div className="absolute top-4 right-4"><AccountMenu /></div>
+          <div className="absolute top-4 right-4 max-md:hidden"><AccountMenu /></div>
+          <PhoneMenuCorner />
           <div className="max-w-sm text-center space-y-4">
             {guestError && <p className="text-sm text-amber-300">{guestError}</p>}
             {node}

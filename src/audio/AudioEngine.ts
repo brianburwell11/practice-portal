@@ -5,6 +5,7 @@ import { SoundTouchFallbackNode } from './SoundTouchFallbackNode';
 import { BackgroundAudio } from './BackgroundAudio';
 import { PEAKS_PER_SECOND, computeStemEnvelope, maxOf, mixEnvelopes } from './mixPeaks';
 import { stemUrl } from './mediaUrls';
+import { takeInflightStem } from './stemPrefetch';
 
 /** Common interface for both AudioWorklet and ScriptProcessorNode pitch correction paths */
 interface PitchCorrectorNode {
@@ -27,7 +28,32 @@ interface GroupState {
   soloed: boolean;
 }
 
+/** Samples each master analyser holds: about 43 ms at 48 kHz, longer than a frame */
+const MASTER_TAP_SIZE = 2048;
+/** How long the master clip warning holds the loudest peak it heard */
+const MASTER_PEAK_HOLD_MS = 3000;
+
 export type EngineStateCallback = () => void;
+
+/** Where one stem of a loading song has got to. */
+export interface StemLoadEvent {
+  stemId: string;
+  phase: 'download' | 'decode' | 'done';
+  /** How much of it has downloaded, 0 to 1 */
+  fraction: number;
+  /** Whether it plays at the start, so it's decoded before the song can play */
+  audible: boolean;
+}
+
+export interface LoadSongOptions {
+  onProgress?: (event: StemLoadEvent) => void;
+  /** On a first load, the waveform of the stems decoded so far (0 to 1), after each one */
+  onPartialPeaks?: (peaks: Float32Array) => void;
+  /** Stems from this device instead of the server, by stem id */
+  stemFiles?: Map<string, File>;
+  /** Names the song in the `[song]` timing line */
+  label?: string;
+}
 
 export class AudioEngine {
   private ctx: AudioContext;
@@ -47,6 +73,8 @@ export class AudioEngine {
   /** Fixed per song so turning stems down shrinks the waveform rather than re-normalizing it */
   private peakScale = 0;
   private _peaksVersion = 0;
+  /** A song is loading: the last one's waveform stays as it was until the new one is in. */
+  private holdingPeaks = false;
   private onStateChange: EngineStateCallback | null = null;
   private animFrameId: number | null = null;
   private groupConfigs: StemGroupConfig[] = [];
@@ -69,6 +97,14 @@ export class AudioEngine {
   /** For spotting a stalled clock while playing: its last reading and when it changed */
   private lastCtxTime = 0;
   private lastCtxChange = 0;
+  /** One analyser per channel on the master's output, for the clip warning */
+  private masterTaps: AnalyserNode[] = [];
+  private tapBuffer = new Float32Array(MASTER_TAP_SIZE);
+  /** Loudest recent sample before master volume, held for MASTER_PEAK_HOLD_MS */
+  private masterPeak = 0;
+  private masterPeakUntil = 0;
+  /** Until then the analysers still hold audio from before the last master move */
+  private masterSettleUntil = 0;
   private onPageShown = () => {
     if (document.visibilityState === 'visible') this.checkContext();
   };
@@ -77,6 +113,7 @@ export class AudioEngine {
     this.ctx = new AudioContext();
     this.clock = new TransportClock(this.ctx, () => this.outputLatencySeconds);
     this.masterGain = this.ctx.createGain();
+    this.tapMaster();
     this.background = this.createBackground();
     // Mix bus: all stems connect here, single SoundTouch node sits between mixBus and masterGain
     this.mixBus = this.ctx.createGain();
@@ -85,6 +122,57 @@ export class AudioEngine {
     // Back from the background: make sure the audio clock came back with the page
     document.addEventListener('visibilitychange', this.onPageShown);
     window.addEventListener('pageshow', this.onPageShown);
+  }
+
+  /** Listen to the master's output, left and right apart, to catch samples over full scale. */
+  private tapMaster(): void {
+    const splitter = this.ctx.createChannelSplitter(2);
+    this.masterGain.connect(splitter);
+    this.masterTaps = [0, 1].map((ch) => {
+      const analyser = this.ctx.createAnalyser();
+      analyser.fftSize = MASTER_TAP_SIZE;
+      splitter.connect(analyser, ch);
+      return analyser;
+    });
+    this.resetMasterPeak();
+  }
+
+  /** Forget the held peak: the mix it was measured on has changed. */
+  private resetMasterPeak(): void {
+    this.masterPeak = 0;
+    this.masterPeakUntil = 0;
+  }
+
+  /**
+   * Called every frame while playing. Reads the last ~40 ms of output and
+   * holds the loudest sample for a few seconds, measured before master
+   * volume, so the clip point stays put while the master fader moves.
+   */
+  private measureMasterPeak(now: number): void {
+    const gain = this.masterGain.gain.value;
+    if (!(gain > 0) || now < this.masterSettleUntil) return;
+    let peak = 0;
+    for (const tap of this.masterTaps) {
+      tap.getFloatTimeDomainData(this.tapBuffer);
+      for (let i = 0; i < this.tapBuffer.length; i++) {
+        const v = this.tapBuffer[i] < 0 ? -this.tapBuffer[i] : this.tapBuffer[i];
+        if (v > peak) peak = v;
+      }
+    }
+    peak /= gain;
+    if (peak >= this.masterPeak || now > this.masterPeakUntil) {
+      this.masterPeak = peak;
+      this.masterPeakUntil = now + MASTER_PEAK_HOLD_MS;
+    }
+  }
+
+  /**
+   * The master volume at which the recent mix goes over full scale (0 dBFS),
+   * from what has played in the last few seconds; Infinity when nothing
+   * recent could clip. Kept while paused, cleared when the mix changes.
+   */
+  get masterClipAt(): number {
+    return this.masterPeak > 0 ? 1 / this.masterPeak : Infinity;
   }
 
   /** Speakers directly, or on iOS through an <audio> element so playback survives backgrounding */
@@ -156,6 +244,7 @@ export class AudioEngine {
     this.clock.setContext(this.ctx);
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = volume;
+    this.tapMaster();
     this.mixBus = this.ctx.createGain();
     this.background = this.createBackground();
     this.workletRegistered = false;
@@ -167,6 +256,7 @@ export class AudioEngine {
       player.stereo = stem.stereo;
       player.muted = stem.muted;
       player.soloed = stem.soloed;
+      player.monoPeak = stem.monoPeak;
       player.setTempo(this._tempoRatio);
       player.setLoop(loop);
       this.stems.set(id, player);
@@ -283,16 +373,17 @@ export class AudioEngine {
     this.workletRegistered = true;
   }
 
-  async loadSong(
-    config: SongConfig,
-    basePath: string,
-    onProgress?: (loaded: number, total: number) => void,
-    stemFiles?: Map<string, File>,
-  ): Promise<void> {
-    // Clear any active loop and stop current playback
+  async loadSong(config: SongConfig, basePath: string, opts: LoadSongOptions = {}): Promise<void> {
+    const { onProgress, onPartialPeaks, stemFiles, label } = opts;
+    const startedAt = performance.now();
+    // Clear any active loop and stop current playback. The old song's audio
+    // is freed now (phone memory), but its waveform stays drawn until this
+    // one's is ready, so switching songs doesn't blank the screen.
     this.clearLoop();
     this.stop();
-    this.disposeStemPlayers();
+    const firstLoad = this._peakData === null;
+    this.disposeStemPlayers(true);
+    this.holdingPeaks = true;
 
     // Register SoundTouch AudioWorklet processor (once)
     await this.ensureWorkletRegistered();
@@ -300,58 +391,88 @@ export class AudioEngine {
     // Create shared pitch corrector: mixBus → pitchNode → masterGain
     await this.connectPitchNode();
 
+    // Every stem downloads at once; the audible ones (needed to press play)
+    // first in line. Each audible stem is decoded as soon as it lands, off
+    // the main thread: all at once on desktop, two at a time on phones to cap
+    // peak memory. Muted stems are kept undecoded until they're turned up.
+    this.pendingStems.clear();
+    const decoded = new Map<string, { audioBuffer: AudioBuffer; envelope: Float32Array }>();
+    const timings: string[] = [];
+    const ms = (n: number) => `${Math.round(n)}ms`;
+    const decodeSlot = limiter(isMobile ? 2 : Infinity);
+
+    const publishPartialPeaks = () => {
+      if (!firstLoad || !onPartialPeaks) return;
+      const peaks = mixEnvelopes(
+        config.stems.flatMap((c) => {
+          const d = decoded.get(c.id);
+          return d ? [{ env: d.envelope, offsetSec: c.offsetSec ?? 0, gain: c.defaultVolume }] : [];
+        }),
+        config.durationSeconds,
+      );
+      const max = maxOf(peaks);
+      if (max > 0) for (let i = 0; i < peaks.length; i++) peaks[i] = Math.min(1, (peaks[i] / max) * 0.95);
+      onPartialPeaks(peaks);
+    };
+
+    const loadAll = Promise.all(config.stems.map(async (stemConfig) => {
+      const audible = stemConfig.defaultVolume !== 0;
+      const emit = (phase: StemLoadEvent['phase'], fraction: number) =>
+        onProgress?.({ stemId: stemConfig.id, phase, fraction, audible });
+      const fetchStart = performance.now();
+      emit('download', 0);
+      const localFile = stemFiles?.get(stemConfig.id);
+      const arrayBuffer = localFile
+        ? await localFile.arrayBuffer()
+        : await downloadStem(
+          stemUrl(basePath, stemConfig.file, config.mediaVersions),
+          audible ? 'high' : 'low',
+          (f) => emit('download', f),
+        );
+      const downloadMs = performance.now() - fetchStart;
+      if (!audible) {
+        this.pendingStems.set(stemConfig.id, { config: stemConfig, arrayBuffer });
+        timings.push(`${stemConfig.id} ${ms(downloadMs)} (muted)`);
+        emit('done', 1);
+        return;
+      }
+      emit('decode', 1);
+      const release = await decodeSlot();
+      const decodeStart = performance.now();
+      try {
+        const audioBuffer = await this.decodeAudio(arrayBuffer);
+        decoded.set(stemConfig.id, { audioBuffer, envelope: computeStemEnvelope(audioBuffer) });
+      } finally {
+        release();
+      }
+      timings.push(`${stemConfig.id} ${ms(downloadMs)} + decode ${ms(performance.now() - decodeStart)}`);
+      emit('done', 1);
+      publishPartialPeaks();
+    }));
+    try {
+      await loadAll;
+    } catch (err) {
+      // Nothing playable: the old song's waveform goes too.
+      this.holdingPeaks = false;
+      this.disposeStemPlayers();
+      this._songConfig = null;
+      this.notify();
+      throw err;
+    }
+
+    // The new song takes over only now, so the old one's waveform held until here.
+    this.holdingPeaks = false;
     this._songConfig = config;
     this.clock.duration = config.durationSeconds;
     this.background.setMetadata(config.title, config.artist);
 
-    // Fetch all stems, but only decode audible ones (lazy decode for muted stems)
-    const total = config.stems.length;
-    let loaded = 0;
-    this.pendingStems.clear();
-
-    const fetched = await Promise.all(
-      config.stems.map(async (stemConfig: StemConfig) => {
-        let arrayBuffer: ArrayBuffer;
-        const localFile = stemFiles?.get(stemConfig.id);
-        if (localFile) {
-          arrayBuffer = await localFile.arrayBuffer();
-        } else {
-          const response = await fetch(stemUrl(basePath, stemConfig.file, config.mediaVersions));
-          arrayBuffer = await response.arrayBuffer();
-        }
-        loaded++;
-        onProgress?.(loaded, total);
-        return { config: stemConfig, arrayBuffer };
-      }),
-    );
-
-    // Decode audible stems now, defer muted ones. Decodes run off the main
-    // thread, so they overlap: all at once on desktop, two at a time on phones
-    // to cap peak memory. Each envelope is computed as its decode lands.
-    const audible = fetched.filter(({ config: c, arrayBuffer }) => {
-      if (c.defaultVolume !== 0) return true;
-      this.pendingStems.set(c.id, { config: c, arrayBuffer });
-      return false;
-    });
-    const decoded: { audioBuffer: AudioBuffer; envelope: Float32Array }[] = new Array(audible.length);
-    let next = 0;
-    const decodeWorker = async () => {
-      while (next < audible.length) {
-        const i = next++;
-        const audioBuffer = await this.decodeAudio(audible[i].arrayBuffer);
-        decoded[i] = { audioBuffer, envelope: computeStemEnvelope(audioBuffer) };
-      }
-    };
-    const decodeConcurrency = isMobile ? 2 : audible.length;
-    await Promise.all(Array.from({ length: Math.min(decodeConcurrency, audible.length) }, decodeWorker));
-
     // Build players in config order
-    for (let i = 0; i < audible.length; i++) {
-      const stemConfig = audible[i].config;
-      const { audioBuffer, envelope } = decoded[i];
+    for (const stemConfig of config.stems) {
+      const d = decoded.get(stemConfig.id);
+      if (!d) continue;
       const player = new StemPlayer(
         this.ctx,
-        audioBuffer,
+        d.audioBuffer,
         this.mixBus,
         stemConfig.defaultVolume,
         stemConfig.defaultPan,
@@ -360,8 +481,9 @@ export class AudioEngine {
       if (stemConfig.stereo) {
         player.stereo = true;
       }
+      player.monoPeak = maxOf(d.envelope);
       this.stems.set(stemConfig.id, player);
-      this.stemEnvelopes.set(stemConfig.id, envelope);
+      this.stemEnvelopes.set(stemConfig.id, d.envelope);
     }
 
     // Initialize group state
@@ -376,8 +498,10 @@ export class AudioEngine {
     }
 
     this.peakScale = 0;
+    this.resetMasterPeak();
     this.refreshPeaks();
     this.notify();
+    console.info(`[song] ${label ?? config.title} stems ready in ${ms(performance.now() - startedAt)}: ${timings.join(', ')}`);
   }
 
   play(): Promise<void> {
@@ -496,12 +620,20 @@ export class AudioEngine {
     return this.stems.get(id);
   }
 
+  /** The group a stem belongs to, if any. */
+  getStemGroupId(id: string): string | undefined {
+    return this.stemToGroup.get(id);
+  }
+
   getAllStems(): Map<string, StemPlayer> {
     return this.stems;
   }
 
   setMasterVolume(v: number): void {
     this.masterGain.gain.value = v;
+    // The taps' last ~40 ms were played at the old volume: dividing them by
+    // the new one would misjudge the peak, so skip them.
+    this.masterSettleUntil = performance.now() + (MASTER_TAP_SIZE / this.ctx.sampleRate) * 1000 + 20;
     this.notify();
   }
 
@@ -538,6 +670,7 @@ export class AudioEngine {
     const stem = this.stems.get(id);
     if (stem) {
       stem.pan = v;
+      this.resetMasterPeak();
       this.notify();
     }
   }
@@ -569,6 +702,7 @@ export class AudioEngine {
     const stem = this.stems.get(id);
     if (stem) {
       stem.stereo = stereo;
+      this.resetMasterPeak();
       this.notify();
     }
   }
@@ -628,11 +762,13 @@ export class AudioEngine {
         groupMuted: gs?.muted ?? false,
       });
     }
+    this.resetMasterPeak();
     this.refreshPeaks();
   }
 
   /** Rebuild the waveform from each stem's current gain and offset. Master volume is left out. */
   private refreshPeaks(): void {
+    if (this.holdingPeaks) return;
     const mix = (unity: boolean) =>
       mixEnvelopes(
         Array.from(this.stems, ([id, stem]) => ({
@@ -672,8 +808,10 @@ export class AudioEngine {
     if (pending.config.stereo) {
       player.stereo = true;
     }
+    const envelope = computeStemEnvelope(audioBuffer);
+    player.monoPeak = maxOf(envelope);
     this.stems.set(id, player);
-    this.stemEnvelopes.set(id, computeStemEnvelope(audioBuffer));
+    this.stemEnvelopes.set(id, envelope);
     player.setLoop(this.loopRegion());
 
     // If currently playing, start the new stem at the current position
@@ -744,15 +882,18 @@ export class AudioEngine {
     this.pitchNode = node;
   }
 
-  private disposeStemPlayers(): void {
+  /** `keepPeaks` leaves the waveform drawn, for a song about to replace this one. */
+  private disposeStemPlayers(keepPeaks = false): void {
     for (const stem of this.stems.values()) {
       stem.disconnect();
     }
     this.stems.clear();
     this.pendingStems.clear();
     this.stemEnvelopes.clear();
-    this._peakData = null;
-    this._peaksVersion++;
+    if (!keepPeaks) {
+      this._peakData = null;
+      this._peaksVersion++;
+    }
     if (this.pitchNode) {
       this.mixBus.disconnect();
       this.pitchNode.disconnect();
@@ -779,6 +920,7 @@ export class AudioEngine {
         this.stop();
         return;
       }
+      this.measureMasterPeak(now);
       this.notify();
       this.animFrameId = requestAnimationFrame(tick);
     };
@@ -871,4 +1013,63 @@ async function resumed(ctx: AudioContext, ms = 1500): Promise<boolean> {
   await Promise.race([ctx.resume().catch(() => {}), timeout]);
   clearTimeout(timer);
   return ctx.state === 'running';
+}
+
+/** At most `n` holders at once: await the returned function for a slot, call what it gives to free it. */
+function limiter(n: number): () => Promise<() => void> {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  const release = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else active--;
+  };
+  return () => {
+    if (active < n) {
+      active++;
+      return Promise.resolve(release);
+    }
+    return new Promise((resolve) => waiting.push(() => resolve(release)));
+  };
+}
+
+/**
+ * Download a stem, reporting how much has arrived (0 to 1) as it streams in.
+ * One already on its way (`stemPrefetch`) is picked up instead.
+ */
+async function downloadStem(url: string, priority: RequestPriority, onFraction: (f: number) => void): Promise<ArrayBuffer> {
+  const inflight = takeInflightStem(url);
+  if (inflight) {
+    const buffer = await inflight.catch(() => null);
+    if (buffer) {
+      onFraction(1);
+      return buffer;
+    }
+  }
+  const res = await fetch(url, { priority });
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  const total = Number(res.headers.get('Content-Length')) || 0;
+  if (!res.body || !total) {
+    const buffer = await res.arrayBuffer();
+    onFraction(1);
+    return buffer;
+  }
+  const reader = res.body.getReader();
+  let bytes = new Uint8Array(total);
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (received + value.length > bytes.length) {
+      // Longer than it said (served compressed): make room.
+      const bigger = new Uint8Array(Math.max(bytes.length * 2, received + value.length));
+      bigger.set(bytes.subarray(0, received));
+      bytes = bigger;
+    }
+    bytes.set(value, received);
+    received += value.length;
+    onFraction(Math.min(1, received / total));
+  }
+  onFraction(1);
+  return received === bytes.length ? bytes.buffer : bytes.slice(0, received).buffer;
 }

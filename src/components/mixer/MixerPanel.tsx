@@ -7,8 +7,8 @@ import { DesktopChannelStrip, StripHeader } from './DesktopChannelStrip';
 import { DesktopGroupStrip } from './DesktopGroupStrip';
 import { DesktopMasterStrip } from './DesktopMasterStrip';
 import { usePanelShortcut } from '../../hooks/usePanelShortcut';
+import { useIsTabletPortrait } from '../../hooks/useMediaQuery';
 import { MINIMIZED_RIBBON_HEIGHT } from '../MinimizedRibbon';
-import { MixerSkeleton } from './MixerSkeleton';
 import { MixerTemplateMenu } from './MixerTemplateMenu';
 import { LinkedMuteSolo } from './LinkedMuteSolo';
 import { useMixerActions } from './useMixerActions';
@@ -16,8 +16,10 @@ import { MixerBar } from './MixerBar';
 import { resolveMixerOrder } from '../../audio/mixerOrder';
 import { groupKey, stemKey, useFaderSelectionStore } from '../../store/faderSelectionStore';
 
-/** The desktop mixer: Logic-style vertical strips. Phones have `PhoneMixer`. */
-export function MixerPanel() {
+/** The desktop mixer: Logic-style vertical strips. Phones have `PhoneMixer`.
+ *  `inTray`: in the tray a tablet held upright opens over its player, where
+ *  it's open whenever the tray is (no minimizing, no slim bar). */
+export function MixerPanel({ inTray = false }: { inTray?: boolean } = {}) {
   // Saving the mix as the song's defaults rewrites its stems.
   const canSaveMix = useCan('song.audio.write');
   const selectedSong = useSongStore((s) => s.selectedSong);
@@ -56,21 +58,22 @@ export function MixerPanel() {
     return () => window.removeEventListener('keydown', onKey);
   }, [hasSelection, clearSelection]);
 
-  const minimized = usePanelMinimizeStore((s) =>
+  // A tablet held upright opens it in a tray from the player's mixer button, so it has no minimize.
+  const tabletPortrait = useIsTabletPortrait();
+  const minimizedInStore = usePanelMinimizeStore((s) =>
     s.items.some((x) => x.kind === 'panel' && x.id === 'mixer'),
   );
+  const minimized = minimizedInStore && !inTray;
   const minimizePanel = usePanelMinimizeStore((s) => s.minimizePanel);
   // `x` shows or hides the mixer (minimizes it to the ribbon).
   usePanelShortcut('x', 'mixer');
   // The minimized ribbon is fixed over the page's bottom edge (desktop only).
-  const ribbonVisible = usePanelMinimizeStore((s) => s.items.length > 0);
+  const ribbonVisible = usePanelMinimizeStore((s) => s.items.length > 0) && !tabletPortrait && !inTray;
   // The slim bar watches this to know when the full strips are on screen.
   const panelRef = useRef<HTMLDivElement>(null);
 
   // `NoSongState` (App.tsx) has the screen until a song loads.
   if (!selectedSong) return null;
-  // Switching songs: the next song's shape, not the last song's strips.
-  if (songLoading) return minimized ? null : <MixerSkeleton />;
 
   const strips = mixerItems.map((item) => {
     if (item.kind !== 'group') return <DesktopChannelStrip key={item.id} stemConfig={item.stem} />;
@@ -85,10 +88,12 @@ export function MixerPanel() {
     {/* Desktop: pinned to the bottom left, clear of the minimized ribbon. */}
     <div
       ref={panelRef}
+      // While the next song loads, this song's strips rest, dimmed and inert, until it replaces them.
+      inert={songLoading}
       // Desktop: grows to fill leftover height (so it sits at the bottom)
       // but never shrinks below its content, so a tall score pushes it down
       // the page's scroll instead of squeezing it away.
-      className={`editor-slot mixer-surfaces flex-[1_0_auto] p-4 flex-col justify-end ${minimized ? 'hidden' : 'flex'}`}
+      className={`${inTray ? 'pt-1' : 'editor-slot flex-[1_0_auto]'} mixer-surfaces p-4 flex-col justify-end transition-opacity duration-200 ${songLoading ? 'opacity-50' : ''} ${minimized ? 'hidden' : 'flex'}`}
       style={ribbonVisible ? { paddingBottom: `calc(1rem + ${MINIMIZED_RIBBON_HEIGHT}px)` } : undefined}
     >
       {/* Global mute/solo + save defaults. On desktop, indented past the
@@ -169,7 +174,7 @@ export function MixerPanel() {
             </button>
           )}
           {canSaveMix && <MixerTemplateMenu />}
-        <button
+        {!tabletPortrait && <button
           onClick={() => minimizePanel('mixer')}
           className="inline-flex items-center justify-center gap-1 text-xs px-2 py-1 tab:min-h-11 tab:min-w-11 ml-auto rounded font-medium text-gray-500 hover:text-gray-300 transition-colors"
           title="Minimize mixer"
@@ -180,7 +185,7 @@ export function MixerPanel() {
           <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             <line x1="5" y1="19" x2="19" y2="19" />
           </svg>
-        </button>
+        </button>}
       </div>
 
       {/* Groups and ungrouped stems, in user-configured display order. Desktop:
@@ -197,7 +202,7 @@ export function MixerPanel() {
         </div>
       </div>
     </div>
-    {!minimized && <MixerBar items={mixerItems} stems={selectedSong.stems} panelRef={panelRef} />}
+    {!minimized && !inTray && <MixerBar items={mixerItems} stems={selectedSong.stems} panelRef={panelRef} />}
     </>
   );
 }

@@ -99,8 +99,16 @@ export function NotesLayer({ overlay = false, floating = false }: { overlay?: bo
   // and the Owner edit anyone's (useNotePermissions).
   const { canAdd, canEdit } = useNotePermissions();
   const canExport = useCan('song.content.write');
-  const position = useTransportStore((s) => s.position);
   const notes = useNotesStore((s) => s.notes);
+  // The ids of the notes near the playhead, joined: re-renders when one comes
+  // or goes, not on every frame of playback.
+  const nearIds = useTransportStore((s) => {
+    let ids = '';
+    for (const n of notes) {
+      if (s.position >= n.time - NOTE_LEAD_SECONDS && s.position <= n.time + NOTE_TAIL_SECONDS) ids += `${n.id} `;
+    }
+    return ids;
+  });
   const dirty = useNotesStore((s) => s.dirty);
   const loaded = useNotesStore((s) => s.loaded);
   const actions: NoteActions = {
@@ -114,12 +122,11 @@ export function NotesLayer({ overlay = false, floating = false }: { overlay?: bo
   // so the writer has time to type). Earliest first, so the earliest
   // sticky lands on the left.
   const visible: VisibleEntry[] = useMemo(() => {
-    const inWindow = (n: Note) =>
-      position >= n.time - NOTE_LEAD_SECONDS && position <= n.time + NOTE_TAIL_SECONDS;
+    const near = new Set(nearIds.split(' '));
     return notes
-      .filter((n) => dirty.has(n.id) || inWindow(n))
+      .filter((n) => dirty.has(n.id) || near.has(n.id))
       .map((n) => ({ note: n, isDirty: dirty.has(n.id), editable: canEdit(n) }));
-  }, [notes, dirty, position, canEdit]);
+  }, [notes, dirty, nearIds, canEdit]);
 
   // Track the waveform's left edge so the first sticky lines up with the
   // focused-lyric reading point (waveform.left + FOCUS_LEFT_NUDGE_PX).
@@ -255,7 +262,8 @@ export function NotesLayer({ overlay = false, floating = false }: { overlay?: bo
       {/* Desktop only: Export and minimize. */}
       <div className="hidden md:flex items-center gap-2 md:ml-auto md:self-center">
         {canExport && <ExportButton onClick={handleExport} disabled={notes.length === 0} />}
-        <MinimizeButton onClick={() => minimizePanel('notes')} />
+        {/* A tablet held upright has no ribbon to bring them back from. */}
+        <span className="contents tab-up:hidden"><MinimizeButton onClick={() => minimizePanel('notes')} /></span>
       </div>
     </div>
   );

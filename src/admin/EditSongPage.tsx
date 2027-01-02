@@ -27,7 +27,10 @@ import { MixerOrderEditor, shouldShowMixerOrderEditor } from './components/Mixer
 import { confirmDiscard, toast } from '../store/dialogStore';
 import { fetchDoc, saveDoc } from '../utils/docRevs';
 import { reportLimit } from '../utils/planLimit';
+import { CloseButton, PageBar } from '../components/phone/PageBar';
 import { onlineOrSay } from '../offline/connectivity';
+import { ACTION_BAR, BUTTON, GripHandle, PRIMARY_BUTTON, ROW_FIELD, RemoveButton } from './components/rowControls';
+import { usePointerReorder } from './components/usePointerReorder';
 
 const groupColors = [
   '#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6',
@@ -58,10 +61,6 @@ export default function EditSongPage() {
   // during handleSave via /api/r2/presign + PUT; cleared on success.
   const [newSheetMusicFile, setNewSheetMusicFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Drag-to-reorder state
-  const [dragIdx, setDragIdx] = useState<number | null>(null);
-  const [dropIdx, setDropIdx] = useState<number | null>(null);
 
   // Group creation state
   const [groupLabel, setGroupLabel] = useState('');
@@ -106,18 +105,9 @@ export default function EditSongPage() {
     setAddingVideo(false);
   }, [newVideoUrl]);
 
-  // Nav link drag-to-reorder state
-  const [linkDragIdx, setLinkDragIdx] = useState<number | null>(null);
-  const [linkDropIdx, setLinkDropIdx] = useState<number | null>(null);
-  const onLinkDragStart = (idx: number) => setLinkDragIdx(idx);
-  const onLinkDragOver = (e: React.DragEvent, idx: number) => { e.preventDefault(); setLinkDropIdx(idx); };
-  const onLinkDragEnd = () => {
-    if (linkDragIdx !== null && linkDropIdx !== null && linkDragIdx !== linkDropIdx) {
-      dispatch({ type: 'MOVE_NAV_LINK', from: linkDragIdx, to: linkDropIdx });
-    }
-    setLinkDragIdx(null);
-    setLinkDropIdx(null);
-  };
+  // Reordering the stems and the nav links by their grips.
+  const stemReorder = usePointerReorder(state.config?.stems.length ?? 0, (from, to) => dispatch({ type: 'MOVE_STEM', from, to }));
+  const linkReorder = usePointerReorder(state.config?.navLinks?.length ?? 0, (from, to) => dispatch({ type: 'MOVE_NAV_LINK', from, to }));
 
   const ensureProtocol = (url: string) =>
     url && !/^https?:\/\//i.test(url) ? `http://${url}` : url;
@@ -159,19 +149,6 @@ export default function EditSongPage() {
     navigate(`/${bandSlug}`);
   }, [state, newSheetMusicFile, navigate, bandSlug]);
 
-  // Stem reorder handlers
-  const onStemDragStart = (idx: number) => setDragIdx(idx);
-  const onStemDragOver = (e: React.DragEvent, idx: number) => {
-    e.preventDefault();
-    setDropIdx(idx);
-  };
-  const onStemDragEnd = () => {
-    if (dragIdx !== null && dropIdx !== null && dragIdx !== dropIdx) {
-      dispatch({ type: 'MOVE_STEM', from: dragIdx, to: dropIdx });
-    }
-    setDragIdx(null);
-    setDropIdx(null);
-  };
 
   // Add stem via file input
   const handleAddStemFile = useCallback(
@@ -525,32 +502,45 @@ export default function EditSongPage() {
     return <PageLoader caption="Loading the song" />;
   }
 
+  const openAlign = async () => {
+    if ((isDirty(state) || newSheetMusicFile) && !(await confirmDiscard())) return;
+    navigate(`/${bandSlug}/admin/align/${config.id}`);
+  };
+
   return (
-    <div className="min-h-screen bg-page text-gray-100">
+    <div className="touch-fields min-h-screen bg-page text-gray-100">
+      <PageBar
+        center
+        lead={<CloseButton label="Back to the band" onClick={handleBack} />}
+        title="Edit song"
+        subtitle={config.title}
+        trail={<button type="button" onClick={openAlign} className="h-11 shrink-0 rounded-full bg-gray-800 px-4 text-[15px] font-semibold active:bg-gray-700">Align</button>}
+      />
       {/* Header */}
-      <header className="px-4 py-3 border-b border-gray-700 flex items-center gap-4">
-        <button onClick={handleBack} className="text-sm text-gray-400 hover:text-gray-200">
+      <header className="px-4 py-3 border-b border-gray-700 flex items-center gap-4 max-md:hidden">
+        <button onClick={handleBack} className="text-sm text-gray-400 hover:text-gray-200 tab:min-h-11 tab:px-2">
           &larr; Back to app
         </button>
         <h1 className="text-lg font-semibold">Edit song</h1>
-        <span className="text-sm text-gray-500 font-mono">{config.id}</span>
+        <span className="min-w-0 truncate text-sm text-gray-500 font-mono">{config.id}</span>
         <button
-          onClick={async () => {
-            if ((isDirty(state) || newSheetMusicFile) && !(await confirmDiscard())) return;
-            navigate(`/${bandSlug}/admin/align/${config.id}`);
-          }}
-          className="ml-auto text-sm px-3 py-1 bg-gray-800 border border-gray-700 hover:bg-gray-700 rounded text-gray-200"
+          onClick={openAlign}
+          className="ml-auto shrink-0 text-sm px-3 py-1 bg-gray-800 border border-gray-700 hover:bg-gray-700 rounded text-gray-200 tab:min-h-11 tab:px-4"
         >
           Align stems
         </button>
       </header>
 
-      <main className="max-w-2xl mx-auto px-4 py-6 space-y-8">
+      {/* One column on phones and desktops, in the order below. A tablet has
+          two: the song's details, links and video on the left, its stems on
+          the right. The column wrappers dissolve (`contents`) outside a
+          tablet, and `order` keeps the single column's sequence. */}
+      <main className="max-w-2xl mx-auto px-4 py-6 max-md:pt-3 flex flex-col gap-8 tab:max-w-6xl tab:grid tab:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] tab:items-start tab:gap-x-10">
         {/* Metadata */}
-        <section className="space-y-4">
+        <section className="@container space-y-4 tab:col-start-1 tab:row-start-1">
           <h2 className="text-xl font-semibold">Metadata</h2>
           <div className="grid grid-cols-2 gap-4">
-            <label className="space-y-1">
+            <label className="space-y-1 col-span-2 @md:col-span-1">
               <span className="text-sm text-gray-400">Title</span>
               <input
                 type="text"
@@ -559,7 +549,7 @@ export default function EditSongPage() {
                 className="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-gray-100 focus:outline-none focus:border-blue-500"
               />
             </label>
-            <label className="space-y-1">
+            <label className="space-y-1 col-span-2 @md:col-span-1">
               <span className="text-sm text-gray-400">Artist</span>
               <input
                 type="text"
@@ -577,7 +567,7 @@ export default function EditSongPage() {
             </label>
             <div className="space-y-1">
               <span className="text-sm text-gray-400">Duration</span>
-              <p className="px-3 py-2 text-gray-400">{Math.floor(config.durationSeconds / 60)}:{Math.floor(config.durationSeconds % 60).toString().padStart(2, '0')}</p>
+              <p className="px-3 py-2 text-gray-400 tabular-nums">{Math.floor(config.durationSeconds / 60)}:{Math.floor(config.durationSeconds % 60).toString().padStart(2, '0')}</p>
             </div>
           </div>
 
@@ -598,7 +588,7 @@ export default function EditSongPage() {
               </span>
             </span>
             <div className={`flex items-center gap-0 w-full bg-gray-800 border rounded focus-within:border-blue-500 ${slugCollides ? 'border-red-500' : 'border-gray-600'}`}>
-              <span className="pl-3 py-2 text-gray-500 font-mono text-sm select-none whitespace-nowrap">
+              <span className="pl-3 py-2 text-gray-500 font-mono text-sm select-none whitespace-nowrap max-w-[50%] truncate">
                 /{bandSlug}?song=
               </span>
               <input
@@ -623,20 +613,20 @@ export default function EditSongPage() {
             disabled={state.saving}
           />
           {(config.sheetMusicUrl || newSheetMusicFile) && (
-            <label className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer pointer-coarse:min-h-11 pointer-coarse:text-sm">
               <input
                 type="checkbox"
                 checked={!!config.repeatAfterDcDs}
                 onChange={(e) => dispatch({ type: 'SET_REPEAT_AFTER_DC_DS', value: e.target.checked })}
                 disabled={state.saving}
-                className="accent-blue-500"
+                className="accent-blue-500 pointer-coarse:size-5"
               />
               <span>Repeat internal sections after D.C. / D.S.</span>
             </label>
           )}
 
           {state.original && config.id !== state.original.id && (
-            <div className="bg-yellow-900/30 border border-yellow-700 rounded p-3 text-sm text-yellow-300">
+            <div className="bg-yellow-900/30 border border-yellow-700 rounded p-3 text-sm text-yellow-300 break-words">
               Song ID will change: <code className="font-mono">{state.original.id}</code> &rarr; <code className="font-mono">{config.id}</code>
               <br />
               This will move all files and update all references.
@@ -644,6 +634,9 @@ export default function EditSongPage() {
           )}
         </section>
 
+
+        {/* The stems, their groups and the mixer order: the right column on a tablet. */}
+        <div className="flex flex-col gap-8 tab:col-start-2 tab:row-start-1 tab:row-end-5">
         {/* Stems */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
@@ -655,18 +648,11 @@ export default function EditSongPage() {
             {config.stems.map((stem, i) => (
               <div
                 key={stem.id + i}
-                draggable
-                onDragStart={() => onStemDragStart(i)}
-                onDragOver={(e) => onStemDragOver(e, i)}
-                onDragEnd={onStemDragEnd}
-                className={`bg-gray-800 rounded-lg p-3 space-y-2 transition-opacity ${
-                  dragIdx === i ? 'opacity-40' : ''
-                } ${dropIdx === i && dragIdx !== null ? 'ring-1 ring-blue-500' : ''}`}
+                {...stemReorder.rowProps(i)}
+                className={`@container bg-gray-800 rounded-lg py-2 pl-1 pr-2 space-y-1 transition-opacity ${stemReorder.rowState(i)}`}
               >
-                <div className="flex items-center gap-3">
-                  <span className="text-gray-600 cursor-grab active:cursor-grabbing select-none" title="Drag to reorder">
-                    &#x2630;
-                  </span>
+                <div className="flex items-center gap-2">
+                  <GripHandle label={`Move ${stem.label}`} {...stemReorder.handleProps(i)} />
                   {newStemFiles.has(stem.id) ? (
                     // New stem — match the wizard's circular color + stereo
                     // toggle style so the pair reads as one group.
@@ -675,7 +661,7 @@ export default function EditSongPage() {
                         value={stem.color}
                         onChange={(color) => dispatch({ type: 'UPDATE_STEM', index: i, updates: { color } })}
                       >
-                        <div className="w-6 h-6 rounded-full border-2 border-gray-600" style={{ backgroundColor: stem.color }} />
+                        <div className="w-6 h-6 rounded-full border-2 border-gray-600 pointer-coarse:size-7" style={{ backgroundColor: stem.color }} />
                       </StemColorPicker>
                       {(newStemFiles.get(stem.id)?.channels ?? 0) >= 2 && (
                         <button
@@ -685,7 +671,7 @@ export default function EditSongPage() {
                           aria-label={stem.stereo ? 'Stereo. Click for mono.' : 'Mono. Click for stereo.'}
                         >
                           <div
-                            className="w-6 h-6 rounded-full border-2 border-gray-600"
+                            className="w-6 h-6 rounded-full border-2 border-gray-600 pointer-coarse:size-7"
                             style={{
                               backgroundColor: stem.stereo ? stem.color : 'transparent',
                               borderColor: stem.stereo ? stem.color : undefined,
@@ -705,21 +691,19 @@ export default function EditSongPage() {
                   <input
                     type="text"
                     value={stem.label}
+                    aria-label="Stem name"
                     onChange={(e) => dispatch({ type: 'UPDATE_STEM', index: i, updates: { label: e.target.value } })}
                     onBlur={() => finalizeStemIdFromLabel(i, stem)}
-                    className="flex-1 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-sm focus:outline-none focus:border-blue-500"
+                    className={`${ROW_FIELD} flex-1`}
                   />
-                  <span className="text-xs text-gray-500 truncate max-w-48">{stem.file}</span>
-                  <button
-                    onClick={() => dispatch({ type: 'REMOVE_STEM', index: i })}
-                    className="text-gray-500 hover:text-red-400 text-sm px-1"
-                  >
-                    &times;
-                  </button>
+                  {/* The file, here when the row is wide enough */}
+                  <span className="hidden text-xs text-gray-500 truncate max-w-48 @lg:inline">{stem.file}</span>
+                  <RemoveButton label={`Remove ${stem.label}`} onClick={() => dispatch({ type: 'REMOVE_STEM', index: i })} />
                 </div>
 
-                <div className="flex items-center text-xs text-gray-400 pl-8">
-                  <span className="text-gray-600 ml-auto font-mono">{stem.id}</span>
+                <div className="flex items-center gap-3 text-xs pl-8 pointer-coarse:pl-11">
+                  <span className="min-w-0 truncate text-gray-500 @lg:hidden">{stem.file}</span>
+                  <span className="text-gray-600 ml-auto shrink-0 font-mono">{stem.id}</span>
                 </div>
               </div>
             ))}
@@ -729,7 +713,7 @@ export default function EditSongPage() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded text-sm"
+              className={`${BUTTON} px-3`}
             >
               + Add stem
             </button>
@@ -743,7 +727,7 @@ export default function EditSongPage() {
           </div>
           {newStemFiles.size > 0 && (
             <label
-              className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer w-fit"
+              className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer w-fit pointer-coarse:min-h-11 pointer-coarse:text-sm"
               title="Matches how this song's stems were first uploaded. Leave it off when the new stem was exported from the same session as the others, so it keeps its place in the mix."
             >
               <input
@@ -751,7 +735,7 @@ export default function EditSongPage() {
                 checked={config.normalizeStems ?? true}
                 onChange={(e) => dispatch({ type: 'SET_NORMALIZE_STEMS', value: e.target.checked })}
                 disabled={state.saving}
-                className="accent-blue-500"
+                className="accent-blue-500 pointer-coarse:size-5"
               />
               <span>Normalize new stem loudness on upload</span>
             </label>
@@ -766,17 +750,16 @@ export default function EditSongPage() {
           </div>
 
           {(config.groups ?? []).map((group, i) => (
-            <div key={i} className="flex items-center gap-3 bg-gray-800 rounded-lg p-3">
-              <div className="w-4 h-4 rounded" style={{ backgroundColor: group.color }} />
-              <span className="font-medium">{group.label}</span>
-              <span className="text-sm text-gray-400">{group.stemIds.length} stems</span>
-              <span className="text-xs text-gray-500 ml-auto">{group.stemIds.join(', ')}</span>
-              <button
-                onClick={() => dispatch({ type: 'REMOVE_GROUP', index: i })}
-                className="text-gray-500 hover:text-red-400 text-sm px-1"
-              >
-                &times;
-              </button>
+            <div key={i} className="@container bg-gray-800 rounded-lg py-2 pl-3 pr-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <div className="w-4 h-4 rounded" style={{ backgroundColor: group.color }} />
+                <span className="font-medium">{group.label}</span>
+                <span className="text-sm text-gray-400">{group.stemIds.length} stems</span>
+                <span className="order-last basis-full pl-7 text-xs text-gray-500 @md:order-none @md:basis-auto @md:ml-auto @md:pl-0">{group.stemIds.join(', ')}</span>
+                <span className="ml-auto @md:ml-0">
+                  <RemoveButton label={`Remove the ${group.label} group`} onClick={() => dispatch({ type: 'REMOVE_GROUP', index: i })} />
+                </span>
+              </div>
             </div>
           ))}
 
@@ -784,19 +767,20 @@ export default function EditSongPage() {
             <div className="bg-gray-800 rounded-lg p-4 space-y-3">
               <div className="flex items-center gap-3">
                 <StemColorPicker value={groupColor} onChange={setGroupColor}>
-                  <div className="w-8 h-8 rounded border border-gray-600" style={{ backgroundColor: groupColor }} />
+                  <div className="w-8 h-8 rounded border border-gray-600 pointer-coarse:size-10" style={{ backgroundColor: groupColor }} />
                 </StemColorPicker>
                 <input
                   type="text"
                   value={groupLabel}
                   onChange={(e) => setGroupLabel(e.target.value)}
                   placeholder="Group name (e.g., Drums)"
-                  className="flex-1 bg-gray-700 border border-gray-600 rounded px-3 py-1.5 text-sm focus:outline-none focus:border-blue-500"
+                  aria-label="Group name"
+                  className={`${ROW_FIELD} flex-1 px-3`}
                 />
                 <button
                   disabled={!canAddGroup}
                   onClick={handleAddGroup}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm text-accent-ink"
+                  className={`${PRIMARY_BUTTON} px-3`}
                 >
                   Add
                 </button>
@@ -806,7 +790,8 @@ export default function EditSongPage() {
                   <button
                     key={stem.id}
                     onClick={() => toggleStem(stem.id)}
-                    className={`px-3 py-1 rounded text-sm border transition-colors ${
+                    aria-pressed={selectedStemIds.has(stem.id)}
+                    className={`px-3 py-1 rounded text-sm border transition-colors pointer-coarse:py-2 ${
                       selectedStemIds.has(stem.id)
                         ? 'border-blue-500 bg-blue-500/20 text-blue-300'
                         : 'border-gray-600 text-gray-400 hover:border-gray-500'
@@ -833,9 +818,10 @@ export default function EditSongPage() {
             />
           </section>
         )}
+        </div>
 
         {/* Nav Links */}
-        <section className="space-y-4 border-t border-gray-700 pt-6">
+        <section className="@container space-y-4 border-t border-gray-700 pt-6 tab:col-start-1 tab:row-start-2">
           <div>
             <h2 className="text-xl font-semibold">Nav links</h2>
             <p className="text-sm text-gray-400">Links shown in the production navigation bar. Opens in a new tab.</p>
@@ -844,59 +830,52 @@ export default function EditSongPage() {
           {(config.navLinks ?? []).map((link, i) => (
             <div
               key={i}
-              draggable
-              onDragStart={() => onLinkDragStart(i)}
-              onDragOver={(e) => onLinkDragOver(e, i)}
-              onDragEnd={onLinkDragEnd}
-              className={`flex items-center gap-3 bg-gray-800 rounded-lg p-3 transition-opacity ${
-                linkDragIdx === i ? 'opacity-40' : ''
-              } ${linkDropIdx === i && linkDragIdx !== null ? 'ring-1 ring-blue-500' : ''}`}
+              {...linkReorder.rowProps(i)}
+              className={`flex items-center gap-2 bg-gray-800 rounded-lg py-2 pl-1 pr-2 transition-opacity ${linkReorder.rowState(i)}`}
             >
-              <span className="text-gray-600 cursor-grab active:cursor-grabbing select-none" title="Drag to reorder">
-                &#x2630;
-              </span>
-              <input
-                type="text"
-                value={link.title}
-                maxLength={40}
-                onChange={(e) => dispatch({ type: 'UPDATE_NAV_LINK', index: i, link: { ...link, title: e.target.value } })}
-                className="flex-1 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-sm focus:outline-none focus:border-blue-500"
-                placeholder="Title"
-                aria-label="Link title"
-              />
-              <input
-                type="url"
-                value={link.url}
-                onChange={(e) => dispatch({ type: 'UPDATE_NAV_LINK', index: i, link: { ...link, url: e.target.value } })}
-                onBlur={(e) => { const fixed = ensureProtocol(e.target.value.trim()); if (fixed !== link.url) dispatch({ type: 'UPDATE_NAV_LINK', index: i, link: { ...link, url: fixed } }); }}
-                className="flex-[2] bg-gray-700 border border-gray-600 rounded px-2 py-1 text-sm focus:outline-none focus:border-blue-500"
-                placeholder="https://..."
-                aria-label="Link address"
-              />
-              <button
-                onClick={() => dispatch({ type: 'REMOVE_NAV_LINK', index: i })}
-                className="text-gray-500 hover:text-red-400 text-sm px-1"
-              >
-                &times;
-              </button>
+              <GripHandle label={`Move ${link.title || 'link'}`} {...linkReorder.handleProps(i)} />
+              {/* Title over address where the row is narrow, side by side where it isn't. */}
+              <div className="flex min-w-0 flex-1 flex-col gap-2 @md:flex-row">
+                <input
+                  type="text"
+                  value={link.title}
+                  maxLength={40}
+                  onChange={(e) => dispatch({ type: 'UPDATE_NAV_LINK', index: i, link: { ...link, title: e.target.value } })}
+                  className={`${ROW_FIELD} @md:flex-1`}
+                  placeholder="Title"
+                  aria-label="Link title"
+                />
+                <input
+                  type="url"
+                  value={link.url}
+                  onChange={(e) => dispatch({ type: 'UPDATE_NAV_LINK', index: i, link: { ...link, url: e.target.value } })}
+                  onBlur={(e) => { const fixed = ensureProtocol(e.target.value.trim()); if (fixed !== link.url) dispatch({ type: 'UPDATE_NAV_LINK', index: i, link: { ...link, url: fixed } }); }}
+                  className={`${ROW_FIELD} @md:flex-[2]`}
+                  placeholder="https://..."
+                  aria-label="Link address"
+                />
+              </div>
+              <RemoveButton label={`Remove ${link.title || 'link'}`} onClick={() => dispatch({ type: 'REMOVE_NAV_LINK', index: i })} />
             </div>
           ))}
 
-          <div className="flex items-center gap-3 bg-gray-800 rounded-lg p-4">
+          <div className="flex flex-col gap-2 bg-gray-800 rounded-lg p-4 @md:flex-row @md:items-center @md:gap-3">
             <input
               type="text"
               value={newLinkTitle}
               maxLength={40}
               onChange={(e) => setNewLinkTitle(e.target.value)}
               placeholder="Link title"
-              className="flex-1 bg-gray-700 border border-gray-600 rounded px-3 py-1.5 text-sm focus:outline-none focus:border-blue-500"
+              aria-label="New link title"
+              className={`${ROW_FIELD} px-3 @md:flex-1`}
             />
             <input
               type="url"
               value={newLinkUrl}
               onChange={(e) => setNewLinkUrl(e.target.value)}
               placeholder="https://..."
-              className="flex-[2] bg-gray-700 border border-gray-600 rounded px-3 py-1.5 text-sm focus:outline-none focus:border-blue-500"
+              aria-label="New link address"
+              className={`${ROW_FIELD} px-3 @md:flex-[2]`}
             />
             <button
               disabled={!newLinkTitle.trim() || !newLinkUrl.trim()}
@@ -905,7 +884,7 @@ export default function EditSongPage() {
                 setNewLinkTitle('');
                 setNewLinkUrl('');
               }}
-              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm text-accent-ink"
+              className={`${PRIMARY_BUTTON} px-3 self-end`}
             >
               Add
             </button>
@@ -913,90 +892,95 @@ export default function EditSongPage() {
         </section>
 
         {/* Videos */}
-        <section className="space-y-4 border-t border-gray-700 pt-6">
+        <section className="@container space-y-4 border-t border-gray-700 pt-6 tab:col-start-1 tab:row-start-3">
           <div>
-            <h2 className="text-xl font-semibold">Videos</h2>
+            <h2 className="text-xl font-semibold">Video</h2>
             <p className="text-sm text-gray-400">
-              YouTube videos that play in sync with the song. Up to 4 per song.
+              A YouTube video that plays in sync with the song.
             </p>
           </div>
 
           {(config.videos ?? []).map((video, i) => (
-            <div key={video.id} className="flex items-center gap-3 bg-gray-800 rounded-lg p-3">
+            <div key={video.id} className="flex items-center gap-3 bg-gray-800 rounded-lg p-3 pr-2">
               <img
                 src={`https://img.youtube.com/vi/${video.videoId}/default.jpg`}
                 alt=""
-                className="w-20 h-[3.75rem] object-cover rounded bg-black"
+                className="w-20 h-[3.75rem] shrink-0 object-cover rounded bg-black"
               />
-              <input
-                type="text"
-                value={video.title ?? ''}
-                onChange={(e) =>
-                  dispatch({ type: 'UPDATE_VIDEO', index: i, updates: { title: e.target.value } })
-                }
-                className="flex-1 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-sm focus:outline-none focus:border-blue-500"
-                placeholder="Title"
-              />
-              <label className="flex items-center gap-1 text-xs text-gray-400">
-                Offset
+              {/* Title over offset where the row is narrow. */}
+              <div className="flex min-w-0 flex-1 flex-col gap-2 @lg:flex-row @lg:items-center @lg:gap-3">
                 <input
-                  type="number"
-                  step="0.01"
-                  value={video.offsetSeconds}
+                  type="text"
+                  value={video.title ?? ''}
                   onChange={(e) =>
-                    dispatch({
-                      type: 'UPDATE_VIDEO',
-                      index: i,
-                      updates: { offsetSeconds: Number(e.target.value) || 0 },
-                    })
+                    dispatch({ type: 'UPDATE_VIDEO', index: i, updates: { title: e.target.value } })
                   }
-                  className="w-20 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-sm focus:outline-none focus:border-blue-500"
+                  className={`${ROW_FIELD} @lg:flex-1`}
+                  placeholder="Title"
+                  aria-label="Video title"
                 />
-                <span>s</span>
-              </label>
-              <a
-                href={`https://youtu.be/${video.videoId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-gray-500 hover:text-gray-300 font-mono"
-                title="Open on YouTube"
-              >
-                {video.videoId}
-              </a>
-              <button
-                onClick={() => dispatch({ type: 'REMOVE_VIDEO', index: i })}
-                className="text-gray-500 hover:text-red-400 text-sm px-1"
-              >
-                &times;
-              </button>
+                <div className="flex items-center gap-3">
+                  <label className="flex items-center gap-1 text-xs text-gray-400">
+                    Offset
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={video.offsetSeconds}
+                      onChange={(e) =>
+                        dispatch({
+                          type: 'UPDATE_VIDEO',
+                          index: i,
+                          updates: { offsetSeconds: Number(e.target.value) || 0 },
+                        })
+                      }
+                      className={`${ROW_FIELD} w-20 tabular-nums`}
+                    />
+                    <span>s</span>
+                  </label>
+                  <a
+                    href={`https://youtu.be/${video.videoId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-w-0 truncate text-xs text-gray-500 hover:text-gray-300 font-mono"
+                    title="Open on YouTube"
+                  >
+                    {video.videoId}
+                  </a>
+                </div>
+              </div>
+              <RemoveButton label="Remove the video" onClick={() => dispatch({ type: 'REMOVE_VIDEO', index: i })} />
             </div>
           ))}
 
-          {(config.videos?.length ?? 0) < 4 ? (
+          {(config.videos?.length ?? 0) > 1 && (
+            <div className="text-xs text-amber-400">Only the first video plays. Remove the others to keep just one.</div>
+          )}
+
+          {(config.videos?.length ?? 0) === 0 && (
             <div className="flex items-center gap-3 bg-gray-800 rounded-lg p-4">
               <input
                 type="url"
                 value={newVideoUrl}
                 onChange={(e) => setNewVideoUrl(e.target.value)}
                 placeholder="https://youtube.com/watch?v=..."
-                className="flex-1 bg-gray-700 border border-gray-600 rounded px-3 py-1.5 text-sm focus:outline-none focus:border-blue-500"
+                aria-label="YouTube address"
+                className={`${ROW_FIELD} flex-1 px-3`}
                 disabled={addingVideo}
               />
               <button
                 disabled={!parseYouTubeId(newVideoUrl) || addingVideo}
                 onClick={handleAddVideo}
-                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm text-accent-ink"
+                className={`${PRIMARY_BUTTON} px-3`}
               >
                 {addingVideo ? 'Adding…' : 'Add'}
               </button>
             </div>
-          ) : (
-            <div className="text-xs text-gray-500">Maximum of 4 videos per song.</div>
           )}
         </section>
 
-        {/* Save bar */}
-        <section className="border-t border-gray-700 pt-6 space-y-3">
+        {/* Problems and progress, under both columns */}
+        {(!validation?.success || state.error || stemStates || state.uploadProgress) && (
+        <section className="space-y-3 border-t border-gray-700 pt-6 tab:col-span-2">
           {!validation?.success && validation?.error && (
             <div className="bg-red-900/30 border border-red-700 rounded p-3 text-sm text-red-300">
               {validation.error.issues.map((issue, i) => (
@@ -1032,34 +1016,36 @@ export default function EditSongPage() {
               </div>
             );
           })()}
-
-          <div className="flex items-center justify-between">
-            <span className={`text-sm ${state.saveSuccess ? 'text-green-400' : 'text-gray-500'}`}>
-              {state.saveSuccess ? 'Saved successfully' : (isDirty(state) || newSheetMusicFile) ? 'Unsaved changes' : 'No changes'}
-            </span>
-            <div className="flex items-center gap-3">
-              <button
-                onClick={async () => {
-                  if ((isDirty(state) || newSheetMusicFile) && !(await confirmDiscard())) return;
-                  navigate(`/${bandSlug}?song=${encodeURIComponent(config.slug ?? config.id)}`);
-                }}
-                disabled={state.saving}
-                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-50 rounded text-sm font-medium"
-              >
-                Open song
-              </button>
-              <button
-                disabled={!canSave}
-                onClick={handleSave}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium text-accent-ink"
-              >
-                {state.saving
-                  ? state.uploadProgress ? 'Uploading...' : 'Saving...'
-                  : 'Save'}
-              </button>
-            </div>
-          </div>
         </section>
+        )}
+
+        {/* Save bar: after the form with a mouse; at the bottom of the screen on phones and tablets. */}
+        <div className={`${ACTION_BAR} justify-between border-gray-700 md:border-t md:pt-6 tab:col-span-2`}>
+          <span className={`min-w-0 text-sm ${state.saveSuccess ? 'text-green-400' : 'text-gray-500'}`}>
+            {state.saveSuccess ? 'Saved successfully' : (isDirty(state) || newSheetMusicFile) ? 'Unsaved changes' : 'No changes'}
+          </span>
+          <div className="flex shrink-0 items-center gap-3">
+            <button
+              onClick={async () => {
+                if ((isDirty(state) || newSheetMusicFile) && !(await confirmDiscard())) return;
+                navigate(`/${bandSlug}?song=${encodeURIComponent(config.slug ?? config.id)}`);
+              }}
+              disabled={state.saving}
+              className={`${BUTTON} font-medium`}
+            >
+              Open song
+            </button>
+            <button
+              disabled={!canSave}
+              onClick={handleSave}
+              className={PRIMARY_BUTTON}
+            >
+              {state.saving
+                ? state.uploadProgress ? 'Uploading...' : 'Saving...'
+                : 'Save'}
+            </button>
+          </div>
+        </div>
       </main>
     </div>
   );

@@ -19,8 +19,11 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
     title: 'Playing',
     shortcuts: [
       { action: 'Play or pause', keys: [['Space']] },
+      { action: 'Open or close the tap tempo pad', keys: [['T']] },
+      { action: 'Tap a tempo, while its pad is open', keys: [['B'], ['←'], ['→']] },
       { action: 'Back or ahead a bar', keys: [['←'], ['→']] },
       { action: 'Previous or next section', keys: [['Shift', '←'], ['Shift', '→']] },
+      { action: 'Back or ahead a frame, while paused', keys: [[','], ['.']] },
       { action: 'Back to the start', keys: [['Home']] },
       { action: 'Follow the playhead', keys: [['`']] },
       { action: 'Add a note here', keys: [['N']] },

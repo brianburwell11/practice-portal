@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { ROLE_LABELS, useSessionStore } from '../../store/sessionStore';
 import { LegalLinks } from '../legal/LegalPage';
+import { HomeMenu } from '../phone/HomeMenu';
+import { PageBar } from '../phone/PageBar';
 import { Avatar } from './AccountMenu';
 import { DeleteAccountModal } from './DeleteAccountModal';
 
@@ -17,8 +19,9 @@ export function AccountPage() {
 
   return (
     <div className="min-h-screen bg-page text-gray-300">
-      <div className="max-w-2xl mx-auto px-6 py-12 space-y-8">
-        <header className="space-y-2">
+      <PageBar lead={<HomeMenu />} title="Account" />
+      <div className="max-w-2xl mx-auto px-6 pt-2 pb-12 md:pt-12 space-y-8">
+        <header className="space-y-2 max-md:hidden">
           <Link to="/" className="text-sm text-gray-500 hover:text-gray-300">← Practice Portal</Link>
           <h1 className="text-3xl font-bold text-gray-100">Account</h1>
         </header>
@@ -85,7 +88,7 @@ export function AccountPage() {
           </button>
         </section>
 
-        <LegalLinks />
+        <LegalLinks className="max-md:hidden" />
       </div>
       {deleting && <DeleteAccountModal onClose={() => setDeleting(false)} />}
     </div>

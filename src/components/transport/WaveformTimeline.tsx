@@ -94,7 +94,16 @@ interface WaveformTimelineProps {
 
 export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}) {
   const engine = useAudioEngine();
-  const { position, duration, loopA, loopB, loopEnabled, followPlayhead, setFollowPlayhead, peaksVersion } = useTransportStore();
+  // Not the position: that changes every frame, and re-rendering this
+  // component 60 times a second made enough garbage to get an iPad's tab
+  // killed on a long song. What follows the playhead subscribes to it below.
+  const duration = useTransportStore((s) => s.duration);
+  const loopA = useTransportStore((s) => s.loopA);
+  const loopB = useTransportStore((s) => s.loopB);
+  const loopEnabled = useTransportStore((s) => s.loopEnabled);
+  const followPlayhead = useTransportStore((s) => s.followPlayhead);
+  const setFollowPlayhead = useTransportStore((s) => s.setFollowPlayhead);
+  const peaksVersion = useTransportStore((s) => s.peaksVersion);
   const selectedSong = useSongStore((s) => s.selectedSong);
   const lyricsEditorOpen = useLyricsEditorStore((s) => s.isOpen);
   const lyricsLines = useLyricsEditorStore((s) => s.lines);
@@ -132,8 +141,8 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
 
   // What a screen reader hears for the position slider: whole seconds, so
   // playback doesn't change it many times a second, and the section.
-  const wholeSecond = Math.floor(position);
-  const sectionNow = displayTapMap?.filter((e) => e.type === 'section' && e.time <= position).at(-1)?.label;
+  const wholeSecond = useTransportStore((s) => Math.floor(s.position));
+  const sectionNow = displayTapMap?.filter((e) => e.type === 'section' && e.time <= wholeSecond).at(-1)?.label;
   const positionText = `${formatTime(wholeSecond)} of ${formatTime(duration)}${sectionNow ? `, ${sectionNow}` : ''}`;
 
   // Main canvas refs
@@ -1107,27 +1116,31 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
   // Auto-scroll during playback when zoomed. In the tapMap editor the view
   // always follows the playhead: scrolling away while paused is fine, but
   // any move of the playhead (playing, seeking, stepping) brings it back.
-  const lastFollowPosRef = useRef(position);
   useEffect(() => {
-    const moved = position !== lastFollowPosRef.current;
-    lastFollowPosRef.current = position;
-    if (!(followPlayhead || (markerEditorOpen && moved)) || !isZoomed || !duration) return;
-    const rightThreshold = viewStart + effectiveViewDuration * 0.85;
-    if (position > rightThreshold || position < viewStart) {
-      setViewStart(clampViewStart(position - effectiveViewDuration * 0.25, effectiveViewDuration));
-    }
-  }, [position, isZoomed, viewStart, effectiveViewDuration, duration, clampViewStart, followPlayhead, markerEditorOpen]);
+    const follow = (position: number, moved: boolean) => {
+      if (!(followPlayhead || (markerEditorOpen && moved)) || !isZoomed || !duration) return;
+      const rightThreshold = viewStart + effectiveViewDuration * 0.85;
+      if (position > rightThreshold || position < viewStart) {
+        setViewStart(clampViewStart(position - effectiveViewDuration * 0.25, effectiveViewDuration));
+      }
+    };
+    follow(useTransportStore.getState().position, false);
+    return useTransportStore.subscribe((st, prev) => {
+      if (st.position !== prev.position) follow(st.position, true);
+    });
+  }, [isZoomed, viewStart, effectiveViewDuration, duration, clampViewStart, followPlayhead, markerEditorOpen]);
 
   // The playhead out of view (zoomed in, and panned away or not following):
   // a Follow badge on its side brings the view back and follows again, like
   // the sheet music's.
-  const playheadSide: 'left' | 'right' | null = !isZoomed || !duration
+  const playheadSide = useTransportStore((s): 'left' | 'right' | null => (!isZoomed || !duration
     ? null
-    : position < viewStart ? 'left' : position > viewStart + effectiveViewDuration ? 'right' : null;
+    : s.position < viewStart ? 'left' : s.position > viewStart + effectiveViewDuration ? 'right' : null));
   const followAgain = useCallback(() => {
     setFollowPlayhead(true);
+    const position = useTransportStore.getState().position;
     setViewStart(clampViewStart(position - effectiveViewDuration * 0.25, effectiveViewDuration));
-  }, [setFollowPlayhead, clampViewStart, position, effectiveViewDuration]);
+  }, [setFollowPlayhead, clampViewStart, effectiveViewDuration]);
 
   // ResizeObserver for main canvas
   useEffect(() => {
@@ -1423,7 +1436,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
   );
 
   // Draw main canvas (viewport-relative)
-  useEffect(() => {
+  const drawMain = useCallback((position: number) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -1561,10 +1574,19 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
       ctx.fillStyle = colors.ink;
       ctx.fillRect(Math.round(playheadX) - 1, 0, 2, height);
     }
-  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, position, duration, selectedSong, hoveredTime, viewStart, effectiveViewDuration, secondsToPixel, drawMarkers, loopA, loopB, loopEnabled, canvasSize, loopSelectTick, markerEditorOpen, markerRange]);
+    // Some are only here so a change (a resize, new peaks) draws it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, duration, selectedSong, hoveredTime, viewStart, effectiveViewDuration, secondsToPixel, drawMarkers, loopA, loopB, loopEnabled, canvasSize, loopSelectTick, markerEditorOpen, markerRange]);
+  // Drawn again as the playhead moves, from the store, without a re-render.
+  useEffect(() => {
+    drawMain(useTransportStore.getState().position);
+    return useTransportStore.subscribe((st, prev) => {
+      if (st.position !== prev.position) drawMain(st.position);
+    });
+  }, [drawMain]);
 
   // Draw overview canvas (full song, only when zoomed)
-  useEffect(() => {
+  const drawOverview = useCallback((position: number) => {
     if (!isZoomed) return;
     const canvas = overviewCanvasRef.current;
     if (!canvas) return;
@@ -1642,7 +1664,16 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
     const phx = (position / duration) * width;
     ctx.fillStyle = colors.ink;
     ctx.fillRect(Math.round(phx) - 0.5, 0, 1.5, height);
-  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, position, duration, selectedSong, isZoomed, viewStart, effectiveViewDuration, loopA, loopB, loopEnabled, canvasSize]);
+    // Some are only here so a change (a resize, new peaks) draws it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine.peakData, engine.peaksPerSecond, peaksVersion, duration, selectedSong, isZoomed, viewStart, effectiveViewDuration, loopA, loopB, loopEnabled, canvasSize]);
+  // Drawn again as the playhead moves, from the store, without a re-render.
+  useEffect(() => {
+    drawOverview(useTransportStore.getState().position);
+    return useTransportStore.subscribe((st, prev) => {
+      if (st.position !== prev.position) drawOverview(st.position);
+    });
+  }, [drawOverview]);
 
   // Overview strip: drag the view box to slide the main waveform. Grab
   // the box anywhere and it keeps that grip; press outside it and the box
@@ -1731,7 +1762,7 @@ export function WaveformTimeline({ compact = false }: WaveformTimelineProps = {}
         ref={containerRef}
         data-waveform-timeline={compact ? undefined : true}
         // The waveform paints its own dark panel; overlays keep the stock colors.
-        className={`theme-default ${compact ? 'h-[var(--waveform-compact-height,44px)]' : 'h-[var(--waveform-height,80px)] md:h-[108px] tab:h-[140px]'} relative rounded overflow-hidden`}
+        className={`theme-default ${compact ? 'h-[var(--waveform-compact-height,44px)]' : 'h-[var(--waveform-height,80px)] md:h-[108px] tab:h-[var(--waveform-tab-height,140px)]'} relative rounded overflow-hidden`}
         // No iOS callout or text selection on the press-and-hold that starts a loop.
         style={{ cursor: cursorStyle, touchAction: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }}
       >

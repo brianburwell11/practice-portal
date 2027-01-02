@@ -75,13 +75,23 @@ function toKey(url: string): string {
 
 type BandRow = typeof schema.band.$inferSelect;
 
+/** A song or setlist guest link this device holds (docs: song-setlist-guest-links-plan). */
+export interface GuestItem {
+  /** `band.id` uuid. */
+  bandId: string;
+  scope: 'song' | 'setlist';
+  /** The song's or setlist's row id. */
+  targetId: string;
+}
+
 /**
- * Who is reading: the signed-in user, if any, and the bands this device holds
- * live guest links to (`band.id` uuids).
+ * Who is reading: the signed-in user, if any, the bands this device holds
+ * live band guest links to (`band.id` uuids), and its song and setlist links.
  */
 export interface Viewer {
   userId?: string;
   guestBandIds?: string[];
+  guestItems?: GuestItem[];
   /** A site admin reads every band, as its Owner would (support access). */
   siteAdmin?: boolean;
 }
@@ -90,26 +100,67 @@ export interface Viewer {
 const UNCHECKED = Symbol('unchecked');
 
 /**
+ * How much of a band the viewer reads: all of it, or (through song and
+ * setlist links alone) only these songs and setlists, by row id.
+ */
+type Access = { full: true } | { full: false; songs: Set<string>; setlists: Set<string> };
+const FULL: Access = { full: true };
+
+/**
  * A live band the viewer may read: any Public band, or a Members-only band
  * they own, belong to, or hold a guest link for. A Members-only band refuses
  * everyone else — 401 when signed out, so the SPA can offer sign-in; 403 when
  * signed in but not a member. Unknown bands are null (404), as in R2.
+ *
+ * Holding only song or setlist links reads part of the band. Anything that
+ * gives the whole band (Public, a member, a band link) wins over them.
  */
-async function findBand(d: Db, legacyId: string, viewer: Viewer | typeof UNCHECKED): Promise<BandRow | null> {
+async function findBand(d: Db, legacyId: string, viewer: Viewer | typeof UNCHECKED): Promise<{ row: BandRow; access: Access } | null> {
   const [row] = await d.select().from(schema.band).where(and(
     eq(schema.band.legacyId, legacyId),
     isNull(schema.band.deletedAt),
   ));
   if (!row) return null;
-  if (row.visibility === 'public' || viewer === UNCHECKED || viewer.siteAdmin) return row;
-  if (viewer.guestBandIds?.includes(row.id)) return row;
+  if (row.visibility === 'public' || viewer === UNCHECKED || viewer.siteAdmin) return { row, access: FULL };
+  if (viewer.guestBandIds?.includes(row.id)) return { row, access: FULL };
   const viewerId = viewer.userId;
+  if (viewerId) {
+    if (row.ownerUserId === viewerId) return { row, access: FULL };
+    const [m] = await d.select({ role: schema.membership.role }).from(schema.membership)
+      .where(and(eq(schema.membership.bandId, row.id), eq(schema.membership.userId, viewerId)));
+    if (m) return { row, access: FULL };
+  }
+  const items = viewer.guestItems?.filter((i) => i.bandId === row.id) ?? [];
+  if (items.length) return { row, access: await itemAccess(d, row.id, items) };
   if (!viewerId) throw new HttpError(401, 'Sign in to view this band');
-  if (row.ownerUserId === viewerId) return row;
-  const [m] = await d.select({ role: schema.membership.role }).from(schema.membership)
-    .where(and(eq(schema.membership.bandId, row.id), eq(schema.membership.userId, viewerId)));
-  if (!m) throw new HttpError(403, "You're not a member of this band");
-  return row;
+  throw new HttpError(403, "You're not a member of this band");
+}
+
+/** What song and setlist links open: their songs, their setlists, and every song in those setlists. */
+async function itemAccess(d: Db, bandId: string, items: GuestItem[]): Promise<Access> {
+  const setlistIds = items.filter((i) => i.scope === 'setlist').map((i) => i.targetId);
+  const setlists = setlistIds.length
+    ? await d.select({ id: schema.setlist.id, config: schema.setlist.config }).from(schema.setlist)
+      .where(and(liveSetlists(bandId), inArray(schema.setlist.id, setlistIds)))
+    : [];
+  // Setlist entries name songs by `config.id`.
+  const listed = setlists.flatMap(({ config }) => ((config as { entries?: { type: string; songId?: string }[] }).entries ?? [])
+    .flatMap((e) => (e.type === 'song' && e.songId ? [e.songId] : [])));
+  const inSetlists = listed.length
+    ? await d.select({ id: schema.song.id }).from(schema.song)
+      .where(and(liveSongs(bandId), inArray(sql<string>`${schema.song.config}->>'id'`, listed)))
+    : [];
+  return {
+    full: false,
+    songs: new Set([...items.filter((i) => i.scope === 'song').map((i) => i.targetId), ...inSetlists.map((r) => r.id)]),
+    setlists: new Set(setlists.map((r) => r.id)),
+  };
+}
+
+/** Rows whose `column` is among `ids`, for a viewer who reads only part of a band; no filter when they read it all. */
+function within(column: typeof schema.song.id | typeof schema.setlist.id, ids: Set<string> | undefined): SQL | undefined {
+  if (!ids) return undefined;
+  return ids.size ? inArray(column, [...ids]) : sql`false`;
 }
 
 function bandJson(b: BandRow): Record<string, unknown> {
@@ -130,13 +181,22 @@ const hasItems = (value: SQL) =>
 /**
  * Whether the viewer may read the band's media: true for a live band they may
  * read, false for no such band. Throws 401/403 as `readDocument` does.
+ * `songPrefix` (`<band>/songs/<song>`) is the song the file belongs to, if
+ * any: a song or setlist link reads only its own songs' media.
  */
 export async function canReadBandMedia(
   legacyId: string,
   viewer: Viewer,
+  songPrefix?: string,
   d: Db = defaultDb() as unknown as Db,
 ): Promise<boolean> {
-  return (await findBand(d, legacyId, viewer)) !== null;
+  const found = await findBand(d, legacyId, viewer);
+  if (!found) return false;
+  if (found.access.full) return true;
+  if (!songPrefix) return false;
+  const [song] = await d.select({ id: schema.song.id }).from(schema.song)
+    .where(and(liveSongs(found.row.id), eq(schema.song.mediaPrefix, songPrefix)));
+  return !!song && found.access.songs.has(song.id);
 }
 
 /**
@@ -159,6 +219,19 @@ export async function readDocument(
  */
 export async function readDocumentUnchecked(key: string, d: Db): Promise<unknown | null> {
   return read(key, d, UNCHECKED);
+}
+
+/**
+ * Every live setlist document of a band, in the setlist index's order, in
+ * one query: for write handlers that rewrite all of them (a song renamed or
+ * deleted). Unchecked, like `readDocumentUnchecked`. Empty for no such band.
+ */
+export async function readSetlistDocumentsUnchecked(bandLegacyId: string, d: Db): Promise<{ id: string; config: unknown }[]> {
+  const rows = await d.select({ config: schema.setlist.config }).from(schema.setlist)
+    .innerJoin(schema.band, eq(schema.band.id, schema.setlist.bandId))
+    .where(and(eq(schema.band.legacyId, bandLegacyId), isNull(schema.band.deletedAt), isNull(schema.setlist.deletedAt)))
+    .orderBy(asc(schema.setlist.position), asc(schema.setlist.createdAt));
+  return rows.map(({ config }) => ({ id: (config as { id: string }).id, config }));
 }
 
 /**
@@ -215,8 +288,10 @@ async function read(key: string, d: Db, viewer: Viewer | typeof UNCHECKED): Prom
     };
   }
 
-  const band = await findBand(d, k.band, viewer);
-  if (!band) return null;
+  const found = await findBand(d, k.band, viewer);
+  if (!found) return null;
+  const band = found.row;
+  const part = found.access.full ? undefined : found.access;
 
   switch (k.kind) {
     case 'band':
@@ -233,7 +308,7 @@ async function read(key: string, d: Db, viewer: Viewer | typeof UNCHECKED): Prom
         hasLyrics: hasItems(sql`${schema.song.lyrics}->'lines'`),
         hasChords: hasItems(sql`${schema.song.chords}->'chords'`),
       })
-        .from(schema.song).where(liveSongs(band.id))
+        .from(schema.song).where(and(liveSongs(band.id), within(schema.song.id, part?.songs)))
         .orderBy(asc(schema.song.createdAt), asc(schema.song.title));
       return {
         songs: songs.map(({ config, mediaPrefix, lockedAt, hasTapMap, hasLyrics, hasChords }) => {
@@ -266,7 +341,7 @@ async function read(key: string, d: Db, viewer: Viewer | typeof UNCHECKED): Prom
         config: schema.song.config, lyrics: schema.song.lyrics, chords: schema.song.chords, notes: schema.song.notes, lockedAt: schema.song.lockedAt,
       })
         .from(schema.song)
-        .where(and(liveSongs(band.id), eq(schema.song.mediaPrefix, `${k.band}/songs/${k.song}`)));
+        .where(and(liveSongs(band.id), eq(schema.song.mediaPrefix, `${k.band}/songs/${k.song}`), within(schema.song.id, part?.songs)));
       if (!row) return null;
       if (k.file === 'notes' && viewer !== UNCHECKED) return notesForViewers(row.notes, d);
       // Served configs say which version of each media file they point at.
@@ -279,7 +354,7 @@ async function read(key: string, d: Db, viewer: Viewer | typeof UNCHECKED): Prom
 
     case 'setlistIndex': {
       const rows = await d.select({ config: schema.setlist.config }).from(schema.setlist)
-        .where(liveSetlists(band.id))
+        .where(and(liveSetlists(band.id), within(schema.setlist.id, part?.setlists)))
         .orderBy(asc(schema.setlist.position), asc(schema.setlist.createdAt));
       return {
         setlists: rows.map(({ config }) => {
@@ -291,7 +366,7 @@ async function read(key: string, d: Db, viewer: Viewer | typeof UNCHECKED): Prom
 
     case 'setlist': {
       const [row] = await d.select({ config: schema.setlist.config }).from(schema.setlist)
-        .where(setlistById(band.id, k.setlist));
+        .where(and(setlistById(band.id, k.setlist), within(schema.setlist.id, part?.setlists)));
       return row?.config ?? null;
     }
   }
@@ -360,6 +435,19 @@ async function freeSlug(
   }
 }
 
+/**
+ * `position` for every row whose `key` is listed, by its place in the list,
+ * as one CASE: a reorder is one statement, not one per row. An id listed
+ * twice takes its last place, as writing them one by one did.
+ */
+function positionsByKey(key: SQL | typeof schema.band.legacyId, ids: string[]): { position: SQL; ids: string[] } | null {
+  const last = new Map<string, number>();
+  ids.forEach((id, position) => last.set(id, position));
+  if (!last.size) return null;
+  const whens = [...last].map(([id, position]) => sql`when ${id} then ${position}::integer`);
+  return { position: sql`case ${key} ${sql.join(whens, sql` `)} end`, ids: [...last.keys()] };
+}
+
 const songLegacyId = (r: { mediaPrefix?: string | null }) => r.mediaPrefix!.split('/').pop()!;
 const setlistLegacyId = (r: { config: unknown }) => (r.config as { id: string }).id;
 
@@ -381,9 +469,8 @@ export async function mirrorWrite(
   await d.transaction(async (tx) => {
     if (k.kind === 'registry') {
       const entries = (data as { bands?: { id: string }[] }).bands ?? [];
-      for (const [position, e] of entries.entries()) {
-        await tx.update(schema.band).set({ position }).where(eq(schema.band.legacyId, e.id));
-      }
+      const order = positionsByKey(schema.band.legacyId, entries.map((e) => e.id));
+      if (order) await tx.update(schema.band).set({ position: order.position }).where(inArray(schema.band.legacyId, order.ids));
       return;
     }
 
@@ -460,8 +547,11 @@ export async function mirrorWrite(
 
       case 'setlistIndex': {
         const entries = (data as { setlists?: { id: string }[] }).setlists ?? [];
-        for (const [position, e] of entries.entries()) {
-          await tx.update(schema.setlist).set({ position }).where(setlistById(band.id, e.id));
+        const configId = sql<string>`${schema.setlist.config}->>'id'`;
+        const order = positionsByKey(configId, entries.map((e) => e.id));
+        if (order) {
+          await tx.update(schema.setlist).set({ position: order.position })
+            .where(and(liveSetlists(band.id), inArray(configId, order.ids)));
         }
         return;
       }

@@ -10,8 +10,9 @@ import type { SetlistConfig, SongManifestEntry } from '../../audio/types';
 import { SetlistOfflineToggle } from '../../offline/OfflineToggle';
 import { collectionLabel } from '../../utils/collections';
 import { useCan, useSessionStore } from '../../store/sessionStore';
-import { copyGuestLink } from '../../utils/guestLink';
+import { copyItemGuestLink } from '../../utils/guestLink';
 import { LinkIcon } from '../ui/LinkIcon';
+import { prefetchSongConfig } from '../../data/prefetch';
 
 export type Row =
   | { type: 'heading'; label: string }
@@ -112,8 +113,9 @@ function SetlistEditButton({ onEdit }: { onEdit: () => void }) {
 }
 
 /**
- * Copies the band's guest link, opening on this setlist. Only for those who
- * can manage the band's sharing, like the ribbon's Setlist → Copy guest link.
+ * Copies this setlist's guest link: its songs and nothing else of the band's.
+ * Only for those who can manage the band's sharing, like the ribbon's
+ * Setlist → Copy guest link.
  */
 function SetlistShareButton({ setlist }: { setlist: SetlistConfig }) {
   const bandId = useBandStore((s) => s.currentBand?.id);
@@ -121,7 +123,7 @@ function SetlistShareButton({ setlist }: { setlist: SetlistConfig }) {
   if (!bandId || !canInvite) return null;
   return (
     <button
-      onClick={() => void copyGuestLink(bandId, setlist.slug ?? setlist.id)}
+      onClick={() => void copyItemGuestLink(bandId, 'setlist', setlist.id)}
       aria-label="Share this setlist"
       title="Copy a guest link to this setlist"
       data-help="Copy a guest link to this setlist"
@@ -156,6 +158,11 @@ function SongsHome({ title, rows, aside, onOpen }: {
   onOpen: (idx: number, song: SongManifestEntry) => void;
 }) {
   const { meta, songCount, totalSeconds, setSeconds } = useRowTotals(rows);
+  const bandId = useBandStore((s) => s.currentBand?.id);
+  // A song's config starts downloading when the pointer reaches its row, before the click lands.
+  const warm = (song: SongManifestEntry) => {
+    if (bandId && !song.locked) prefetchSongConfig(bandId, song.id);
+  };
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -188,6 +195,8 @@ function SongsHome({ title, rows, aside, onOpen }: {
               <li key={`s-${i}`}>
                 <button
                   onClick={() => onOpen(row.idx, row.song)}
+                  onPointerEnter={() => warm(row.song)}
+                  onPointerDown={() => warm(row.song)}
                   disabled={row.song.locked}
                   className="w-full flex items-center gap-3 rounded px-3 py-2 min-h-11 text-left bg-gray-800/60 hover:bg-gray-700/70 focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-gray-800/60"
                 >

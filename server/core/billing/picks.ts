@@ -12,7 +12,7 @@
  * 250 MB isn't checked per song: it still stops new uploads, and 5 songs is
  * already the limit that matters.
  */
-import { and, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/client';
 import * as schema from '../../db/schema';
@@ -87,6 +87,7 @@ export async function bandSongs(bandId: string) {
   const rows = await db().select({
     id: schema.song.id, title: schema.song.title, artist: schema.song.artist, seconds,
     kept: schema.song.kept, lockedAt: schema.song.lockedAt, deleteAt: schema.song.deleteAt, updatedAt: schema.song.updatedAt,
+    config: schema.song.config, mediaPrefix: schema.song.mediaPrefix,
   }).from(schema.song)
     .where(and(eq(schema.song.bandId, bandId), isNull(schema.song.deletedAt)))
     .orderBy(desc(schema.song.updatedAt));
@@ -99,8 +100,8 @@ export async function writePicks(bandId: string, songIds: string[]): Promise<voi
   const songs = await bandSongs(bandId);
   const on = songs.filter((s) => keep.has(s.id) && !s.kept).map((s) => s.id);
   const off = songs.filter((s) => !keep.has(s.id) && s.kept).map((s) => s.id);
-  for (const id of on) await db().update(schema.song).set({ kept: true }).where(eq(schema.song.id, id));
-  for (const id of off) await db().update(schema.song).set({ kept: false }).where(eq(schema.song.id, id));
+  if (on.length) await db().update(schema.song).set({ kept: true }).where(inArray(schema.song.id, on));
+  if (off.length) await db().update(schema.song).set({ kept: false }).where(inArray(schema.song.id, off));
 }
 
 /** Fill the default picks if the Owner hasn't chosen any. Called when a band goes over. */
@@ -210,10 +211,10 @@ export async function locksView(bandId: string, now = new Date()): Promise<Locks
     locked: !!band.lockAt && band.lockAt.getTime() <= now.getTime(),
     target: { hours: target.hours, songs: target.songs },
     picksChangeableAt: picksChangeableAt(band, now),
-    songs: await Promise.all(songs.map(async (s) => ({
+    songs: songs.map((s) => ({
       id: s.id, title: s.title, artist: s.artist, seconds: s.seconds, kept: s.kept, locked: !!s.lockedAt,
-      ...(s.lockedAt ? { files: await downloadUrls(s.id), deleteAt: s.deleteAt } : {}),
-    }))),
+      ...(s.lockedAt ? { files: downloadUrls(s), deleteAt: s.deleteAt } : {}),
+    })),
   };
 }
 
@@ -221,10 +222,8 @@ export async function locksView(bandId: string, now = new Date()): Promise<Locks
  * A locked song's audio and score, for its Owner to download one song at a
  * time (`?download=1`, which `/api/media` allows only them).
  */
-async function downloadUrls(songId: string): Promise<string[]> {
-  const [row] = await db().select({ config: schema.song.config, mediaPrefix: schema.song.mediaPrefix })
-    .from(schema.song).where(eq(schema.song.id, songId));
-  if (!row?.mediaPrefix) return [];
+function downloadUrls(row: { config: unknown; mediaPrefix: string | null }): string[] {
+  if (!row.mediaPrefix) return [];
   const c = row.config as { stems?: { file?: string }[]; sheetMusicUrl?: string; sheetMusicMsczUrl?: string };
   const files = [...(c.stems ?? []).map((s) => s.file), c.sheetMusicUrl, c.sheetMusicMsczUrl]
     .filter((f): f is string => typeof f === 'string' && f.length > 0 && !f.includes('/'));

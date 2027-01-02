@@ -5,6 +5,8 @@ import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useMixerStore } from '../../store/mixerStore';
 import { useCan } from '../../store/sessionStore';
 import { useSongStore } from '../../store/songStore';
+import { CLIP_READOUT, CLIP_TITLE, MASTER_CLIP_TITLE } from '../mixer/clip';
+import { useTransportStore } from '../../store/transportStore';
 import { LinkedMuteSolo } from '../mixer/LinkedMuteSolo';
 import { MixerTemplateMenu } from '../mixer/MixerTemplateMenu';
 import { GroupMuteSolo, StemMuteSolo } from '../mixer/MuteSoloButtons';
@@ -13,7 +15,8 @@ import { useGroupControls } from '../mixer/useGroupControls';
 import { useMixerActions } from '../mixer/useMixerActions';
 import { formatPan, useStemControls } from '../mixer/useStemControls';
 import { Skeleton } from '../ui/Loading';
-import { DotsIcon, MixerIcon, SaveIcon } from './icons';
+import { StemLoadMark } from '../mixer/StemLoadMark';
+import { CloseIcon, DotsIcon, MixerIcon, SaveIcon } from './icons';
 import { useViewFocus } from '../../hooks/useViewFocus';
 import { InPlace } from './InPlace';
 import { PhoneSlider } from './PhoneSlider';
@@ -32,10 +35,16 @@ const PAN_SNAP = 0.04;
 
 /** The phone's mixer, in a sheet over the player. The music keeps going. */
 export function PhoneMixer({ onClose }: { onClose: () => void }) {
-  return <Sheet label="Mixer" fill onClose={onClose}>{() => <Mixer />}</Sheet>;
+  return <Sheet label="Mixer" fill onClose={onClose}>{() => <MixerContent />}</Sheet>;
 }
 
-function Mixer() {
+/**
+ * What the phone's mixer holds, for its sheet and for the side tray over
+ * full screen sheet music on bigger screens: the mix's title row and menu,
+ * the linked mutes and solos, then a row per part. Fills a flex column and
+ * scrolls its rows. `onClose`: a close button at the end of the title row.
+ */
+export function MixerContent({ onClose }: { onClose?: () => void } = {}) {
   const actions = useMixerActions();
   const canSave = useCan('song.audio.write');
   const [view, setView] = useState<'mix' | 'menu'>('mix');
@@ -45,7 +54,7 @@ function Mixer() {
     <div ref={viewRef} tabIndex={-1} className="focus-quiet flex min-h-0 flex-1 flex-col">
       {view === 'mix' && (
         <>
-          <MixerHead actions={actions} canSave={canSave} onMenu={() => setView('menu')} />
+          <MixerHead actions={actions} canSave={canSave} onMenu={() => setView('menu')} onClose={onClose} />
           <MixerRows />
         </>
       )}
@@ -60,8 +69,13 @@ function MixerRows() {
   const loading = useSongStore((s) => s.loading);
   const items = useMemo(() => resolveMixerOrder(song), [song]);
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]" data-tour="mixer">
-      {loading || !song ? <RowsSkeleton /> : (
+    <div
+      // While the next song loads, this song's rows rest, dimmed and inert, until it replaces them.
+      inert={loading && !!song}
+      className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-opacity duration-200 ${loading && song ? 'opacity-50' : ''}`}
+      data-tour="mixer"
+    >
+      {!song ? <RowsSkeleton /> : (
         <>
           <MasterRow />
           {items.map((item) => (item.kind === 'group' ? (
@@ -82,7 +96,7 @@ const SAVE_WORDS = { idle: '', pending: 'Cancel save', saving: 'Saving…', save
 type Actions = ReturnType<typeof useMixerActions>;
 
 /** The title row, with the mix's menu (save, templates, reset), and the linked mutes and solos. */
-function MixerHead({ actions, canSave, onMenu }: { actions: Actions; canSave: boolean; onMenu: () => void }) {
+function MixerHead({ actions, canSave, onMenu, onClose }: { actions: Actions; canSave: boolean; onMenu: () => void; onClose?: () => void }) {
   return (
     <div className="shrink-0 px-4">
       <div className="flex items-center gap-2 pb-2.5">
@@ -99,13 +113,18 @@ function MixerHead({ actions, canSave, onMenu }: { actions: Actions; canSave: bo
                 <span className="text-[15px] text-gray-300">{SAVE_WORDS[actions.saveState]}</span>
               )}
             </span>
-            <button type="button" onClick={onMenu} aria-label="Mix options" className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:bg-gray-700">
+            <button type="button" onClick={onMenu} aria-label="Mix options" className={`${onClose ? '' : '-mr-2'} flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-gray-800 active:bg-gray-700`}>
               <DotsIcon />
             </button>
           </>
         ) : (
           <button type="button" onClick={actions.handleResetAll} disabled={actions.mixerIsAtDefaults} className={`${PILL} bg-gray-700 px-3.5 disabled:bg-transparent disabled:text-gray-500`}>
             Reset mix
+          </button>
+        )}
+        {onClose && (
+          <button type="button" onClick={onClose} aria-label="Close the mixer" title="Close (X)" className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-gray-800 active:bg-gray-700">
+            <CloseIcon />
           </button>
         )}
       </div>
@@ -155,14 +174,21 @@ function MasterRow() {
     setMasterVolume(v);
     engine.setMasterVolume(v);
   };
+  const clipAt = useTransportStore((s) => s.masterClipAt);
+  const clipping = volume > clipAt;
   const words = `${Math.round(volume * 100)}%`;
   return (
     <div className="border-b border-gray-700 pt-1.5">
       <div className="flex h-7 items-center justify-between gap-2">
         <span className="text-base font-bold">Master volume</span>
-        <span className="text-sm tabular-nums text-gray-300">{words}</span>
+        <span
+          className={`text-sm tabular-nums text-gray-300 ${clipping ? `rounded px-1 ${CLIP_READOUT}` : ''}`}
+          title={clipping ? MASTER_CLIP_TITLE : undefined}
+        >
+          {words}
+        </span>
       </div>
-      <PhoneSlider min={0} max={1.5} value={volume} onChange={change} resetTo={1} label="Master volume" valueText={words} className={SLIDER} />
+      <PhoneSlider min={0} max={1.5} value={volume} onChange={change} resetTo={1} label="Master volume" valueText={`${words}${clipping ? ', clipping' : ''}`} clipAt={clipAt} className={SLIDER} />
     </div>
   );
 }
@@ -231,7 +257,12 @@ function StemRow({ stem }: { stem: StemConfig }) {
               {!panOpen && !stereo && pan !== 0 && <span className="block text-xs tabular-nums text-gray-400">{panWords}</span>}
             </span>
           </button>
-          <span className={VALUE}>{Math.round(volume * 100)}</span>
+          <span
+            className={`${VALUE} ${c.clipping ? `rounded px-1 ${CLIP_READOUT}` : ''}`}
+            title={c.clipping ? CLIP_TITLE : undefined}
+          >
+            {Math.round(volume * 100)}
+          </span>
           <StemMuteSolo
             label={stem.label}
             muted={muted}
@@ -243,7 +274,7 @@ function StemRow({ stem }: { stem: StemConfig }) {
             buttonClassName={MUTE_SOLO}
           />
         </div>
-        <PhoneSlider min={0} max={1.5} value={volume} onChange={c.setVolume} resetTo={stem.defaultVolume} label={`${stem.label} volume`} valueText={`${Math.round(volume * 100)}%`} quiet={quiet} className={SLIDER} />
+        <PhoneSlider min={0} max={1.5} value={volume} onChange={c.setVolume} resetTo={stem.defaultVolume} label={`${stem.label} volume`} valueText={`${Math.round(volume * 100)}%${c.clipping ? ', clipping' : ''}`} quiet={quiet} clipAt={c.clipAt} className={SLIDER} />
       </div>
       {panOpen && (
         <div
@@ -287,7 +318,26 @@ function StemRow({ stem }: { stem: StemConfig }) {
   );
 }
 
+/** The rows' shape while the first song loads; once its config is here, its stems, each checking off as it arrives. */
 function RowsSkeleton() {
+  const stems = useSongStore((s) => s.pendingConfig?.stems);
+  if (stems) {
+    return (
+      <div role="status">
+        <span className="sr-only">Loading the song</span>
+        {stems.map((stem) => (
+          <div key={stem.id} className={ROW}>
+            <div className="flex h-9 items-center gap-2">
+              <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: stem.color }} />
+              <span className="min-w-0 flex-1 truncate text-base text-gray-300">{stem.label}</span>
+              <StemLoadMark stemId={stem.id} className="h-6 w-6" />
+            </div>
+            <div className="flex h-9 items-center"><Skeleton className="h-1.5 flex-1 rounded-full" /></div>
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div role="status">
       <span className="sr-only">Loading the song</span>
