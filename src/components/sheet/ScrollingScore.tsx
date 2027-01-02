@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GearIcon } from '../phone/icons';
 import { focusEdgeLeft } from '../../utils/focusEdge';
 import { useTransportStore } from '../../store/transportStore';
@@ -15,7 +15,7 @@ import {
 } from '../../utils/sheetMusicSongStorage';
 import type { UnfoldedStep } from '../../audio/unfoldRepeats';
 import { beatPointAt, beatStart, firstPlayedIndex, measureLoop, PAST_END, playedNear } from './scorePosition';
-import { useScorePosition } from './useScorePosition';
+import { scorePositionFor, useScoreTiming } from './useScorePosition';
 import { useLoopSpans } from './useLoopSpans';
 import { applyScoreJumps, tapScoreMeasures } from './scoreJumps';
 import type { ContinuousPanel, PartInfo } from './EngravedStripRenderer';
@@ -45,6 +45,131 @@ const FOCUS_RIGHT_NUDGE_PX = 32;
  *  resize and shift every cached `measureXs` value — so every measure
  *  in the score is a fixed px constant. */
 const LEADING_PAD_PX = 180;
+
+const PLAYHEAD_COLOR = '#22D3EE';
+
+interface OverlayState {
+  /** Playhead x in the viewport; null hides it (past the score's end) */
+  cursorPx: number | null;
+  /** Window mode's current-measure box */
+  bbox: { leftPx: number; widthPx: number } | null;
+  /** Window mode's grayed left edge, and where its grayed right part starts */
+  grayLeftPx: number;
+  grayRightStartPx: number | null;
+  panelBox: PanelBox | null;
+}
+
+/** Latest overlay state, with setters that skip unchanged values, for
+ *  ScrollingScore to write from its sync and StripOverlay to show. */
+function createOverlayStore() {
+  const store = {
+    state: { cursorPx: 0, bbox: null, grayLeftPx: 0, grayRightStartPx: null, panelBox: null } as OverlayState,
+    listener: null as ((s: OverlayState) => void) | null,
+    /** StripOverlay listens while it's mounted */
+    listen(fn: (s: OverlayState) => void) {
+      store.listener = fn;
+      fn(store.state);
+      return () => { if (store.listener === fn) store.listener = null; };
+    },
+    put(patch: Partial<OverlayState>) {
+      const prev = store.state;
+      const keys = Object.keys(patch) as (keyof OverlayState)[];
+      if (keys.every((k) => sameValue(prev[k], patch[k]))) return;
+      store.state = { ...prev, ...patch };
+      store.listener?.(store.state);
+    },
+    setCursorPx: (cursorPx: number | null) => store.put({ cursorPx }),
+    setBbox: (bbox: OverlayState['bbox']) => store.put({ bbox }),
+    setTrainGrayLeftPx: (grayLeftPx: number) => store.put({ grayLeftPx }),
+    setTrainGrayRightStartPx: (grayRightStartPx: number | null) => store.put({ grayRightStartPx }),
+    setPanelBox: (panelBox: PanelBox | null) => store.put({ panelBox }),
+  };
+  return store;
+}
+type OverlayStore = ReturnType<typeof createOverlayStore>;
+
+/** Equal values, or flat objects with equal fields */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);
+}
+
+/** What moves with the playhead, re-rendering alone as the song plays.
+ *  All children use `top: 0; bottom: 0` so they stretch to the wrapper's
+ *  auto-sized height: the playhead line and bbox span the full rendered
+ *  score, however tall it ends up. */
+const StripOverlay = memo(function StripOverlay({ store, showPlayhead, setPanelHost }: {
+  store: OverlayStore;
+  showPlayhead: boolean;
+  setPanelHost: (el: HTMLDivElement | null) => void;
+}) {
+  const [s, setS] = useState(store.state);
+  useLayoutEffect(() => store.listen(setS), [store]);
+  return (
+    <>
+      {/* Playhead line — full-system height, toggleable. Hidden (cursorPx
+          null) when playback has advanced past the last rendered measure.
+          Above the sticky preamble, so nothing can cover it. */}
+      {showPlayhead && s.cursorPx !== null && (
+        <div style={{
+          position: 'absolute', top: 0, bottom: 0,
+          left: s.cursorPx - 1, width: 2,
+          background: PLAYHEAD_COLOR, opacity: 0.9,
+          boxShadow: `0 0 6px rgba(34,211,238,0.6)`,
+          pointerEvents: 'none', zIndex: 7,
+        }} />
+      )}
+      {/* Window-mode bbox — spans the current measure */}
+      {s.bbox && (
+        <div style={{
+          position: 'absolute', top: 4, bottom: 4,
+          left: s.bbox.leftPx, width: s.bbox.widthPx,
+          background: 'rgba(34,211,238,0.15)',
+          borderRadius: 2, pointerEvents: 'none', zIndex: 4,
+        }} />
+      )}
+      {/* Window-mode grayed prev-bar tail on the left */}
+      {s.grayLeftPx > 0 && (
+        <div style={{
+          position: 'absolute', top: 0, bottom: 0,
+          left: 0, width: s.grayLeftPx,
+          background: 'rgba(255,255,255,0.5)',
+          borderRight: '1px dashed rgba(107,159,214,0.5)',
+          pointerEvents: 'none', zIndex: 3,
+        }} />
+      )}
+      {/* Window-mode grayed next-page region on the right */}
+      {s.grayRightStartPx != null && (
+        <div style={{
+          position: 'absolute', top: 0, bottom: 0,
+          left: Math.max(0, s.grayRightStartPx), right: 0,
+          background: 'rgba(255,255,255,0.5)',
+          borderLeft: '1px dashed rgba(107,159,214,0.5)',
+          pointerEvents: 'none', zIndex: 3,
+        }} />
+      )}
+      {/* MuseScore's continuous panel: the staff names, then the clef, key
+          and time signature in force, changing as the music does. Sticky:
+          it rides over the score's own header as it scrolls, then stays at
+          the strip's left edge. It never reaches the reading point (if it's
+          too wide, the start of the names is cut off). */}
+      {s.panelBox && (
+        <div style={{
+          position: 'absolute', top: 0, bottom: 0,
+          left: s.panelBox.left, width: s.panelBox.width,
+          overflow: 'hidden', pointerEvents: 'none', zIndex: 6,
+          background: '#fff',
+        }}>
+          <div ref={setPanelHost} style={{ position: 'absolute', top: 0, left: s.panelBox.offset }} />
+        </div>
+      )}
+    </>
+  );
+});
+
 
 /**
  * Scrolling-sheet-music panel. Renders the current song's MusicXML if the
@@ -118,20 +243,20 @@ export function ScrollingScore({ inEditor = false, noStrip = false }: { inEditor
     const n = tapScoreMeasures(draftTapMap, { steps: scoreOrder, writtenCount })[editorSelected];
     return n == null ? null : n - 1;
   }, [inEditor, editorSelected, draftTapMap, scoreOrder, writtenCount]);
-  const { measureTimes, beatTimes, scorePosition } = useScorePosition(unfolded, Math.max(0, measureXs.length - 1), tapMapOverride);
+  const { measureTimes, beatTimes, holdAtLast } = useScoreTiming(tapMapOverride);
   const loopSpans = useLoopSpans(unfolded, Math.max(0, measureXs.length - 1), tapMapOverride);
   const [scrollHost, setScrollHost] = useState<HTMLDivElement | null>(null);
-  const [cursorPx, setCursorPx] = useState<number | null>(0);
-  const [bbox, setBbox] = useState<{ leftPx: number; widthPx: number } | null>(null);
-  const [trainGrayLeftPx, setTrainGrayLeftPx] = useState(0);
-  const [trainGrayRightStartPx, setTrainGrayRightStartPx] = useState<number | null>(null);
+  // What moves with the playhead (the playhead, the measure box, the grayed
+  // edges, the panel) lives in StripOverlay, so each frame re-renders only
+  // that and not this whole component.
+  const [overlay] = useState(createOverlayStore);
+  const { setCursorPx, setBbox, setTrainGrayLeftPx, setTrainGrayRightStartPx, setPanelBox } = overlay;
   const [windowAnchor, setWindowAnchor] = useState(0);
   /** MuseScore's continuous panel (staff names, then the clef, key and time
    *  signature in force), from the renderer, and where it's shown. */
   const [panel, setPanel] = useState<ContinuousPanel | null>(null);
   const panelRef = useRef<ContinuousPanel | null>(null);
   useEffect(() => { panelRef.current = panel; }, [panel]);
-  const [panelBox, setPanelBox] = useState<PanelBox | null>(null);
   const panelWidthRef = useRef(0);
   /** Host div for the panel's canvas. Stored via a ref callback so we get a
    *  re-render when it mounts/unmounts (the overlay is conditionally
@@ -292,7 +417,7 @@ export function ScrollingScore({ inEditor = false, noStrip = false }: { inEditor
     return panel?.subscribe(() => {
       setPanelBox(placePanel(panel, scrollHost.scrollLeft, focusLeftPxRef.current, panelWidthRef));
     });
-  }, [panel, scrollHost]);
+  }, [panel, scrollHost, setPanelBox]);
 
   // Reset the window anchor whenever the song changes
   useEffect(() => { setWindowAnchor(0); }, [sheetMusicUrl]);
@@ -393,11 +518,14 @@ export function ScrollingScore({ inEditor = false, noStrip = false }: { inEditor
     };
   }, [scrollHost]);
 
-  // Sync effect — runs on every transport position update via the Zustand
-  // subscription. This is the same pattern LyricsDisplay uses: no RAF loop,
-  // just re-derive state when `position` changes.
+  // Sync: runs on every transport position update, from a store
+  // subscription rather than a re-render, and writes only to the scroll
+  // position and StripOverlay.
   useEffect(() => {
     if (!scrollHost || measureXs.length < 2) return;
+    const writtenCount = measureXs.length - 1;
+    const sync = (position: number) => {
+    const scorePosition = scorePositionFor(position, measureTimes, unfolded, writtenCount, holdAtLast);
 
     // `mIdx` is the PLAYED (unfolded) measure index, which the tapMap is
     // keyed to; `srcIdx` is the WRITTEN measure it shows, which `measureXs`
@@ -567,9 +695,15 @@ export function ScrollingScore({ inEditor = false, noStrip = false }: { inEditor
     // The continuous panel: sticky at the strip's left edge, never reaching
     // the reading point (the karaoke playhead, or the window's first bar).
     setPanelBox(placePanel(panelRef.current, scrollHost.scrollLeft, focusLeftPxRef.current, panelWidthRef));
+    };
+    sync(useTransportStore.getState().position);
+    return useTransportStore.subscribe((st, prev) => {
+      if (st.position !== prev.position) sync(st.position);
+    });
   }, [
-    scorePosition, scrollHost, measureXs,
+    scrollHost, measureXs, measureTimes, holdAtLast,
     trackingMode, windowAnchor, resizeTick, playing, unfolded,
+    setCursorPx, setBbox, setTrainGrayLeftPx, setTrainGrayRightStartPx, setPanelBox,
   ]);
 
   // Latest-value refs so the scroll-host event handlers (attached once per
@@ -636,7 +770,7 @@ export function ScrollingScore({ inEditor = false, noStrip = false }: { inEditor
     };
     scrollHost.addEventListener('scroll', onScroll, { passive: true });
     return () => scrollHost.removeEventListener('scroll', onScroll);
-  }, [scrollHost]);
+  }, [scrollHost, setCursorPx, setBbox, setPanelBox]);
 
   // Click-to-jump: click anywhere inside the scroll host → seek to the
   // start (downbeat) of the clicked measure. Distinguishes click from drag
@@ -753,71 +887,7 @@ export function ScrollingScore({ inEditor = false, noStrip = false }: { inEditor
   // scroll host auto-sizes to the SVG, so this only controls the
   // height of the "loading…" spinner area, not the final layout.
   const minRenderHeight = Math.max(80, 100 * scoreZoom);
-  const PLAYHEAD_COLOR = '#22D3EE';
-
-  // All overlay children use `top: 0; bottom: 0` so they stretch to the
-  // wrapper's auto-sized height — the playhead line and bbox span the
-  // full rendered score, however tall it ends up.
-  const overlay = (
-    <>
-      {/* Playhead line — full-system height, toggleable. Hidden (cursorPx
-          null) when playback has advanced past the last rendered measure.
-          Above the sticky preamble, so nothing can cover it. */}
-      {showPlayhead && cursorPx !== null && (
-        <div style={{
-          position: 'absolute', top: 0, bottom: 0,
-          left: cursorPx - 1, width: 2,
-          background: PLAYHEAD_COLOR, opacity: 0.9,
-          boxShadow: `0 0 6px rgba(34,211,238,0.6)`,
-          pointerEvents: 'none', zIndex: 7,
-        }} />
-      )}
-      {/* Window-mode bbox — spans the current measure */}
-      {bbox && (
-        <div style={{
-          position: 'absolute', top: 4, bottom: 4,
-          left: bbox.leftPx, width: bbox.widthPx,
-          background: 'rgba(34,211,238,0.15)',
-          borderRadius: 2, pointerEvents: 'none', zIndex: 4,
-        }} />
-      )}
-      {/* Window-mode grayed prev-bar tail on the left */}
-      {trainGrayLeftPx > 0 && (
-        <div style={{
-          position: 'absolute', top: 0, bottom: 0,
-          left: 0, width: trainGrayLeftPx,
-          background: 'rgba(255,255,255,0.5)',
-          borderRight: '1px dashed rgba(107,159,214,0.5)',
-          pointerEvents: 'none', zIndex: 3,
-        }} />
-      )}
-      {/* Window-mode grayed next-page region on the right */}
-      {trainGrayRightStartPx != null && (
-        <div style={{
-          position: 'absolute', top: 0, bottom: 0,
-          left: Math.max(0, trainGrayRightStartPx), right: 0,
-          background: 'rgba(255,255,255,0.5)',
-          borderLeft: '1px dashed rgba(107,159,214,0.5)',
-          pointerEvents: 'none', zIndex: 3,
-        }} />
-      )}
-      {/* MuseScore's continuous panel: the staff names, then the clef, key
-          and time signature in force, changing as the music does. Sticky:
-          it rides over the score's own header as it scrolls, then stays at
-          the strip's left edge. It never reaches the reading point (if it's
-          too wide, the start of the names is cut off). */}
-      {panelBox && (
-        <div style={{
-          position: 'absolute', top: 0, bottom: 0,
-          left: panelBox.left, width: panelBox.width,
-          overflow: 'hidden', pointerEvents: 'none', zIndex: 6,
-          background: '#fff',
-        }}>
-          <div ref={setPanelHost} style={{ position: 'absolute', top: 0, left: panelBox.offset }} />
-        </div>
-      )}
-    </>
-  );
+  const overlayEls = <StripOverlay store={overlay} showPlayhead={showPlayhead} setPanelHost={setPanelHost} />;
 
   return (
     <>
@@ -990,7 +1060,7 @@ export function ScrollingScore({ inEditor = false, noStrip = false }: { inEditor
           inset: 0,
           pointerEvents: 'none',
         }}>
-          {overlay}
+          {overlayEls}
         </div>
       </div>
       </div>

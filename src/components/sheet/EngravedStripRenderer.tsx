@@ -285,7 +285,7 @@ export function EngravedStripRenderer({
     const host = scrollHostRef.current;
     const tilesHost = tilesHostRef.current;
     const tiles = tilesRef.current;
-    for (const c of tiles.values()) c.remove();
+    for (const c of tiles.values()) dropTile(c);
     tiles.clear();
     if (!engine || !layout || !host || !tilesHost) return;
 
@@ -302,7 +302,7 @@ export function EngravedStripRenderer({
       const last = Math.min(tileCount - 1, Math.floor((viewLeft + 2 * view) / TILE_CSS_PX));
       for (const [i, c] of tiles) {
         if (i < first - 2 || i > last + 2) {
-          c.remove();
+          dropTile(c);
           tiles.delete(i);
           drawing.get(i)?.abort();
           drawing.delete(i);
@@ -388,6 +388,27 @@ export function EngravedStripRenderer({
       }}
     >
       <div style={{ display: 'inline-block', width: leadingPadPx, height: 1, verticalAlign: 'top' }} aria-hidden />
+      {/* The A/B loop, on the paper and under the ink: before the tiles, which
+          have no paper of their own. Not blended: a blend over the strip makes
+          iOS composite the whole score's width, which can crash it. */}
+      {layout && loopRects.map((r) => (
+        <div
+          key={r.key}
+          aria-hidden
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: r.left,
+            width: r.width,
+            height: layout.heightPx,
+            background: shade.fill,
+            borderLeft: r.isStart ? `2px solid ${shade.edge}` : undefined,
+            borderRight: r.isEnd ? `2px solid ${shade.edge}` : undefined,
+            boxSizing: 'border-box',
+            pointerEvents: 'none',
+          }}
+        />
+      ))}
       <div
         ref={tilesHostRef}
         style={{
@@ -401,25 +422,6 @@ export function EngravedStripRenderer({
       {/* Trailing pad: at least the view's width, so the last measure can
           still scroll to a near-left focus point. */}
       <div style={{ display: 'inline-block', width: Math.max(800, hostWidth), height: 1, verticalAlign: 'top' }} aria-hidden />
-      {layout && loopRects.map((r) => (
-        <div
-          key={r.key}
-          aria-hidden
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: r.left,
-            width: r.width,
-            height: layout.heightPx,
-            background: shade.fill,
-            mixBlendMode: shade.blend,
-            borderLeft: r.isStart ? `2px solid ${shade.edge}` : undefined,
-            borderRight: r.isEnd ? `2px solid ${shade.edge}` : undefined,
-            boxSizing: 'border-box',
-            pointerEvents: 'none',
-          }}
-        />
-      ))}
       {layout && highlightMeasure !== null && highlightMeasure >= 0 && highlightMeasure < layout.xs.length - 1 && (
         <div
           aria-hidden
@@ -473,6 +475,16 @@ export function EngravedStripRenderer({
       )}
     </div>
   );
+}
+
+/**
+ * Takes a tile off the page and frees its pixels now: iOS keeps a canvas's
+ * memory until it's collected, long after it's dropped.
+ */
+function dropTile(canvas: HTMLCanvasElement): void {
+  canvas.remove();
+  canvas.width = 0;
+  canvas.height = 0;
 }
 
 /**

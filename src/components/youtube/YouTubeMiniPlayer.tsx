@@ -100,9 +100,11 @@ export function YouTubeMiniPlayer({
   const playerRef = useRef<YouTubeIframeHandle>(null);
   const dragRef = useRef<{ startX: number; startY: number; baseX: number; baseY: number } | null>(null);
   const resizeRef = useRef<{ sx: number; sy: number; startX: number; startY: number; baseX: number; baseY: number; baseW: number } | null>(null);
-  const songPosition = useTransportStore((s) => s.position);
+  // Whole seconds until the video starts (a negative offset): re-renders
+  // once a second, not on every frame of playback.
+  const waitSeconds = useTransportStore((s) => Math.ceil(-(s.position + offsetSeconds)));
   const engine = useAudioEngine();
-  const inWaitWindow = !calibrating && offsetSeconds < 0 && songPosition + offsetSeconds < 0;
+  const inWaitWindow = !calibrating && offsetSeconds < 0 && waitSeconds > 0;
 
   // Toggling calibrate mode rebuilds the iframe (different playerVars),
   // so the existing player handle becomes stale until the new YT
@@ -527,7 +529,7 @@ export function YouTubeMiniPlayer({
               pointerEvents: 'none',
             }}
           >
-            starts in {Math.ceil(-(songPosition + offsetSeconds))}s
+            starts in {waitSeconds}s
           </div>
         </>
       )}

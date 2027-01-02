@@ -5,9 +5,16 @@
  * that resolves when the worker is done, so the page never waits on the
  * engine.
  *
- * One worker serves every score on the page, so the engine's code and fonts
- * load once. Where the browser can't draw in a worker (no OffscreenCanvas
- * with 2D), the same host runs on the page instead, as before the worker.
+ * Each score has a worker of its own, stopped when the score is closed.
+ * Stopping it is the only way to give its memory back: the engine's fonts and
+ * a long score's layout take hundreds of MB, which the browser keeps once its
+ * heap has grown, even after the score is let go. On an iPad, a long song's
+ * strip and then its full screen pages in one worker went past the memory
+ * Safari allows a tab, and the tab was killed. `preloadScoreEngine` warms a
+ * spare worker (engine and fonts) for the next score to take.
+ *
+ * Where the browser can't draw in a worker (no OffscreenCanvas with 2D), one
+ * host runs on the page for every score instead, as before the worker.
  */
 import { clampTranspose } from '../transpose';
 import type { EngineTimings, MeasureRect, ScoreLayout, ScoreSource } from './museEncoreEngine';
@@ -19,10 +26,15 @@ class Connection {
 
   private readonly post: (msg: ToHost, transfer: Transferable[]) => void;
   readonly inWorker: boolean;
+  /** Stops the worker (frees all its memory); null for the host on the page. */
+  readonly terminate: (() => void) | null;
+  /** The engine and core fonts are loaded (or failed to): resolves either way. */
+  ready: Promise<void> = Promise.resolve();
 
-  constructor(post: (msg: ToHost, transfer: Transferable[]) => void, inWorker: boolean) {
+  constructor(post: (msg: ToHost, transfer: Transferable[]) => void, inWorker: boolean, terminate: (() => void) | null = null) {
     this.post = post;
     this.inWorker = inWorker;
+    this.terminate = terminate;
   }
 
   receive(msg: FromHost): void {
@@ -31,6 +43,12 @@ class Connection {
     this.pending.delete(msg.id);
     if (msg.ok) p.resolve(msg.result);
     else p.reject(new Error(msg.error));
+  }
+
+  /** Answers every call still waiting `SUPERSEDED` (its score was closed). */
+  supersedeAll(): void {
+    for (const p of this.pending.values()) p.resolve(SUPERSEDED);
+    this.pending.clear();
   }
 
   /** Rejects every call still waiting (the worker died). */
@@ -56,7 +74,10 @@ class Connection {
   }
 }
 
-let connection: Connection | null = null;
+/** The host on the page, shared by every score (no drawing in a worker). */
+let pageConnection: Connection | null = null;
+/** A worker warmed by `preloadScoreEngine`, for the next score to take. */
+let spare: Connection | null = null;
 
 /** Whether a worker can draw: a module worker and OffscreenCanvas with a 2D context (Safari 16.4 and up). */
 function canDrawInWorker(): boolean {
@@ -68,24 +89,25 @@ function canDrawInWorker(): boolean {
   }
 }
 
-function connect(): Connection {
-  if (connection) return connection;
-  if (canDrawInWorker()) {
-    const worker = new Worker(new URL('./score.worker.ts', import.meta.url), { type: 'module' });
-    const c = new Connection((msg, transfer) => worker.postMessage(msg, transfer), true);
-    worker.onmessage = (e: MessageEvent<FromHost>) => c.receive(e.data);
-    worker.onerror = (e) => {
-      // The worker failed to load or crashed: fail what's waiting, and start a new one next time.
-      e.preventDefault();
-      console.error('Score worker failed', e.message);
-      worker.terminate();
-      if (connection === c) connection = null;
-      c.failAll(new Error(e.message || 'The score worker stopped'));
-    };
-    connection = c;
-    return c;
-  }
-  // On the page: the host loads with the engine, on first use.
+function startWorker(): Connection {
+  const worker = new Worker(new URL('./score.worker.ts', import.meta.url), { type: 'module' });
+  const c = new Connection((msg, transfer) => worker.postMessage(msg, transfer), true, () => worker.terminate());
+  worker.onmessage = (e: MessageEvent<FromHost>) => c.receive(e.data);
+  worker.onerror = (e) => {
+    // The worker failed to load or crashed: fail what's waiting. The next score starts a new one.
+    e.preventDefault();
+    console.error('Score worker failed', e.message);
+    worker.terminate();
+    if (spare === c) spare = null;
+    c.failAll(new Error(e.message || 'The score worker stopped'));
+  };
+  c.ready = c.call(0, { op: 'preload' }).then(() => undefined, () => undefined);
+  return c;
+}
+
+function connectPage(): Connection {
+  if (pageConnection) return pageConnection;
+  // The host loads with the engine, on first use.
   let deliver: ((msg: ToHost) => void) | null = null;
   const waiting: ToHost[] = [];
   const c = new Connection((msg) => (deliver ? deliver(msg) : waiting.push(msg)), false);
@@ -96,22 +118,33 @@ function connect(): Connection {
       waiting.splice(0).forEach(deliver);
     },
     (err: unknown) => {
-      if (connection === c) connection = null;
+      if (pageConnection === c) pageConnection = null;
       c.failAll(err instanceof Error ? err : new Error(String(err)));
     },
   );
-  connection = c;
+  c.ready = c.call(0, { op: 'preload' }).then(() => undefined, () => undefined);
+  pageConnection = c;
+  return c;
+}
+
+/** A connection for a score to open in: the spare worker, a new one, or the host on the page. */
+function takeConnection(): Connection {
+  if (!canDrawInWorker()) return connectPage();
+  const c = spare ?? startWorker();
+  spare = null;
   return c;
 }
 
 /**
- * Starts the engine and its core fonts loading in the worker without waiting
- * for them. Resolves when they're ready; never rejects (a failure is retried
- * by whoever needs the engine next).
+ * Starts the engine and its core fonts loading, in a spare worker for the
+ * next score to open, without waiting for them. Resolves when they're
+ * ready; never rejects (a failure is retried by whoever needs the engine next).
  */
 export function preloadScoreEngine(): Promise<void> {
   try {
-    return connect().call(0, { op: 'preload' }).then(() => undefined, () => undefined);
+    if (!canDrawInWorker()) return connectPage().ready;
+    spare ??= startWorker();
+    return spare.ready;
   } catch {
     return Promise.resolve();
   }
@@ -147,12 +180,17 @@ export class RemoteScore {
    * copy is emptied).
    */
   static async open(source: ScoreSource, layout: ScoreLayout, semitones = 0): Promise<RemoteScore> {
-    const c = connect();
+    const c = takeConnection();
     const id = nextScoreId++;
     const transfer = source.kind === 'mscz' ? [source.bytes.buffer as ArrayBuffer] : [];
-    const snap = await c.call<ScoreSnapshot>(id, { op: 'open', source, layout, semitones: clampTranspose(semitones) }, { transfer });
-    if (snap === SUPERSEDED) throw new Error('The score was closed while it opened');
-    return new RemoteScore(c, id, snap, layout);
+    try {
+      const snap = await c.call<ScoreSnapshot>(id, { op: 'open', source, layout, semitones: clampTranspose(semitones) }, { transfer });
+      if (snap === SUPERSEDED) throw new Error('The score was closed while it opened');
+      return new RemoteScore(c, id, snap, layout);
+    } catch (err) {
+      c.terminate?.();
+      throw err;
+    }
   }
 
   /** Whether the engine runs in its worker (false: on the page). */
@@ -255,10 +293,16 @@ export class RemoteScore {
     return this.connection.call<PanelResult>(this.id, { op: 'panel', ...args });
   }
 
-  /** Frees the score in the worker. */
+  /** Frees the score: stops its worker, or frees it in the host on the page. */
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    void this.connection.call(this.id, { op: 'close' }).catch(() => undefined);
+    const c = this.connection;
+    if (c.terminate) {
+      c.supersedeAll();
+      c.terminate();
+    } else {
+      void c.call(this.id, { op: 'close' }).catch(() => undefined);
+    }
   }
 }

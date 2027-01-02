@@ -31,20 +31,23 @@ export function useCreateEngine(): AudioEngine {
   const engine = engineRef.current;
 
   useEffect(() => {
-    const { setPlaying, setPosition, setDuration } = useTransportStore.getState();
-
+    // Called every frame while playing: one store update, with only what
+    // changed, so subscribers run once a frame rather than once per field.
     engine.setOnStateChange(() => {
-      setPlaying(engine.clock.playing);
-      // What the listener hears, so visuals line up on Bluetooth headphones too
-      setPosition(engine.clock.audibleTime);
-      setDuration(engine.clock.duration);
-      // Sync loop state
-      const { setLoopA, setLoopB, setLoopEnabled } = useTransportStore.getState();
-      setLoopA(engine.loopA);
-      setLoopB(engine.loopB);
-      setLoopEnabled(engine.loopEnabled);
-      useTransportStore.getState().setPeaksVersion(engine.peaksVersion);
-      useTransportStore.getState().setMasterClipAt(engine.masterClipAt);
+      const next = {
+        playing: engine.clock.playing,
+        // What the listener hears, so visuals line up on Bluetooth headphones too
+        position: engine.clock.audibleTime,
+        duration: engine.clock.duration,
+        loopA: engine.loopA,
+        loopB: engine.loopB,
+        loopEnabled: engine.loopEnabled,
+        peaksVersion: engine.peaksVersion,
+        masterClipAt: engine.masterClipAt,
+      };
+      const now = useTransportStore.getState();
+      const changed = (Object.keys(next) as (keyof typeof next)[]).some((k) => !Object.is(now[k], next[k]));
+      if (changed) useTransportStore.setState(next);
     });
 
     // Don't dispose — singleton survives StrictMode remounts

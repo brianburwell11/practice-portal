@@ -3,8 +3,8 @@ import { parseMusicXML, unfold, type MusicXMLStructure, type UnfoldedStep } from
 import { useAudioEngine } from '../../../hooks/useAudioEngine';
 import { useSheetMusicStore } from '../../../store/sheetMusicStore';
 import { useTransportStore } from '../../../store/transportStore';
-import { beatPointAt, beatStart, firstPlayedIndex, measureLoop, PAST_END, playedNear, writtenOf } from '../scorePosition';
-import { useScorePosition } from '../useScorePosition';
+import { beatPointAt, beatStart, firstPlayedIndex, measureLoop, PAST_END, playedNear, writtenOf, type ScorePosition } from '../scorePosition';
+import { scorePositionFor, useScoreTiming } from '../useScorePosition';
 import { useLoopSpans } from '../useLoopSpans';
 import { LOOP_SHADE, spanEdges } from '../loopSpans';
 import { scoreCanvasDpr } from '../canvasScale';
@@ -112,6 +112,24 @@ interface Anchor {
   viewX: number;
 }
 
+type LivePosition = ScorePosition | typeof PAST_END | null;
+
+/** Same measure (the view re-renders only when this changes) */
+function sameMeasure(a: LivePosition, b: LivePosition): boolean {
+  if (a === b) return true;
+  if (!a || !b || a === PAST_END || b === PAST_END) return false;
+  return a.playedIndex === b.playedIndex && a.writtenIndex === b.writtenIndex && a.jumpsNext === b.jumpsNext;
+}
+
+/** The current measure's box from its first beat, and the line's x through it */
+function cursorAt(geometry: Geometry | null, p: LivePosition) {
+  if (!geometry || !p || p === PAST_END) return null;
+  const box = geometry.measures[p.writtenIndex];
+  if (!box) return null;
+  const right = box.left + box.width;
+  return { box, right, lineX: box.beat + p.fraction * (right - box.beat) };
+}
+
 /**
  * The score as pages, drawn by MuseScore's own engine (muse-encore): exactly
  * MuseScore's pages, or re-wrapped to the screen width on narrow screens.
@@ -119,7 +137,7 @@ interface Anchor {
  * a measure to jump there, scroll ahead (follow pauses, then resumes), and
  * pinch or ctrl/⌘+wheel to zoom.
  *
- * The cursor comes from the same `useScorePosition` as the scrolling strip,
+ * The cursor comes from the same score timing as the scrolling strip,
  * so the two always agree.
  */
 export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs = false, transpose = 0, layoutMode = 'auto', onFollowPaused }: Props) {
@@ -166,7 +184,35 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
   // The order the recording goes through the score: the beat map's links applied.
   const tapMap = useSongStore((s) => s.selectedSong?.tapMap);
   const unfolded = useMemo(() => applyScoreJumps(scoreOrder, writtenCount, tapMap), [scoreOrder, writtenCount, tapMap]);
-  const { beatTimes, scorePosition } = useScorePosition(unfolded, writtenCount);
+  const { beatTimes, measureTimes, holdAtLast } = useScoreTiming();
+  const positionAt = useCallback(
+    (t: number) => scorePositionFor(t, measureTimes, unfolded, writtenCount, holdAtLast),
+    [measureTimes, unfolded, writtenCount, holdAtLast],
+  );
+  // The score position this view renders from changes only with the measure
+  // (the highlight, page turns). What moves within a measure, the line
+  // through it and the follow scrolling, runs every frame from the store
+  // subscription below, without a re-render: a long score re-rendered 60
+  // times a second made enough garbage to get an iPad's tab killed.
+  const livePositionRef = useRef<LivePosition>(null);
+  const [scorePosition, setScorePosition] = useState<LivePosition>(null);
+  const onFrameRef = useRef<(p: LivePosition) => void>(() => {});
+  useEffect(() => {
+    let shown: LivePosition | undefined;
+    const update = (t: number) => {
+      const p = positionAt(t);
+      livePositionRef.current = p;
+      if (shown === undefined || !sameMeasure(shown, p)) {
+        shown = p;
+        setScorePosition(p);
+      }
+      onFrameRef.current(p);
+    };
+    update(useTransportStore.getState().position);
+    return useTransportStore.subscribe((st, prev) => {
+      if (st.position !== prev.position) update(st.position);
+    });
+  }, [positionAt]);
   const spans = useLoopSpans(unfolded, writtenCount);
 
   // Track the view's width (debounced: a reflow re-lays out the score).
@@ -394,6 +440,7 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
           // Sized by its tile, so after a zoom it stretches until it's replaced.
           canvas.style.cssText = 'display:block;width:100%;height:100%';
           canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+          releaseCanvases(el);
           el.replaceChildren(canvas);
         }
         bitmap.close();
@@ -402,6 +449,7 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
     const clear = (el: HTMLElement) => {
       drawing.get(el)?.abort();
       drawing.delete(el);
+      releaseCanvases(el);
       el.replaceChildren();
       delete el.dataset.drawn;
     };
@@ -428,14 +476,16 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
     };
   }, [engine, geometry]);
 
-  // The cursor: the current measure from its first beat, and a line through it.
-  const cursor = useMemo(() => {
-    if (!geometry || !scorePosition || scorePosition === PAST_END) return null;
-    const box = geometry.measures[scorePosition.writtenIndex];
-    if (!box) return null;
-    const right = box.left + box.width;
-    return { box, right, lineX: box.beat + scorePosition.fraction * (right - box.beat) };
-  }, [geometry, scorePosition]);
+  // The cursor: the current measure from its first beat, and a line through
+  // it (placed every frame by placeCursorLine, not by a re-render).
+  const cursor = useMemo(() => cursorAt(geometry, scorePosition), [geometry, scorePosition]);
+  const cursorLineRef = useRef<HTMLDivElement | null>(null);
+  const placeCursorLine = useCallback((p: LivePosition) => {
+    const el = cursorLineRef.current;
+    const c = cursorAt(geometry, p);
+    const page = c ? geometry?.pages[c.box.page] : undefined;
+    if (el && c && page) el.style.left = `${c.lineX - 1 - page.left}px`;
+  }, [geometry]);
 
   // The A/B loop, shaded measure by measure up to its beats.
   const loopRects = useMemo(() => {
@@ -577,8 +627,10 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
 
   // Follow: keep the current system in view, near the top, and near the end
   // of a measure make sure the next one played (even a repeat or jump) is too.
-  useEffect(() => {
+  // Runs every frame from the store subscription, and when what it depends on changes.
+  const follow = useCallback((scorePosition: LivePosition) => {
     const viewport = viewportRef.current;
+    const cursor = cursorAt(geometry, scorePosition);
     if (!viewport || !geometry || !cursor || !scorePosition || scorePosition === PAST_END) return;
     if (followPaused) {
       if (playing && Date.now() - lastUserScrollRef.current > FOLLOW_RESUME_MS) setFollowPaused(false);
@@ -637,7 +689,12 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
       if (Math.abs(targetLeft - left) < 48 && !glideRef.current) viewport.scrollLeft = targetLeft;
       else glideTo(viewport, targetTop, targetLeft, glideRef);
     }
-  }, [cursor, geometry, scorePosition, followPaused, playing, unfolded, pageMeasures, glidePage]);
+  }, [geometry, followPaused, playing, unfolded, pageMeasures, glidePage]);
+  useLayoutEffect(() => {
+    onFrameRef.current = (p) => { placeCursorLine(p); follow(p); };
+    placeCursorLine(livePositionRef.current);
+    follow(livePositionRef.current);
+  }, [follow, placeCursorLine, cursor]);
 
   // Scrolling, swiping or wheeling pauses follow.
   useEffect(() => {
@@ -912,25 +969,20 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
                 ref={(el) => { pageElsRef.current[p] = el; }}
                 style={{ position: 'absolute', left: page.left, top: page.top, width: page.width, height: page.height }}
               >
+                {/* The paper. Inverted pages are black paper, not a filter over the page:
+                    a filter (or a blend) on something this big makes iOS
+                    composite it whole, and a long score in Fit width is one
+                    very tall page. */}
                 <div
                   style={{
                     position: 'absolute',
                     inset: 0,
-                    background: '#fff',
+                    background: invert ? '#000' : '#fff',
                     boxShadow: geometry.mode !== 'fit-width' ? '0 1px 6px rgba(0,0,0,0.45)' : undefined,
-                    filter: invert ? 'invert(1) hue-rotate(180deg)' : undefined,
                   }}
-                >
-                  {Array.from({ length: Math.ceil(page.height / TILE_PX) }, (_, t) => (
-                    <div
-                      key={t}
-                      data-page={p}
-                      data-tile={t}
-                      style={{ position: 'absolute', left: 0, top: t * TILE_PX, width: page.width, height: Math.min(TILE_PX, page.height - t * TILE_PX) }}
-                    />
-                  ))}
-                </div>
-                {/* Loop and cursor ride on their page, so a scrolled page takes them along. */}
+                />
+                {/* Loop and cursor ride on their page, so a scrolled page takes them along.
+                    The loop is on the paper, under the ink (the tiles have no paper of their own). */}
                 {loopRects.filter((r) => r.page === p).map((r) => (
                   <div
                     key={r.key}
@@ -941,9 +993,24 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
                       width: r.width,
                       height: r.height,
                       background: shade.fill,
-                      mixBlendMode: shade.blend,
                       borderLeft: r.isStart ? `2px solid ${shade.edge}` : undefined,
                       borderRight: r.isEnd ? `2px solid ${shade.edge}` : undefined,
+                    }}
+                  />
+                ))}
+                {Array.from({ length: Math.ceil(page.height / TILE_PX) }, (_, t) => (
+                  <div
+                    key={t}
+                    data-page={p}
+                    data-tile={t}
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      top: t * TILE_PX,
+                      width: page.width,
+                      height: Math.min(TILE_PX, page.height - t * TILE_PX),
+                      // Each tile inverts its own ink: white on the black paper.
+                      filter: invert ? 'invert(1) hue-rotate(180deg)' : undefined,
                     }}
                   />
                 ))}
@@ -960,6 +1027,7 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
                       }}
                     />
                     <div
+                      ref={cursorLineRef}
                       className="pointer-events-none absolute"
                       style={{
                         left: cursor.lineX - 1 - page.left,
@@ -993,6 +1061,18 @@ export function PageScoreView({ files, hiddenPartIds, onParts, repeatAfterDcDs =
       )}
     </div>
   );
+}
+
+/**
+ * Frees the pixels of the canvases in `el` now. iOS keeps a canvas's memory
+ * until it's collected, which can be long after it's dropped, and tiles come
+ * and go fast while the view jumps around a long score.
+ */
+function releaseCanvases(el: HTMLElement): void {
+  for (const c of Array.from(el.getElementsByTagName('canvas'))) {
+    c.width = 0;
+    c.height = 0;
+  }
 }
 
 /** A follow jump in progress: where it's heading, and its animation frame. */

@@ -619,7 +619,10 @@ export class ScoreEngine {
 
   /**
    * Draws `region` (canvas pixels at `dpi`, from the page's top left) of a
-   * page into `ctx`, whose canvas is the size of the region.
+   * page into `ctx`, whose canvas is the size of the region. Only the ink:
+   * the paper is left clear, so the views put their own paper (and the loop's
+   * shading) under it without blending, which iOS composites at the size of
+   * the whole score.
    */
   draw(
     ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
@@ -627,7 +630,7 @@ export class ScoreEngine {
     dpi: number,
     region: { x: number; y: number; width: number; height: number },
   ): void {
-    this.me.drawPage(this.score, page, ctx, { dpi, region });
+    this.me.drawPage(this.score, page, ctx, { dpi, region, background: false });
   }
 
   /**
