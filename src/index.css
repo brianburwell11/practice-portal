@@ -73,6 +73,15 @@
   --animate-tray-out: tray-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
+/* The song forms (Add song, Edit song) on touch screens: fields at 16px, so
+   iOS doesn't zoom the page into a field when it gets focus. Unlayered, so it
+   wins over the fields' text-sm. */
+@media (pointer: coarse) {
+  .touch-fields :is(input:not([type="checkbox"]), textarea, select) {
+    font-size: 1rem;
+  }
+}
+
 @keyframes sheet-in {
   from { transform: translateY(100%); }
 }

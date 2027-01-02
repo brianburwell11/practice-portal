@@ -7,6 +7,7 @@ import { songConfigSchema } from '../../config/schema';
 import { uploadFileWithProgress, uploadFormWithProgress } from '../utils/uploadWithProgress';
 import { retryStem, uploadStems, waitForStems, type StemJobState } from '../utils/stemJobs';
 import { StemProgress } from '../components/StemProgress';
+import { ACTION_BAR, BUTTON, PRIMARY_BUTTON } from '../components/rowControls';
 import { prepareSheetMusicUpload, sheetMusicConfigFields } from '../utils/sheetMusic';
 import { dataUrl } from '../../utils/url';
 import { useBandStore } from '../../store/bandStore';
@@ -273,15 +274,15 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
           </p>
         )}
 
-        <div className="flex justify-center gap-3">
+        <div className="flex flex-col-reverse justify-center gap-3 sm:flex-row">
+          <button onClick={onAddAnother} className={BUTTON}>
+            Add another song
+          </button>
           <button
             onClick={() => navigate(songPath)}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-accent-ink rounded text-sm font-medium"
+            className={`${PRIMARY_BUTTON} sm:order-first`}
           >
             {stepCount > 0 ? 'Continue' : 'Open song'}
-          </button>
-          <button onClick={onAddAnother} className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">
-            Add another song
           </button>
         </div>
       </div>
@@ -293,7 +294,7 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
       <h2 className="text-xl font-semibold">Review & save</h2>
 
       {/* Summary */}
-      <div className="grid grid-cols-2 gap-4 text-sm">
+      <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 sm:gap-4">
         <div>
           <span className="text-gray-400">Title:</span>{' '}
           <span className="text-gray-100">{state.title}</span>
@@ -308,7 +309,7 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
         </div>
         <div>
           <span className="text-gray-400">ID:</span>{' '}
-          <span className="font-mono text-gray-100">{state.id}</span>
+          <span className="font-mono text-gray-100 break-all">{state.id}</span>
         </div>
         <div>
           <span className="text-gray-400">Stems:</span>{' '}
@@ -390,18 +391,18 @@ export function ReviewStep({ state, dispatch, onSaved, onAddAnother }: Props) {
         );
       })()}
 
-      <div className="flex justify-between">
+      <div className={`${ACTION_BAR} justify-between`}>
         <button
           onClick={() => dispatch({ type: 'PREV_STEP' })}
           disabled={state.saving}
-          className="px-4 py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-50 rounded text-sm"
+          className={BUTTON}
         >
           Back
         </button>
         <button
           disabled={!validation.success || state.saving}
           onClick={handleSave}
-          className="px-4 py-2 bg-green-600 hover:bg-green-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium"
+          className="px-4 py-2 bg-green-600 hover:bg-green-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium pointer-coarse:py-2.5"
         >
           {state.saving
             ? stemStates?.some((s) => s.phase !== 'done') ? 'Preparing stems...' : 'Saving...'

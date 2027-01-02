@@ -48,21 +48,22 @@ function Wizard({ onAddAnother }: { onAddAnother: () => void }) {
   };
 
   return (
-    <div className="min-h-screen bg-page text-gray-100">
-      <PageBar center lead={<CloseButton label="Back to the band" onClick={leave} />} title="Add song" />
+    <div className="touch-fields min-h-screen bg-page text-gray-100">
+      {/* A phone has no room for the step row: the step is under the title. */}
+      <PageBar center lead={<CloseButton label="Back to the band" onClick={leave} />} title="Add song" subtitle={`Step ${state.step} of 3: ${stepLabels[state.step - 1]}`} />
       {/* Header */}
       <header className="px-4 py-3 border-b border-gray-700 flex items-center justify-between max-md:hidden">
         <h1 className="text-lg font-semibold tracking-tight">Add song</h1>
         <button
           onClick={leave}
-          className="text-sm text-gray-400 hover:text-gray-200"
+          className="text-sm text-gray-400 hover:text-gray-200 tab:min-h-11 tab:px-2"
         >
           Back to app
         </button>
       </header>
 
       {/* Step indicator */}
-      <div className="flex items-center justify-center gap-1 py-4 px-4">
+      <div className="flex items-center justify-center gap-1 py-4 px-4 max-md:hidden">
         {stepLabels.map((label, i) => {
           const stepNum = (i + 1) as 1 | 2 | 3;
           const isCurrent = state.step === stepNum;
@@ -101,7 +102,7 @@ function Wizard({ onAddAnother }: { onAddAnother: () => void }) {
       </div>
 
       {/* Step content */}
-      <main className="max-w-2xl mx-auto px-4 py-6">
+      <main className={`max-w-2xl mx-auto px-4 py-6 max-md:pt-3 ${state.step === 2 ? 'tab:max-w-6xl' : ''}`}>
         {/* Keyed by step: each one slides in from the side it lies on. The
             first step just appears, with the page. */}
         <div key={state.step} className={shownStep === 1 && forward ? '' : forward ? 'animate-step-forward' : 'animate-step-back'}>

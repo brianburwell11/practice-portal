@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import { SHEET_MUSIC_ACCEPT, canonicalSheetMusicName } from './utils/sheetMusic';
+import { ROW_BUTTON } from './components/rowControls';
+import { CloseIcon } from '../components/phone/icons';
 
 interface Props {
   /** Filename already saved in config.sheetMusicUrl, if any. */
@@ -61,14 +63,14 @@ export function SheetMusicUploader({
   return (
     <div className="space-y-2">
       {hasFile ? (
-        <div className="flex items-center gap-3 bg-gray-800 rounded-lg p-3">
-          <span className="text-sm text-gray-400">Sheet music</span>
-          <span className="flex-1 text-xs text-gray-500 truncate">{displayName}</span>
+        <div className="flex items-center gap-3 bg-gray-800 rounded-lg py-2 pl-3 pr-2">
+          <span className="shrink-0 text-sm text-gray-400">Sheet music</span>
+          <span className="min-w-0 flex-1 text-xs text-gray-500 truncate">{displayName}</span>
           <button
             type="button"
             onClick={openPicker}
             disabled={disabled}
-            className="text-xs text-gray-400 hover:text-gray-200 px-1 disabled:opacity-50"
+            className="shrink-0 rounded px-2 py-1.5 text-xs text-gray-400 hover:text-gray-200 disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:text-sm"
           >
             Replace
           </button>
@@ -76,11 +78,11 @@ export function SheetMusicUploader({
             type="button"
             onClick={() => { removeHandler(); setPickError(null); }}
             disabled={disabled}
-            className="text-gray-500 hover:text-red-400 text-sm px-1 disabled:opacity-50"
+            className={`${ROW_BUTTON} hover:text-red-400`}
             title="Remove"
             aria-label="Remove"
           >
-            &times;
+            <CloseIcon className="h-4 w-4" />
           </button>
         </div>
       ) : (
@@ -89,7 +91,7 @@ export function SheetMusicUploader({
             type="button"
             onClick={openPicker}
             disabled={disabled}
-            className="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded text-sm disabled:opacity-50"
+            className="shrink-0 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded text-sm disabled:opacity-50 pointer-coarse:py-2.5"
           >
             + Sheet music
           </button>

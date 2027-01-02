@@ -30,7 +30,9 @@ export const CheckIcon = () => (
   <svg className="h-[22px] w-[22px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
 );
 export const PencilIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13 7l4 4" /></Stroke>;
-export const CloseIcon = () => <Stroke><path d="M6 6l12 12M18 6L6 18" /></Stroke>;
+export const CloseIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M6 6l12 12M18 6L6 18" /></Stroke>;
+/** A reorder handle: three bars, as in the platforms' own lists. */
+export const GripIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M5 8h14M5 12h14M5 16h14" /></Stroke>;
 export const ImportIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></Stroke>;
 export const ExportIcon = ({ className }: { className?: string }) => <Stroke className={className}><path d="M12 15V3M7 8l5-5 5 5M4 20h16" /></Stroke>;
 export const MenuIcon = () => <Stroke className="h-5 w-5"><path d="M4 7h16M4 12h16M4 17h16" /></Stroke>;
@@ -74,12 +76,13 @@ export const VolumeIcon = ({ className = 'h-[22px] w-[22px]', waves = 0 }: { cla
   </svg>
 );
 
-const Solid = ({ d }: { d: string }) => (
-  <svg className="h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={d} /></svg>
+const Solid = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) => (
+  <svg className={`shrink-0 ${className}`} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={d} /></svg>
 );
 export const PreviousIcon = () => <Solid d="M7 5h2v14H7zM20 5v14L10 12z" />;
 export const NextIcon = () => <Solid d="M15 5h2v14h-2zM4 5v14l10-7z" />;
-export const PlayIcon = () => <Solid d="M8 5v14l11-7z" />;
+export const PlayIcon = ({ className }: { className?: string }) => <Solid className={className} d="M8 5v14l11-7z" />;
+export const StopIcon = ({ className }: { className?: string }) => <Solid className={className} d="M6 6h12v12H6z" />;
 export const PauseIcon = () => <Solid d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />;
 export const TrashIcon = ({ className }: { className?: string }) => (
   <Stroke className={className}><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></Stroke>
